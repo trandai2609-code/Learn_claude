@@ -1,0 +1,210 @@
+---
+id: dv-03-model-selection
+domain: dv
+title: "Chọn model, thinking và effort: đúng việc, đúng giá"
+summary: "Opus, Sonnet và Haiku khác nhau về chất lượng, tốc độ và giá. Thinking và tham số effort quyết định Claude suy nghĩ sâu tới đâu. Bài này chỉ cách chọn bằng số liệu từ eval thay vì cảm tính, với ví dụ pipeline InvoiceExtract."
+minutes: 15
+level: foundations
+project: invoice-extract
+sources:
+  - https://docs.claude.com/en/docs/about-claude/models/overview
+  - https://docs.claude.com/en/docs/about-claude/models/choosing-a-model
+  - https://docs.claude.com/en/docs/build-with-claude/extended-thinking
+  - https://docs.claude.com/en/docs/build-with-claude/effort
+  - https://docs.claude.com/en/docs/about-claude/pricing
+reviewedAt: 2026-12-06
+---
+
+<Section id="tldr">
+
+<TLDR>
+
+- **Ba dòng model hiện tại:** `claude-opus-5-5` (mạnh nhất, mặc định), `claude-sonnet-5-5` (cân bằng, khoảng một nửa giá Opus), `claude-haiku-5-5` (nhanh và rẻ nhất). Tất cả có context 1M token.
+- **Effort** (`output_config: { effort }`: `low` → `max`) điều khiển Claude dùng bao nhiêu suy nghĩ và token cho một câu trả lời. Effort thấp = nhanh, rẻ; effort cao = kỹ hơn cho việc khó.
+- **Thinking:** dùng `thinking: { type: "adaptive" }` để Claude tự quyết định nghĩ bao nhiêu. Tham số cũ `budget_tokens` bị **từ chối (400)** trên các model mới.
+- **Chọn bằng eval:** bắt đầu với Opus để biết "trần chất lượng", rồi thử model/effort rẻ hơn trên cùng bộ eval. Giữ cấu hình rẻ nhất vẫn đạt ngưỡng.
+
+</TLDR>
+
+</Section>
+
+<Section id="problem">
+
+<ProjectCase>
+
+InvoiceExtract xử lý 40.000 hoá đơn mỗi ngày qua 2 bước: **phân loại** (hoá đơn VAT, biên lai, hợp đồng, rác) và **trích xuất** các trường (mã số thuế, tổng tiền, dòng hàng).
+
+- Cả hai bước đang dùng cùng một model với effort mặc định → hoá đơn tháng trước tốn gấp 3 dự tính.
+- Một bạn dev đổi hết sang model rẻ nhất "cho tiết kiệm" → độ chính xác trích xuất hoá đơn nhiều trang giảm từ 97% xuống 88%, kế toán phải sửa tay.
+- Code cũ còn `thinking: { type: "enabled", budget_tokens: 8000 }` → lỗi 400 khi nâng cấp model.
+
+</ProjectCase>
+
+</Section>
+
+<Section id="model">
+
+**So sánh nhanh (theo tài liệu models):**
+
+| Model | Khi nào dùng | Ví dụ InvoiceExtract |
+|---|---|---|
+| `claude-opus-5-5` | Việc khó, nhiều bước, agent, code; điểm khởi đầu mặc định | Hoá đơn nhiều trang, bảng phức tạp |
+| `claude-sonnet-5-5` | Phần lớn workload production cần chất lượng tốt với giá thấp hơn | Trích xuất hoá đơn chuẩn 1–2 trang |
+| `claude-haiku-5-5` | Việc đơn giản, khối lượng lớn, cần độ trễ thấp | Phân loại loại tài liệu |
+
+**Hai núm điều chỉnh:**
+
+| Núm | Cách đặt | Tác dụng |
+|---|---|---|
+| Effort | `output_config: { effort: "low" }` … `"max"` | Ít/nhiều suy nghĩ và token → chi phí, độ trễ, độ kỹ |
+| Thinking | `thinking: { type: "adaptive" }` | Claude tự nghĩ trước khi trả lời khi cần; không dùng `budget_tokens` |
+
+<Flow
+  steps={[
+    { title: "Bộ eval", sub: "200 hoá đơn đã gán nhãn" },
+    { title: "Baseline", sub: "Opus, effort mặc định", accent: true },
+    { title: "Thử rẻ hơn", sub: "Sonnet / Haiku, effort thấp hơn" },
+    { title: "Chọn", sub: "rẻ nhất vẫn đạt ngưỡng", accent: true },
+  ]}
+  caption="Mỗi bước pipeline có thể dùng cấu hình khác nhau"
+/>
+
+</Section>
+
+<Section id="tradeoffs">
+
+| Quyết định | Lựa chọn | Đánh đổi |
+|---|---|---|
+| Một model cho tất cả hay theo từng bước | Theo từng bước (routing) | Thêm cấu hình và eval cho mỗi bước, nhưng tiết kiệm lớn |
+| Hạ model hay hạ effort | Thử hạ effort trước trên model đang tốt | Giữ hành vi quen thuộc; hạ model khi effort thấp vẫn chưa đủ rẻ |
+| Effort cao cho mọi request | Chỉ cho ca khó (theo số trang, độ tin cậy thấp) | Cần logic phát hiện ca khó |
+| Fallback khi quá tải | Model dự phòng đã qua eval | Chất lượng có thể khác; phải theo dõi riêng |
+| Ghim model ID | Dùng ID cụ thể trong cấu hình | Phải chủ động nâng cấp khi có model mới (kèm eval) |
+
+</Section>
+
+<Section id="code">
+
+<CodeTabs labels={["TypeScript", "Python"]}>
+
+```ts
+// pipeline/route.ts — each step has its own model + effort, chosen from eval results
+import Anthropic from "@anthropic-ai/sdk";
+
+const client = new Anthropic({ maxRetries: 3 });
+
+const STEPS = {
+  classify: { model: "claude-haiku-5-5", effort: "low", maxTokens: 64 },
+  extract: { model: "claude-sonnet-5-5", effort: "medium", maxTokens: 4096 },
+  extractHard: { model: "claude-opus-5-5", effort: "high", maxTokens: 8192 }, // multi-page, complex tables
+} as const;
+
+type Step = keyof typeof STEPS;
+
+export async function run(step: Step, system: string, content: Anthropic.ContentBlockParam[]) {
+  const cfg = STEPS[step];
+  const res = await client.messages.create({
+    model: cfg.model,
+    max_tokens: cfg.maxTokens,
+    thinking: { type: "adaptive" },            // never budget_tokens on current models
+    output_config: { effort: cfg.effort },
+    system,
+    messages: [{ role: "user", content }],
+  });
+
+  // Cost per step is what tells you whether routing pays off
+  metrics.record("llm_call", {
+    step,
+    model: cfg.model,
+    effort: cfg.effort,
+    inputTokens: res.usage.input_tokens,
+    outputTokens: res.usage.output_tokens,
+    stop: res.stop_reason,
+  });
+  return res;
+}
+
+// Route hard documents to the stronger configuration
+export function extractStep(doc: { pages: number; tableCount: number }): Step {
+  return doc.pages > 3 || doc.tableCount > 2 ? "extractHard" : "extract";
+}
+```
+
+```python
+# pipeline/route.py
+import anthropic
+
+client = anthropic.Anthropic(max_retries=3)
+
+STEPS = {
+    "classify": {"model": "claude-haiku-5-5", "effort": "low", "max_tokens": 64},
+    "extract": {"model": "claude-sonnet-5-5", "effort": "medium", "max_tokens": 4096},
+    "extract_hard": {"model": "claude-opus-5-5", "effort": "high", "max_tokens": 8192},
+}
+
+
+def run(step: str, system: str, content: list[dict]):
+    cfg = STEPS[step]
+    res = client.messages.create(
+        model=cfg["model"],
+        max_tokens=cfg["max_tokens"],
+        thinking={"type": "adaptive"},
+        output_config={"effort": cfg["effort"]},
+        system=system,
+        messages=[{"role": "user", "content": content}],
+    )
+    metrics.record("llm_call", step=step, model=cfg["model"], effort=cfg["effort"],
+                   input_tokens=res.usage.input_tokens, output_tokens=res.usage.output_tokens,
+                   stop=res.stop_reason)
+    return res
+
+
+def extract_step(pages: int, table_count: int) -> str:
+    return "extract_hard" if pages > 3 or table_count > 2 else "extract"
+```
+
+</CodeTabs>
+
+Bảng `STEPS` nên đến từ **kết quả eval**, không phải đoán. Khi đổi model hoặc effort, chạy lại eval trước khi deploy.
+
+</Section>
+
+<Section id="failures">
+
+| Lỗi hay gặp | Triệu chứng | Cách phát hiện | Cách sửa |
+|---|---|---|---|
+| Một model đắt cho mọi bước | Hoá đơn API tăng vọt | Chi phí theo từng bước | Routing theo bước, có eval |
+| Hạ model không có eval | Chất lượng giảm âm thầm | Người dùng sửa tay nhiều | Chạy eval trước mỗi thay đổi |
+| Còn `budget_tokens` | Lỗi 400 trên model mới | Lỗi khi nâng cấp | `thinking: { type: "adaptive" }` + effort |
+| Effort cao cho việc đơn giản | Chậm, tốn token output | Độ trễ, token theo bước | Effort thấp cho phân loại |
+| Model ID "latest" không kiểm soát | Hành vi đổi bất ngờ | Eval dao động | Ghim ID, nâng cấp có kế hoạch |
+
+</Section>
+
+<Section id="checklist">
+
+- [ ] Có bộ eval cho từng bước trước khi chọn model?
+- [ ] Mỗi bước có model + effort riêng, ghi trong cấu hình?
+- [ ] Dùng `thinking: { type: "adaptive" }`, không còn `budget_tokens`?
+- [ ] Đo chi phí và độ trễ theo từng bước?
+- [ ] Ca khó được route sang cấu hình mạnh hơn?
+
+</Section>
+
+<Section id="examTips">
+
+<Callout kind="warn" title="Bẫy hay gặp">
+
+- "Giảm chi phí nhưng giữ chất lượng" → **đo bằng eval**, route theo bước; không phải "đổi hết sang model rẻ nhất".
+- Việc phân loại đơn giản, khối lượng lớn → **Haiku + effort thấp**.
+- `budget_tokens` là API cũ → dùng **adaptive thinking + `effort`**.
+
+</Callout>
+
+</Section>
+
+<Section id="quiz">
+
+<Quiz ids={["dv-q-0013", "dv-q-0014", "dv-q-0015", "dv-q-0016", "dv-q-0017", "dv-q-0018"]} />
+
+</Section>

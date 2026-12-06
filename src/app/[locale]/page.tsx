@@ -1,14 +1,13 @@
 import { getTranslations, setRequestLocale } from "next-intl/server";
-import { Link } from "@/i18n/navigation";
 import type { Locale } from "@/i18n/routing";
-import { getPublishedLessons, getRoadmap } from "@/lib/content/loaders";
+import { getPublishedLessons } from "@/lib/content/loaders";
 import { ContinueCta } from "@/components/learn/ProgressWidgets";
+import { CertGrid } from "@/components/cert/CertGrid";
 
 export default async function HomePage({ params }: { params: Promise<{ locale: string }> }) {
   const locale = (await params).locale as Locale;
   setRequestLocale(locale);
   const t = await getTranslations("home");
-  const roadmap = getRoadmap(locale);
   const published = getPublishedLessons(locale).map(({ id, domain, title }) => ({ id, domain, title }));
 
   const steps = [
@@ -19,13 +18,22 @@ export default async function HomePage({ params }: { params: Promise<{ locale: s
 
   return (
     <div className="mx-auto max-w-5xl px-4">
-      <section className="py-12 sm:py-20">
+      <section className="py-12 sm:py-16">
         <p className="text-sm font-semibold text-accent">{t("eyebrow")}</p>
         <h1 className="mt-3 max-w-3xl text-4xl sm:text-5xl font-bold tracking-tight leading-[1.1]">{t("title")}</h1>
         <p className="mt-5 max-w-2xl text-lg text-muted leading-relaxed">{t("subtitle")}</p>
         <div className="mt-8">
           <ContinueCta published={published} />
         </div>
+      </section>
+
+      <section className="pb-12" id="certs">
+        <h2 className="text-xl font-semibold tracking-tight">{t("pickTitle")}</h2>
+        <p className="mt-1 text-sm text-muted">{t("pickHint")}</p>
+        <div className="mt-4">
+          <CertGrid locale={locale} />
+        </div>
+        <p className="mt-3 text-xs text-muted">{t("officialNote")}</p>
       </section>
 
       <section className="pb-12">
@@ -39,23 +47,6 @@ export default async function HomePage({ params }: { params: Promise<{ locale: s
             </li>
           ))}
         </ol>
-      </section>
-
-      <section className="pb-12">
-        <h2 className="text-xl font-semibold tracking-tight">{t("domainsTitle")}</h2>
-        <ul className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-          {roadmap.map((d) => (
-            <li key={d.id}>
-              <Link href={`/learn#${d.id}`} className="block h-full rounded-xl border border-border bg-surface p-5 hover:bg-surface-2">
-                <div className="flex items-center justify-between">
-                  <span className="font-mono text-sm font-semibold text-accent">{d.id.toUpperCase()}</span>
-                  <span className="text-2xl font-bold tabular-nums">{d.weight}%</span>
-                </div>
-                <div className="mt-2 font-semibold leading-snug">{d.title}</div>
-              </Link>
-            </li>
-          ))}
-        </ul>
       </section>
 
       <section className="pb-16">

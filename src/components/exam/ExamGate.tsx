@@ -8,17 +8,21 @@ import { useCompletion } from "@/components/learn/ProgressWidgets";
 
 /** "Learn first, test later": soft lock until the completion threshold is reached. */
 export function ExamGate({
+  certId,
+  certCode,
   publishedIds,
   threshold,
   children,
 }: {
+  certId: string;
+  certCode: string;
   publishedIds: string[];
   threshold: number;
   children: React.ReactNode;
 }) {
   const t = useTranslations("exam");
   const hydrated = useHydrated();
-  const manual = useProgress((s) => s.examUnlockedManually);
+  const manual = useProgress((s) => s.unlockedCerts.includes(certId));
   const unlockExam = useProgress((s) => s.unlockExam);
   const { pct } = useCompletion(publishedIds);
   const [confirming, setConfirming] = useState(false);
@@ -35,8 +39,8 @@ export function ExamGate({
         <div className="h-full rounded-full bg-accent transition-all" style={{ width: `${pct}%` }} />
       </div>
       <div className="mt-5 flex flex-wrap gap-3">
-        <Link href="/learn" className="rounded-lg bg-accent px-4 py-2 font-semibold text-accent-fg">
-          {t("goLearn")}
+        <Link href={`/cert/${certId}`} className="rounded-lg bg-accent px-4 py-2 font-semibold text-accent-fg">
+          {t("goLearn", { code: certCode })}
         </Link>
         {!confirming ? (
           <button onClick={() => setConfirming(true)} className="rounded-lg border border-border px-4 py-2 text-sm font-medium hover:bg-surface-2">
@@ -47,7 +51,7 @@ export function ExamGate({
       {confirming && (
         <div className="mt-4 rounded-lg border border-warn/40 bg-warn-soft p-4 text-sm">
           <p>{t("unlockWarning")}</p>
-          <button onClick={unlockExam} className="mt-3 rounded-lg bg-fg px-4 py-2 font-semibold text-bg">
+          <button onClick={() => unlockExam(certId)} className="mt-3 rounded-lg bg-fg px-4 py-2 font-semibold text-bg">
             {t("unlockAnyway")}
           </button>
         </div>

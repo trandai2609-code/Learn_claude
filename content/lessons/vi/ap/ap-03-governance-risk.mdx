@@ -1,0 +1,212 @@
+---
+id: ap-03-governance-risk
+domain: ap
+title: "Quản trị và rủi ro: dữ liệu, quyền truy cập, chính sách sử dụng"
+summary: "Khi Claude đi vào nhiều team, kiến trúc sư phải trả lời: dữ liệu nào được gửi, ai có key, chi phí thuộc về ai, ai chịu trách nhiệm khi AI sai. Bài này xây khung quản trị cho ResearchHub: phân loại dữ liệu, gateway nội bộ, workspace và key theo môi trường, nhật ký kiểm toán, Usage Policy, sổ rủi ro và red teaming."
+minutes: 20
+level: professional
+project: researchhub
+sources:
+  - https://www.anthropic.com/legal/aup
+  - https://docs.claude.com/en/api/administration-api
+  - https://docs.claude.com/en/docs/build-with-claude/workspaces
+  - https://privacy.anthropic.com
+  - https://www.anthropic.com/legal/commercial-terms
+reviewedAt: 2026-12-06
+---
+
+<Section id="tldr">
+
+<TLDR>
+
+- **Phân loại dữ liệu trước:** công khai / nội bộ / mật / bị quản lý (PII, tài chính, y tế). Mỗi lớp có luật riêng: được gửi nguyên, phải che, hay không được gửi.
+- **Một gateway nội bộ** đứng giữa các team và Claude: áp luật dữ liệu, chọn key, gắn nhãn chi phí, ghi nhật ký kiểm toán. Team không giữ API key trực tiếp.
+- **Workspace và API key theo môi trường/team** (dev, staging, prod), quyền tối thiểu, xoay key định kỳ. **Admin API** để quản lý key, thành viên và theo dõi usage/chi phí theo workspace.
+- **Lưu trữ dữ liệu:** đọc điều khoản thương mại và chính sách quyền riêng tư; các thoả thuận như zero data retention là **theo thoả thuận riêng**, không mặc định. Vị trí xử lý dữ liệu tuỳ nền tảng và tuỳ chọn (ví dụ region của cloud provider).
+- **Chịu trách nhiệm:** tuân thủ **Usage Policy**, có người giám sát cho quyết định quan trọng, sổ rủi ro (risk register) và red teaming trước khi ra mắt.
+
+</TLDR>
+
+</Section>
+
+<Section id="problem">
+
+<ProjectCase>
+
+Sáu tháng sau khi ResearchHub ra mắt, 9 team trong công ty tự gọi Claude. Kiểm toán nội bộ phát hiện:
+
+- 14 API key nằm rải rác trong repo, file `.env` và một bảng tính; 3 key thuộc nhân viên đã nghỉ.
+- Team nhân sự gửi nguyên hồ sơ ứng viên (CCCD, lương) để "tóm tắt CV".
+- Không ai biết chi phí tháng trước thuộc team nào.
+- Team pháp chế hỏi "dữ liệu của chúng ta được lưu ở đâu, bao lâu?" và không ai trả lời được.
+- Một team dùng Claude để **tự động từ chối** đơn xin nghỉ phép mà không có người xem lại.
+
+</ProjectCase>
+
+</Section>
+
+<Section id="model">
+
+**Khung quản trị:**
+
+<Flow
+  steps={[
+    { title: "Phân loại dữ liệu", sub: "4 lớp, luật cho từng lớp" },
+    { title: "Gateway nội bộ", sub: "che dữ liệu · chọn key · audit", accent: true },
+    { title: "Workspace & key", sub: "theo môi trường/team, xoay định kỳ", accent: true },
+    { title: "Giám sát", sub: "usage, chi phí, sự cố" },
+    { title: "Trách nhiệm", sub: "Usage Policy · người duyệt · risk register" },
+  ]}
+  caption="Quản trị là hạ tầng chung, không phải việc riêng từng team"
+/>
+
+| Lớp dữ liệu | Ví dụ | Luật |
+|---|---|---|
+| Công khai | Trang sản phẩm, báo cáo đã công bố | Gửi được |
+| Nội bộ | Báo cáo nội bộ, tài liệu kỹ thuật | Gửi được qua gateway, có audit |
+| Mật | Kế hoạch M&A, hợp đồng chưa ký | Chỉ use case đã được duyệt, workspace riêng |
+| Bị quản lý | CCCD, lương, dữ liệu sức khoẻ | Che/loại bỏ trước khi gửi; nếu bắt buộc phải gửi → đánh giá pháp lý trước |
+
+| Rủi ro | Biện pháp | Người chịu trách nhiệm |
+|---|---|---|
+| Lộ dữ liệu bị quản lý | Gateway che PII, chặn theo lớp | Platform team |
+| Key bị lộ/bị dùng sai | Workspace + key theo team, xoay key, thu hồi khi nghỉ việc | Platform team |
+| Quyết định tự động ảnh hưởng con người | Người duyệt bắt buộc | Chủ sản phẩm |
+| Vi phạm Usage Policy | Review use case trước khi cấp quyền | Hội đồng AI |
+| Chi phí mất kiểm soát | Ngân sách theo workspace, cảnh báo | Từng team |
+
+</Section>
+
+<Section id="tradeoffs">
+
+| Quyết định | Lựa chọn | Đánh đổi |
+|---|---|---|
+| Gateway tập trung vs mỗi team tự gọi | Gateway tập trung | Thêm một thành phần phải vận hành; đổi lại kiểm soát, audit, chi phí rõ ràng |
+| Che PII bằng code vs nhờ model bỏ qua | Che bằng code trước khi gửi | Có thể mất ngữ cảnh; dữ liệu không rời hệ thống |
+| Nhật ký kiểm toán chứa nội dung | Lưu metadata + hash, nội dung có thời hạn và quyền hạn chế | Điều tra khó hơn; giảm rủi ro rò rỉ log |
+| Phê duyệt use case | Quy trình nhẹ cho dữ liệu công khai/nội bộ, đầy đủ cho mật/bị quản lý | Chậm hơn cho use case nhạy cảm; nhanh cho phần còn lại |
+| Tự động hoá quyết định về con người | Luôn có người duyệt | Tốn nhân lực; bắt buộc về trách nhiệm và công bằng |
+
+</Section>
+
+<Section id="code">
+
+<CodeTabs labels={["TypeScript", "Python"]}>
+
+```ts
+// gateway/claude-gateway.ts — the only service holding Claude API keys
+import Anthropic from "@anthropic-ai/sdk";
+
+type DataClass = "public" | "internal" | "confidential" | "regulated";
+
+// One client per workspace/environment; keys come from the secret manager, rotated on a schedule
+const clients = new Map<string, Anthropic>();
+function clientFor(team: string, env: "dev" | "staging" | "prod") {
+  const key = `${team}:${env}`;
+  if (!clients.has(key)) clients.set(key, new Anthropic({ apiKey: secrets.get(`claude/${key}`), maxRetries: 3 }));
+  return clients.get(key)!;
+}
+
+export async function gatewayCall(req: {
+  team: string; env: "dev" | "staging" | "prod"; useCaseId: string;
+  dataClass: DataClass; params: Anthropic.MessageCreateParamsNonStreaming;
+}) {
+  const useCase = await registry.getApprovedUseCase(req.useCaseId); // reviewed against the Usage Policy
+  if (!useCase || useCase.team !== req.team) throw new HttpError(403, "use_case_not_approved");
+  if (!useCase.allowedClasses.includes(req.dataClass)) throw new HttpError(403, "data_class_not_allowed");
+
+  // Regulated data is redacted in code before it leaves the company
+  const params = req.dataClass === "regulated" ? redactRegulated(req.params) : req.params;
+
+  const res = await clientFor(req.team, req.env).messages.create(params);
+
+  await audit.write({
+    at: new Date().toISOString(),
+    team: req.team,
+    useCaseId: req.useCaseId,
+    dataClass: req.dataClass,
+    model: params.model,
+    requestId: res._request_id,
+    inputTokens: res.usage.input_tokens,
+    outputTokens: res.usage.output_tokens,
+    contentHash: sha256(JSON.stringify(params.messages)), // content itself kept separately, short retention
+  });
+  return res;
+}
+```
+
+```python
+# gateway/claude_gateway.py
+import anthropic
+
+_clients: dict[str, anthropic.Anthropic] = {}
+
+
+def client_for(team: str, env: str) -> anthropic.Anthropic:
+    key = f"{team}:{env}"
+    if key not in _clients:
+        _clients[key] = anthropic.Anthropic(api_key=secrets.get(f"claude/{key}"), max_retries=3)
+    return _clients[key]
+
+
+def gateway_call(team: str, env: str, use_case_id: str, data_class: str, params: dict):
+    use_case = registry.get_approved_use_case(use_case_id)
+    if use_case is None or use_case.team != team:
+        raise PermissionError("use_case_not_approved")
+    if data_class not in use_case.allowed_classes:
+        raise PermissionError("data_class_not_allowed")
+    if data_class == "regulated":
+        params = redact_regulated(params)
+
+    res = client_for(team, env).messages.create(**params)
+    audit.write(team=team, use_case_id=use_case_id, data_class=data_class, model=params["model"],
+                request_id=res._request_id, input_tokens=res.usage.input_tokens,
+                output_tokens=res.usage.output_tokens, content_hash=sha256(str(params["messages"])))
+    return res
+```
+
+</CodeTabs>
+
+Gateway trả lời được câu hỏi của kiểm toán: **ai** gọi, cho **use case nào**, với **lớp dữ liệu nào**, **tốn bao nhiêu**, và `request_id` nào.
+
+</Section>
+
+<Section id="failures">
+
+| Lỗi hay gặp | Triệu chứng | Cách phát hiện | Cách sửa |
+|---|---|---|---|
+| Key rải rác, không chủ | Key của người đã nghỉ vẫn chạy | Kiểm kê key qua Admin API | Gateway + workspace + xoay key |
+| Gửi dữ liệu bị quản lý | Vi phạm quy định | Quét log gateway | Phân loại + che bằng code |
+| Không phân bổ chi phí | Không ai chịu trách nhiệm chi phí | Báo cáo chi phí gộp | Workspace/nhãn theo team |
+| Không biết chính sách lưu trữ | Pháp chế chặn dự án | Câu hỏi không có câu trả lời | Đọc điều khoản; thoả thuận riêng nếu cần |
+| Quyết định tự động về con người | Rủi ro pháp lý, bất công | Review use case | Người duyệt bắt buộc |
+
+</Section>
+
+<Section id="checklist">
+
+- [ ] Có bảng phân loại dữ liệu và luật cho từng lớp?
+- [ ] Mọi lời gọi đi qua gateway nội bộ; team không giữ key?
+- [ ] Workspace và key theo môi trường/team, có xoay và thu hồi?
+- [ ] Nhật ký kiểm toán có team, use case, lớp dữ liệu, `request_id`, usage?
+- [ ] Use case được review theo Usage Policy; quyết định quan trọng có người duyệt; có risk register và red teaming?
+
+</Section>
+
+<Section id="examTips">
+
+<Callout kind="warn" title="Bẫy hay gặp">
+
+- "Nhiều team, nhiều key, không ai kiểm soát" → **gateway tập trung + workspace/key theo team + Admin API**.
+- Dữ liệu nhạy cảm → **che bằng code trước khi gửi**, không phải "bảo model đừng nhắc tới".
+- Quyết định ảnh hưởng tới quyền lợi con người → **người giám sát**, không tự động hoàn toàn.
+
+</Callout>
+
+</Section>
+
+<Section id="quiz">
+
+<Quiz ids={["ap-q-0013", "ap-q-0014", "ap-q-0015", "ap-q-0016", "ap-q-0017", "ap-q-0018"]} />
+
+</Section>

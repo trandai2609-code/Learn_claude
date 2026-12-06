@@ -1,0 +1,205 @@
+---
+id: dp-02-incident-response
+domain: dp
+title: "Debugging and incident response: from alert to postmortem"
+summary: "LLM apps fail differently from regular software: there's no stack trace when an answer is 'wrong but valid'. This lesson covers the incident process — classify the symptom, trace with request_id and traces, reproduce with replay, roll back with prompt versions and kill switches, and turn the incident into eval cases."
+minutes: 20
+level: professional
+project: techmart-support
+sources:
+  - https://docs.claude.com/en/api/errors
+  - https://docs.claude.com/en/api/rate-limits
+  - https://docs.claude.com/en/docs/test-and-evaluate/develop-tests
+  - https://docs.claude.com/en/api/service-tiers
+reviewedAt: 2026-12-06
+---
+
+<Section id="tldr">
+
+<TLDR>
+
+- **Classify the symptom first:** API errors (429, 529, 5xx rising), quality failures (wrong answers, more `refusal` or `max_tokens`), cost failures (tokens per session spiking), tool failures (tools erroring or called in loops).
+- **Trace:** every call should log `request_id`, model, prompt version, `stop_reason`, `usage` and the session's trace ID. Without them you can't debug.
+- **Reproduce with replay:** store enough input (PII-redacted) to rerun the exact request with the old and new configuration.
+- **Limit damage first, find the cause second:** roll back the prompt/model version via config, use a kill switch to turn off a feature or tool, fall back to humans.
+- **Blameless postmortem:** every incident adds at least one case to the eval set so it doesn't recur.
+
+</TLDR>
+
+</Section>
+
+<Section id="problem">
+
+<ProjectCase>
+
+Friday 17:00, the TechMart team deploys a new support prompt. At 19:30 an alert fires:
+
+- The human-handoff rate jumped from 8% to 31%.
+- There are no HTTP errors; the API dashboard is "green".
+- Logs hold only the final reply, with no prompt version; nobody knows which sessions used the old or new prompt.
+- Rollback needs a full rebuild and redeploy (40 minutes) because the prompt is hard-coded.
+
+</ProjectCase>
+
+</Section>
+
+<Section id="model">
+
+**A 5-step process:**
+
+<Flow
+  steps={[
+    { title: "Detect", sub: "metric-based alerts" },
+    { title: "Classify", sub: "API · quality · cost · tools", accent: true },
+    { title: "Mitigate", sub: "rollback · kill switch · fallback", accent: true },
+    { title: "Root cause", sub: "traces + replay" },
+    { title: "Prevent", sub: "postmortem + new eval cases" },
+  ]}
+  caption="Limit the damage before you fully understand the cause"
+/>
+
+| Symptom | Signal | First suspect | Quick action |
+|---|---|---|---|
+| More 529 / 5xx | API error rate | API-side overload | Let the SDK retry; enable fallback/queueing |
+| More 429 | `rate_limit_error` | Over the rate limit (traffic growth, loops) | Throttle background jobs; check agent loops |
+| More handoffs, no HTTP errors | Business metric | New prompt/model | Roll back the prompt version |
+| More `refusal` | `stop_reason` | Prompt or unusual input | Inspect samples, roll back |
+| Tokens per session spike | `usage` | Tool loops, context bloat | Step limits, tool kill switch |
+
+</Section>
+
+<Section id="tradeoffs">
+
+| Decision | Choice | Trade-off |
+|---|---|---|
+| Where prompts live | A versioned registry read through config | More infrastructure; rollback in seconds |
+| Logging full content | PII-redacted input/output with short retention | Storage and access control; enables replay |
+| Deploying prompts | Canary by traffic percentage | Slightly slower detection; limits blast radius |
+| Kill switches | Per feature and per tool | Each needs a designed fallback path |
+| Alerting | Business + technical metrics | More alerts; catches "green" failures |
+
+</Section>
+
+<Section id="code">
+
+<CodeTabs labels={["TypeScript", "Python"]}>
+
+```ts
+// support/llm-call.ts — every call is traceable, replayable and switchable
+import Anthropic from "@anthropic-ai/sdk";
+
+const client = new Anthropic({ maxRetries: 3 });
+
+export async function supportTurn(ctx: { traceId: string; sessionId: string }, messages: Anthropic.MessageParam[]) {
+  const flags = await featureFlags.get("support_assistant");
+  if (!flags.enabled) return handoffToHuman(ctx.sessionId, "assistant_disabled"); // kill switch
+
+  // Prompt version comes from config: rollback = change one value, no deploy
+  const prompt = await promptRegistry.get("support-system", flags.promptVersion); // e.g. "v42"
+  const tools = TOOLS.filter((t) => !flags.disabledTools.includes(t.name));       // per-tool kill switch
+
+  const started = Date.now();
+  try {
+    const res = await client.messages.create({
+      model: flags.model,          // e.g. "claude-opus-5-5", also switchable
+      max_tokens: 1024,
+      system: prompt.text,
+      tools,
+      messages,
+    });
+
+    await callLog.write({
+      traceId: ctx.traceId,
+      sessionId: ctx.sessionId,
+      requestId: res._request_id,  // what Anthropic support needs
+      model: flags.model,
+      promptVersion: prompt.version,
+      stopReason: res.stop_reason,
+      usage: res.usage,
+      latencyMs: Date.now() - started,
+      replay: redactPII({ system: prompt.version, messages, tools: tools.map((t) => t.name) }),
+    });
+    return res;
+  } catch (err) {
+    if (err instanceof Anthropic.APIError) {
+      await callLog.write({ traceId: ctx.traceId, status: err.status, requestId: err.requestID, promptVersion: prompt.version });
+    }
+    throw err;
+  }
+}
+```
+
+```python
+# support/llm_call.py
+import time
+
+import anthropic
+
+client = anthropic.Anthropic(max_retries=3)
+
+
+def support_turn(trace_id: str, session_id: str, messages: list[dict]):
+    flags = feature_flags.get("support_assistant")
+    if not flags.enabled:
+        return handoff_to_human(session_id, "assistant_disabled")
+
+    prompt = prompt_registry.get("support-system", flags.prompt_version)
+    tools = [t for t in TOOLS if t["name"] not in flags.disabled_tools]
+    started = time.monotonic()
+    res = client.messages.create(
+        model=flags.model, max_tokens=1024, system=prompt.text, tools=tools, messages=messages,
+    )
+    call_log.write(
+        trace_id=trace_id, session_id=session_id, request_id=res._request_id,
+        model=flags.model, prompt_version=prompt.version, stop_reason=res.stop_reason,
+        usage=res.usage.model_dump(), latency_ms=int((time.monotonic() - started) * 1000),
+        replay=redact_pii({"system": prompt.version, "messages": messages}),
+    )
+    return res
+```
+
+</CodeTabs>
+
+**Replay during the investigation:** take the sessions handed off after 17:00, rerun their `replay` with `v41` and `v42`, and compare. Sessions that fail on v42 but pass on v41 become **new eval cases**.
+
+</Section>
+
+<Section id="failures">
+
+| Common bug | Symptom | How to spot it | Fix |
+|---|---|---|---|
+| Watching HTTP errors only | Quality incidents go unnoticed | Business metrics drift | Alerts on `stop_reason`, handoffs, CSAT |
+| Prompt hard-coded | Rollback takes an hour | Long time to recover | Versioned prompt registry |
+| No `request_id` | Can't escalate to support | Calls can't be looked up | Log every call |
+| No replay | Can't reproduce | "Cannot reproduce" | Store redacted inputs |
+| Postmortem without actions | Incidents recur | Same root cause again | New eval cases + alerts |
+
+</Section>
+
+<Section id="checklist">
+
+- [ ] Does every call log `request_id`, model, prompt version, `stop_reason`, `usage` and trace ID?
+- [ ] Can prompt and model change through config, without a deploy?
+- [ ] Are there kill switches per feature and per tool, with fallbacks?
+- [ ] Are there alerts on business metrics, not just HTTP errors?
+- [ ] Does every incident produce at least one eval case?
+
+</Section>
+
+<Section id="examTips">
+
+<Callout kind="warn" title="Common traps">
+
+- Quality drops after a prompt deploy with no HTTP errors → **roll back the prompt version first**, investigate after.
+- "Anthropic support needs to look up a call" → **`request_id`**.
+- Incident fixed → **add it to the eval set** to stop it coming back.
+
+</Callout>
+
+</Section>
+
+<Section id="quiz">
+
+<Quiz ids={["dp-q-0007", "dp-q-0008", "dp-q-0009", "dp-q-0010", "dp-q-0011", "dp-q-0012"]} />
+
+</Section>

@@ -1,7 +1,9 @@
 import { z } from "zod";
 
 export const LOCALES = ["vi", "en"] as const;
-export const DOMAIN_IDS = ["d1", "d2", "d3", "d4", "d5"] as const;
+/** Content groups = lesson folders. d1–d5: v1 (CCAR-F); dv/dp/ap: v2 lessons for the other certifications. */
+export const GROUP_IDS = ["d1", "d2", "d3", "d4", "d5", "dv", "dp", "ap"] as const;
+export const CERT_IDS = ["ccdv-f", "ccdv-p", "ccar-f", "ccar-p"] as const;
 export const OPTION_IDS = ["A", "B", "C", "D"] as const;
 
 /** The 9 fixed sections every lesson page must contain, in order. */
@@ -28,41 +30,66 @@ export function sectionsFor(kind: "lesson" | "lab"): readonly string[] {
 export const Localized = z.object({ en: z.string().min(1), vi: z.string().min(1) });
 export type Localized = z.infer<typeof Localized>;
 
-export const DomainId = z.enum(DOMAIN_IDS);
-export type DomainId = z.infer<typeof DomainId>;
+/** A lesson's content group (frontmatter field `domain`, kept for compatibility). */
+export const GroupId = z.enum(GROUP_IDS);
+export type GroupId = z.infer<typeof GroupId>;
+export const DomainId = GroupId;
+export type DomainId = GroupId;
+export const CertId = z.enum(CERT_IDS);
+export type CertId = z.infer<typeof CertId>;
+
+const LESSON_ID = /^(d[1-5]|dv|dp|ap)-[a-z0-9-]+$/;
+
+/** Group = id prefix ("dv-01-messages-api" → "dv"). */
+export function groupOf(lessonId: string): GroupId {
+  return GroupId.parse(lessonId.split("-")[0]);
+}
+export function lessonKind(lessonId: string): "lesson" | "lab" {
+  return lessonId.endsWith("-lab") ? "lab" : "lesson";
+}
 export const OptionId = z.enum(OPTION_IDS);
 export type OptionId = z.infer<typeof OptionId>;
 
 export const ProjectId = z.enum(["techmart-support", "researchhub", "devflow-ci", "invoice-extract"]);
 export type ProjectId = z.infer<typeof ProjectId>;
 
-export const ExamBlueprint = z.object({
-  examCode: z.string(),
-  questionCount: z.number().int().positive(),
-  durationMinutes: z.number().int().positive(),
-  scale: z.object({ min: z.number(), max: z.number(), pass: z.number() }),
-  unlockThreshold: z.number().min(0).max(1),
-  weightsNote: z.string(),
+export const Scale = z.object({ min: z.number(), max: z.number(), pass: z.number() });
+
+export const Cert = z
+  .object({
+    id: CertId,
+    code: z.string(),
+    role: z.enum(["developer", "architect"]),
+    level: z.enum(["foundations", "professional"]),
+    title: Localized,
+    audience: Localized,
+    experience: Localized,
+    exam: z.object({
+      questionCount: z.number().int().positive(),
+      durationMinutes: z.number().int().positive(),
+      scale: Scale,
+    }),
+    unlockThreshold: z.number().min(0).max(1),
+    sources: z.array(z.string().url()).min(1),
+    domains: z
+      .array(z.object({ weight: z.number().positive(), title: Localized, lessons: z.array(z.string().regex(LESSON_ID)).min(1) }))
+      .min(1),
+  })
+  .superRefine((c, ctx) => {
+    if (c.domains.reduce((s, d) => s + d.weight, 0) !== 100)
+      ctx.addIssue({ code: "custom", message: `${c.id}: domain weights must sum to 100` });
+    const ids = c.domains.flatMap((d) => d.lessons);
+    if (new Set(ids).size !== ids.length) ctx.addIssue({ code: "custom", message: `${c.id}: a lesson appears twice` });
+  });
+export type Cert = z.infer<typeof Cert>;
+
+export const CertsFile = z.object({
   projects: z.record(ProjectId, Localized),
-  domains: z
-    .array(
-      z.object({
-        id: DomainId,
-        weight: z.number().positive(),
-        title: Localized,
-        lessons: z.array(
-          z.object({
-            id: z.string().regex(/^d[1-5]-[a-z0-9-]+$/),
-            kind: z.enum(["lesson", "lab"]),
-            title: Localized,
-          }),
-        ),
-      }),
-    )
-    .length(5)
-    .refine((ds) => ds.reduce((s, d) => s + d.weight, 0) === 100, "Domain weights must sum to 100"),
+  groups: z.array(z.object({ id: GroupId, title: Localized })),
+  weightsNote: z.string(),
+  certs: z.array(Cert).min(1),
 });
-export type ExamBlueprint = z.infer<typeof ExamBlueprint>;
+export type CertsFile = z.infer<typeof CertsFile>;
 
 export const LessonFrontmatter = z.object({
   id: z.string(),
@@ -70,7 +97,7 @@ export const LessonFrontmatter = z.object({
   title: z.string().min(1),
   summary: z.string().min(1),
   minutes: z.number().int().min(5).max(40),
-  level: z.literal("senior"),
+  level: z.enum(["senior", "foundations", "professional"]),
   project: ProjectId,
   sources: z.array(z.string().url()).min(1),
   // YAML parses bare dates into Date objects; normalise to YYYY-MM-DD.
@@ -83,7 +110,7 @@ export type LessonFrontmatter = z.infer<typeof LessonFrontmatter>;
 
 export const Question = z
   .object({
-    id: z.string().regex(/^d[1-5]-q-\d{4}$/),
+    id: z.string().regex(/^(d[1-5]|dv|dp|ap)-q-\d{4}$/),
     domain: DomainId,
     difficulty: z.union([z.literal(1), z.literal(2), z.literal(3)]),
     type: z.enum(["single", "multi"]),

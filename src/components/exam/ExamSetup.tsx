@@ -15,7 +15,7 @@ const COUNTS = [10, 20] as const;
 export function ExamSetup({ data, onStart }: Props) {
   const t = useTranslations("exam");
   const locale = useLocale();
-  const history = useExam((s) => s.history);
+  const history = useExam((s) => s.history).filter((h) => h.certId === data.certId);
   const { count, durationSec } = mockSize(data);
   const { scale, questionCount } = data.config;
 
@@ -72,7 +72,7 @@ export function ExamSetup({ data, onStart }: Props) {
                   }`}
                   title={d.title}
                 >
-                  {d.id.toUpperCase()} <span className="text-muted">· {n}</span>
+                  {d.label} <span className="text-muted">· {n}</span>
                 </button>
               );
             })}

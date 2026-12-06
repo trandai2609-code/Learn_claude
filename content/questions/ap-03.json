@@ -1,0 +1,425 @@
+[
+  {
+    "id": "ap-q-0013",
+    "domain": "ap",
+    "difficulty": 2,
+    "type": "single",
+    "scenario": {
+      "en": "An audit finds 14 Claude API keys spread across repos and spreadsheets, three belonging to former employees, and no way to attribute cost to teams.",
+      "vi": "Kiểm toán phát hiện 14 API key Claude rải rác trong repo và bảng tính, ba key thuộc nhân viên đã nghỉ, và không thể phân bổ chi phí theo team."
+    },
+    "stem": {
+      "en": "What is the best remediation?",
+      "vi": "Cách khắc phục tốt nhất là gì?"
+    },
+    "options": [
+      {
+        "id": "A",
+        "text": {
+          "en": "Send an email asking teams to keep keys safe.",
+          "vi": "Gửi email nhắc các team giữ key cẩn thận."
+        }
+      },
+      {
+        "id": "B",
+        "text": {
+          "en": "Revoke and rotate the keys, organize workspaces per team/environment, route calls through an internal gateway holding the keys, and use the Admin API to inventory keys and track usage.",
+          "vi": "Thu hồi và xoay key, tổ chức workspace theo team/môi trường, cho mọi lời gọi qua gateway nội bộ giữ key, và dùng Admin API để kiểm kê key và theo dõi usage."
+        }
+      },
+      {
+        "id": "C",
+        "text": {
+          "en": "Create one shared key for everyone.",
+          "vi": "Tạo một key dùng chung cho mọi người."
+        }
+      },
+      {
+        "id": "D",
+        "text": {
+          "en": "Only revoke the three former employees' keys.",
+          "vi": "Chỉ thu hồi ba key của nhân viên đã nghỉ."
+        }
+      }
+    ],
+    "correct": [
+      "B"
+    ],
+    "explanation": {
+      "A": {
+        "en": "Not enforceable.",
+        "vi": "Không thực thi được."
+      },
+      "B": {
+        "en": "Centralizes control, ownership and cost attribution.",
+        "vi": "Tập trung kiểm soát, quyền sở hữu và phân bổ chi phí."
+      },
+      "C": {
+        "en": "Worse attribution and blast radius.",
+        "vi": "Phân bổ kém hơn và phạm vi ảnh hưởng lớn hơn."
+      },
+      "D": {
+        "en": "Fixes the symptom, not the lack of governance.",
+        "vi": "Chữa triệu chứng, không chữa sự thiếu quản trị."
+      }
+    },
+    "lessonRef": "ap-03-governance-risk",
+    "sources": [
+      "https://docs.claude.com/en/api/administration-api",
+      "https://docs.claude.com/en/docs/build-with-claude/workspaces"
+    ],
+    "reviewedAt": "2026-12-06"
+  },
+  {
+    "id": "ap-q-0014",
+    "domain": "ap",
+    "difficulty": 1,
+    "type": "single",
+    "scenario": {
+      "en": "HR wants Claude to summarize CVs. The files include national ID numbers and salary history, which aren't needed for the summary.",
+      "vi": "Nhân sự muốn Claude tóm tắt CV. File có số CCCD và lịch sử lương, vốn không cần cho bản tóm tắt."
+    },
+    "stem": {
+      "en": "What should the architecture enforce?",
+      "vi": "Kiến trúc nên bắt buộc điều gì?"
+    },
+    "options": [
+      {
+        "id": "A",
+        "text": {
+          "en": "Classify the data and redact regulated fields in code before anything is sent.",
+          "vi": "Phân loại dữ liệu và che các trường bị quản lý bằng code trước khi gửi."
+        }
+      },
+      {
+        "id": "B",
+        "text": {
+          "en": "Tell Claude to ignore ID numbers.",
+          "vi": "Bảo Claude bỏ qua số CCCD."
+        }
+      },
+      {
+        "id": "C",
+        "text": {
+          "en": "Send everything; the API is secure.",
+          "vi": "Gửi hết; API an toàn."
+        }
+      },
+      {
+        "id": "D",
+        "text": {
+          "en": "Ban the use case entirely.",
+          "vi": "Cấm hoàn toàn use case."
+        }
+      }
+    ],
+    "correct": [
+      "A"
+    ],
+    "explanation": {
+      "A": {
+        "en": "Data that isn't needed never leaves the company.",
+        "vi": "Dữ liệu không cần thiết không bao giờ rời công ty."
+      },
+      "B": {
+        "en": "The data is still sent and logged.",
+        "vi": "Dữ liệu vẫn bị gửi và ghi log."
+      },
+      "C": {
+        "en": "Violates data minimization regardless of transport security.",
+        "vi": "Vi phạm nguyên tắc tối thiểu dữ liệu bất kể kênh truyền an toàn."
+      },
+      "D": {
+        "en": "Unnecessary when redaction removes the risk.",
+        "vi": "Không cần thiết khi việc che dữ liệu đã loại rủi ro."
+      }
+    },
+    "lessonRef": "ap-03-governance-risk",
+    "sources": [
+      "https://privacy.anthropic.com",
+      "https://www.anthropic.com/legal/commercial-terms"
+    ],
+    "reviewedAt": "2026-12-06"
+  },
+  {
+    "id": "ap-q-0015",
+    "domain": "ap",
+    "difficulty": 2,
+    "type": "single",
+    "scenario": {
+      "en": "Legal asks how long Anthropic retains API inputs and whether zero data retention applies to the company's traffic.",
+      "vi": "Pháp chế hỏi Anthropic lưu input API bao lâu và liệu zero data retention có áp dụng cho lưu lượng của công ty không."
+    },
+    "stem": {
+      "en": "What is the correct answer process?",
+      "vi": "Quy trình trả lời đúng là gì?"
+    },
+    "options": [
+      {
+        "id": "A",
+        "text": {
+          "en": "Assume zero data retention is on by default.",
+          "vi": "Giả định zero data retention bật mặc định."
+        }
+      },
+      {
+        "id": "B",
+        "text": {
+          "en": "Ask Claude how long it keeps data.",
+          "vi": "Hỏi Claude lưu dữ liệu bao lâu."
+        }
+      },
+      {
+        "id": "C",
+        "text": {
+          "en": "Tell legal it doesn't matter for internal data.",
+          "vi": "Nói với pháp chế rằng dữ liệu nội bộ thì không quan trọng."
+        }
+      },
+      {
+        "id": "D",
+        "text": {
+          "en": "Check the commercial terms and privacy documentation for the default policy; zero data retention applies only under a separate arrangement, so confirm whether one exists.",
+          "vi": "Đọc điều khoản thương mại và tài liệu quyền riêng tư để biết chính sách mặc định; zero data retention chỉ áp dụng theo thoả thuận riêng, nên xác nhận xem đã có hay chưa."
+        }
+      }
+    ],
+    "correct": [
+      "D"
+    ],
+    "explanation": {
+      "A": {
+        "en": "It is an arrangement, not a default.",
+        "vi": "Đó là thoả thuận, không phải mặc định."
+      },
+      "B": {
+        "en": "The model isn't an authoritative source for contracts.",
+        "vi": "Model không phải nguồn có thẩm quyền về hợp đồng."
+      },
+      "C": {
+        "en": "Internal data can still be sensitive.",
+        "vi": "Dữ liệu nội bộ vẫn có thể nhạy cảm."
+      },
+      "D": {
+        "en": "Retention guarantees come from documented terms and agreements.",
+        "vi": "Cam kết lưu trữ đến từ điều khoản và thoả thuận có văn bản."
+      }
+    },
+    "lessonRef": "ap-03-governance-risk",
+    "sources": [
+      "https://privacy.anthropic.com",
+      "https://www.anthropic.com/legal/commercial-terms"
+    ],
+    "reviewedAt": "2026-12-06"
+  },
+  {
+    "id": "ap-q-0016",
+    "domain": "ap",
+    "difficulty": 2,
+    "type": "single",
+    "scenario": {
+      "en": "A team built a pipeline in which Claude automatically approves or rejects employee leave requests with no human review.",
+      "vi": "Một team xây pipeline để Claude tự động duyệt hoặc từ chối đơn nghỉ phép của nhân viên mà không có người xem lại."
+    },
+    "stem": {
+      "en": "What governance change is needed?",
+      "vi": "Cần thay đổi quản trị gì?"
+    },
+    "options": [
+      {
+        "id": "A",
+        "text": {
+          "en": "Lower the model's temperature.",
+          "vi": "Giảm temperature của model."
+        }
+      },
+      {
+        "id": "B",
+        "text": {
+          "en": "Add a disclaimer to rejection messages.",
+          "vi": "Thêm câu miễn trừ vào thông báo từ chối."
+        }
+      },
+      {
+        "id": "C",
+        "text": {
+          "en": "Require a human decision-maker: Claude can summarize and recommend, but a person approves or rejects, with the use case reviewed against policy.",
+          "vi": "Bắt buộc có người ra quyết định: Claude có thể tóm tắt và đề xuất, nhưng người duyệt hoặc từ chối, và use case được review theo chính sách."
+        }
+      },
+      {
+        "id": "D",
+        "text": {
+          "en": "Switch to a more capable model.",
+          "vi": "Đổi sang model mạnh hơn."
+        }
+      }
+    ],
+    "correct": [
+      "C"
+    ],
+    "explanation": {
+      "A": {
+        "en": "Doesn't address accountability.",
+        "vi": "Không giải quyết vấn đề trách nhiệm."
+      },
+      "B": {
+        "en": "Still fully automated.",
+        "vi": "Vẫn tự động hoàn toàn."
+      },
+      "C": {
+        "en": "Consequential decisions about people need human oversight.",
+        "vi": "Quyết định quan trọng về con người cần giám sát của con người."
+      },
+      "D": {
+        "en": "Capability doesn't replace oversight.",
+        "vi": "Năng lực không thay thế được giám sát."
+      }
+    },
+    "lessonRef": "ap-03-governance-risk",
+    "sources": [
+      "https://www.anthropic.com/legal/aup"
+    ],
+    "reviewedAt": "2026-12-06"
+  },
+  {
+    "id": "ap-q-0017",
+    "domain": "ap",
+    "difficulty": 1,
+    "type": "single",
+    "scenario": {
+      "en": "Auditors want to know, for any Claude call, which team made it, for what use case, with what data class, and at what cost.",
+      "vi": "Kiểm toán muốn biết, với mọi lời gọi Claude, team nào gọi, cho use case nào, với lớp dữ liệu nào, và tốn bao nhiêu."
+    },
+    "stem": {
+      "en": "Where should this be recorded?",
+      "vi": "Thông tin này nên được ghi ở đâu?"
+    },
+    "options": [
+      {
+        "id": "A",
+        "text": {
+          "en": "In each team's own application logs.",
+          "vi": "Trong log ứng dụng của từng team."
+        }
+      },
+      {
+        "id": "B",
+        "text": {
+          "en": "In audit logs written by the internal gateway: team, use case, data class, model, request_id and usage per call.",
+          "vi": "Trong nhật ký kiểm toán do gateway nội bộ ghi: team, use case, lớp dữ liệu, model, request_id và usage cho mỗi lời gọi."
+        }
+      },
+      {
+        "id": "C",
+        "text": {
+          "en": "In the system prompt.",
+          "vi": "Trong system prompt."
+        }
+      },
+      {
+        "id": "D",
+        "text": {
+          "en": "Only in the monthly invoice.",
+          "vi": "Chỉ trong hoá đơn hằng tháng."
+        }
+      }
+    ],
+    "correct": [
+      "B"
+    ],
+    "explanation": {
+      "A": {
+        "en": "Inconsistent and incomplete.",
+        "vi": "Không nhất quán và không đầy đủ."
+      },
+      "B": {
+        "en": "One enforcement point produces consistent records.",
+        "vi": "Một điểm thực thi tạo ra bản ghi nhất quán."
+      },
+      "C": {
+        "en": "Not a logging mechanism.",
+        "vi": "Không phải cơ chế ghi log."
+      },
+      "D": {
+        "en": "No per-call or per-use-case detail.",
+        "vi": "Không có chi tiết theo lời gọi hay use case."
+      }
+    },
+    "lessonRef": "ap-03-governance-risk",
+    "sources": [
+      "https://docs.claude.com/en/api/administration-api"
+    ],
+    "reviewedAt": "2026-12-06"
+  },
+  {
+    "id": "ap-q-0018",
+    "domain": "ap",
+    "difficulty": 3,
+    "type": "single",
+    "scenario": {
+      "en": "ResearchHub is about to open to 2,000 employees, including a feature that drafts messages to external partners.",
+      "vi": "ResearchHub sắp mở cho 2.000 nhân viên, gồm tính năng soạn tin nhắn gửi đối tác bên ngoài."
+    },
+    "stem": {
+      "en": "What should happen before launch?",
+      "vi": "Cần làm gì trước khi ra mắt?"
+    },
+    "options": [
+      {
+        "id": "A",
+        "text": {
+          "en": "Red-team the feature for misuse and failure modes, record risks and owners in a risk register, confirm the use case complies with the Usage Policy, and keep a human send step.",
+          "vi": "Red-team tính năng để tìm lạm dụng và kiểu lỗi, ghi rủi ro và người chịu trách nhiệm vào risk register, xác nhận use case tuân thủ Usage Policy, và giữ bước gửi do người thực hiện."
+        }
+      },
+      {
+        "id": "B",
+        "text": {
+          "en": "Launch and collect feedback.",
+          "vi": "Ra mắt rồi thu phản hồi."
+        }
+      },
+      {
+        "id": "C",
+        "text": {
+          "en": "Run a satisfaction survey with 5 users.",
+          "vi": "Khảo sát mức hài lòng với 5 người dùng."
+        }
+      },
+      {
+        "id": "D",
+        "text": {
+          "en": "Increase the rate limit for launch day.",
+          "vi": "Tăng rate limit cho ngày ra mắt."
+        }
+      }
+    ],
+    "correct": [
+      "A"
+    ],
+    "explanation": {
+      "A": {
+        "en": "Surfaces risks and assigns accountability before exposure.",
+        "vi": "Phát hiện rủi ro và phân trách nhiệm trước khi mở rộng."
+      },
+      "B": {
+        "en": "External messages make mistakes costly.",
+        "vi": "Tin nhắn ra ngoài khiến sai sót trả giá đắt."
+      },
+      "C": {
+        "en": "Doesn't test misuse or failure modes.",
+        "vi": "Không kiểm tra lạm dụng hay kiểu lỗi."
+      },
+      "D": {
+        "en": "Capacity, not risk.",
+        "vi": "Đó là năng lực xử lý, không phải rủi ro."
+      }
+    },
+    "lessonRef": "ap-03-governance-risk",
+    "sources": [
+      "https://www.anthropic.com/legal/aup"
+    ],
+    "reviewedAt": "2026-12-06"
+  }
+]

@@ -95,6 +95,8 @@ claude_cert/
 
 ## 4. Mô hình dữ liệu
 
+> **v2:** `content/exam-blueprint.json` được thay bằng `content/certs.json` (nhiều chứng chỉ, bài học dùng chung, nhóm nội dung `d1–d5 / dv / dp / ap`). Route mới `/cert/{id}` và `/cert/{id}/exam`; store có `certId`/`activeCert`. Xem [05-MULTI-CERT.md](05-MULTI-CERT.md) §3–4. Mục 4.1 dưới đây là thiết kế v1.
+
 ### 4.1 Exam blueprint
 ```ts
 type ExamBlueprint = {

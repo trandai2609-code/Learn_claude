@@ -1,0 +1,424 @@
+[
+  {
+    "id": "ap-q-0019",
+    "domain": "ap",
+    "difficulty": 2,
+    "type": "single",
+    "scenario": {
+      "en": "The model InvoiceExtract uses has a published retirement date in two months. A newer model is available.",
+      "vi": "Model mà InvoiceExtract đang dùng đã có ngày ngừng hỗ trợ được công bố, còn hai tháng. Đã có model mới hơn."
+    },
+    "stem": {
+      "en": "What is the right upgrade plan?",
+      "vi": "Kế hoạch nâng cấp đúng là gì?"
+    },
+    "options": [
+      {
+        "id": "A",
+        "text": {
+          "en": "Change the model ID on the retirement date and monitor complaints.",
+          "vi": "Đổi model ID đúng ngày ngừng hỗ trợ rồi theo dõi phàn nàn."
+        }
+      },
+      {
+        "id": "B",
+        "text": {
+          "en": "Keep using the old model after retirement.",
+          "vi": "Tiếp tục dùng model cũ sau ngày ngừng hỗ trợ."
+        }
+      },
+      {
+        "id": "C",
+        "text": {
+          "en": "Switch to whichever model is cheapest.",
+          "vi": "Đổi sang model nào rẻ nhất."
+        }
+      },
+      {
+        "id": "D",
+        "text": {
+          "en": "Run a migration eval comparing old and new models on the golden set for critical fields, review regressions, then canary a share of traffic before switching fully.",
+          "vi": "Chạy eval di chuyển so model cũ và mới trên bộ dữ liệu vàng cho các trường quan trọng, xem lại các ca kém đi, rồi canary một phần lưu lượng trước khi chuyển toàn bộ."
+        }
+      }
+    ],
+    "correct": [
+      "D"
+    ],
+    "explanation": {
+      "A": {
+        "en": "Rushed and unmeasured.",
+        "vi": "Gấp gáp và không đo lường."
+      },
+      "B": {
+        "en": "Requests will fail once it's retired.",
+        "vi": "Request sẽ lỗi khi model bị ngừng."
+      },
+      "C": {
+        "en": "Ignores quality on critical fields.",
+        "vi": "Bỏ qua chất lượng ở các trường quan trọng."
+      },
+      "D": {
+        "en": "Evidence first, limited exposure second.",
+        "vi": "Bằng chứng trước, giới hạn rủi ro sau."
+      }
+    },
+    "lessonRef": "ap-04-solution-lifecycle",
+    "sources": [
+      "https://docs.claude.com/en/docs/about-claude/model-deprecations",
+      "https://docs.claude.com/en/docs/test-and-evaluate/develop-tests"
+    ],
+    "reviewedAt": "2026-12-06"
+  },
+  {
+    "id": "ap-q-0020",
+    "domain": "ap",
+    "difficulty": 1,
+    "type": "single",
+    "scenario": {
+      "en": "The chief accountant says the AI \"makes too many mistakes\"; engineering replies that accuracy is 96%. Neither side is convinced.",
+      "vi": "Kế toán trưởng nói AI \"sai quá nhiều\"; team kỹ thuật đáp độ chính xác là 96%. Không bên nào bị thuyết phục."
+    },
+    "stem": {
+      "en": "How should results be presented?",
+      "vi": "Nên trình bày kết quả thế nào?"
+    },
+    "options": [
+      {
+        "id": "A",
+        "text": {
+          "en": "Show the F1 score with confidence intervals.",
+          "vi": "Trình bày điểm F1 kèm khoảng tin cậy."
+        }
+      },
+      {
+        "id": "B",
+        "text": {
+          "en": "Show a few successful examples.",
+          "vi": "Đưa ra vài ví dụ thành công."
+        }
+      },
+      {
+        "id": "C",
+        "text": {
+          "en": "Switch to a stronger model without discussion.",
+          "vi": "Đổi sang model mạnh hơn mà không thảo luận."
+        }
+      },
+      {
+        "id": "D",
+        "text": {
+          "en": "In business terms both sides agreed on, such as errors per 1,000 invoices on tax ID and total, and hours of manual entry saved.",
+          "vi": "Bằng chỉ số nghiệp vụ hai bên đã thống nhất, như số lỗi trên 1.000 hoá đơn ở mã số thuế và tổng tiền, và số giờ nhập tay tiết kiệm được."
+        }
+      }
+    ],
+    "correct": [
+      "D"
+    ],
+    "explanation": {
+      "A": {
+        "en": "Still jargon to the stakeholder.",
+        "vi": "Vẫn là thuật ngữ khó hiểu với stakeholder."
+      },
+      "B": {
+        "en": "Cherry-picked, not representative.",
+        "vi": "Chọn lọc, không đại diện."
+      },
+      "C": {
+        "en": "Doesn't resolve the disagreement about what \"good\" means.",
+        "vi": "Không giải quyết bất đồng về thế nào là \"tốt\"."
+      },
+      "D": {
+        "en": "Shared, field-level metrics make quality concrete.",
+        "vi": "Chỉ số chung, theo từng trường giúp chất lượng trở nên cụ thể."
+      }
+    },
+    "lessonRef": "ap-04-solution-lifecycle",
+    "sources": [
+      "https://docs.claude.com/en/docs/test-and-evaluate/define-success"
+    ],
+    "reviewedAt": "2026-12-06"
+  },
+  {
+    "id": "ap-q-0021",
+    "domain": "ap",
+    "difficulty": 2,
+    "type": "single",
+    "scenario": {
+      "en": "InvoiceExtract is ready, and 40 accountants will use it for invoices that feed the monthly tax report.",
+      "vi": "InvoiceExtract đã sẵn sàng, và 40 kế toán viên sẽ dùng cho hoá đơn đi vào báo cáo thuế tháng."
+    },
+    "stem": {
+      "en": "What rollout is most appropriate?",
+      "vi": "Cách triển khai phù hợp nhất là gì?"
+    },
+    "options": [
+      {
+        "id": "A",
+        "text": {
+          "en": "Shadow mode on real invoices compared with human entry, then a small pilot with checks, then staged expansion against agreed exit criteria.",
+          "vi": "Chạy shadow trên hoá đơn thật so với người nhập, rồi pilot nhỏ có kiểm tra, rồi mở rộng theo giai đoạn dựa trên tiêu chí đi tiếp đã thống nhất."
+        }
+      },
+      {
+        "id": "B",
+        "text": {
+          "en": "Launch to all 40 at once to gather feedback quickly.",
+          "vi": "Mở cho cả 40 người cùng lúc để thu phản hồi nhanh."
+        }
+      },
+      {
+        "id": "C",
+        "text": {
+          "en": "Launch only after reaching 100% accuracy in testing.",
+          "vi": "Chỉ ra mắt khi đạt 100% chính xác trong test."
+        }
+      },
+      {
+        "id": "D",
+        "text": {
+          "en": "Let each accountant decide whether to use it.",
+          "vi": "Để từng kế toán viên tự quyết có dùng không."
+        }
+      }
+    ],
+    "correct": [
+      "A"
+    ],
+    "explanation": {
+      "A": {
+        "en": "Builds evidence before errors can reach a tax report.",
+        "vi": "Có bằng chứng trước khi lỗi có thể lọt vào báo cáo thuế."
+      },
+      "B": {
+        "en": "Every early error reaches the tax report.",
+        "vi": "Mọi lỗi ban đầu đều ảnh hưởng báo cáo thuế."
+      },
+      "C": {
+        "en": "Unrealistic; delays value indefinitely.",
+        "vi": "Phi thực tế; trì hoãn giá trị vô thời hạn."
+      },
+      "D": {
+        "en": "No structured evidence or criteria.",
+        "vi": "Không có bằng chứng hay tiêu chí có cấu trúc."
+      }
+    },
+    "lessonRef": "ap-04-solution-lifecycle",
+    "sources": [
+      "https://docs.claude.com/en/docs/test-and-evaluate/develop-tests"
+    ],
+    "reviewedAt": "2026-12-06"
+  },
+  {
+    "id": "ap-q-0022",
+    "domain": "ap",
+    "difficulty": 1,
+    "type": "single",
+    "scenario": {
+      "en": "A deprecation notice went to a former engineer's personal mailbox, and the team learned about it with only two weeks left.",
+      "vi": "Thông báo ngừng hỗ trợ được gửi tới hộp thư của một kỹ sư đã nghỉ, và team chỉ biết khi còn hai tuần."
+    },
+    "stem": {
+      "en": "What process change prevents this?",
+      "vi": "Thay đổi quy trình nào ngăn chuyện này?"
+    },
+    "options": [
+      {
+        "id": "A",
+        "text": {
+          "en": "Avoid pinning model IDs so the API always picks the newest.",
+          "vi": "Không ghim model ID để API luôn chọn bản mới nhất."
+        }
+      },
+      {
+        "id": "B",
+        "text": {
+          "en": "Route platform notices to a team address and review the official deprecations page on a regular schedule, tracked against the models in use.",
+          "vi": "Chuyển thông báo nền tảng tới địa chỉ của team và định kỳ xem trang deprecation chính thức, đối chiếu với các model đang dùng."
+        }
+      },
+      {
+        "id": "C",
+        "text": {
+          "en": "Ask Anthropic to call the team.",
+          "vi": "Đề nghị Anthropic gọi điện cho team."
+        }
+      },
+      {
+        "id": "D",
+        "text": {
+          "en": "Upgrade models only when requests start failing.",
+          "vi": "Chỉ nâng cấp khi request bắt đầu lỗi."
+        }
+      }
+    ],
+    "correct": [
+      "B"
+    ],
+    "explanation": {
+      "A": {
+        "en": "Behaviour changes without evaluation.",
+        "vi": "Hành vi thay đổi mà không được đánh giá."
+      },
+      "B": {
+        "en": "Notices survive staff changes and are checked proactively.",
+        "vi": "Thông báo không mất khi nhân sự thay đổi và được kiểm tra chủ động."
+      },
+      "C": {
+        "en": "Not a reliable internal process.",
+        "vi": "Không phải quy trình nội bộ tin cậy."
+      },
+      "D": {
+        "en": "Guarantees an outage.",
+        "vi": "Chắc chắn gây gián đoạn."
+      }
+    },
+    "lessonRef": "ap-04-solution-lifecycle",
+    "sources": [
+      "https://docs.claude.com/en/docs/about-claude/model-deprecations"
+    ],
+    "reviewedAt": "2026-12-06"
+  },
+  {
+    "id": "ap-q-0023",
+    "domain": "ap",
+    "difficulty": 2,
+    "type": "single",
+    "scenario": {
+      "en": "A prompt edit last week improved vendor-name extraction, but tax-ID errors rose. Nobody can tell which change caused it, and the old prompt can't be restored easily.",
+      "vi": "Một chỉnh sửa prompt tuần trước cải thiện trích xuất tên nhà cung cấp, nhưng lỗi mã số thuế tăng. Không ai biết thay đổi nào gây ra, và khó khôi phục prompt cũ."
+    },
+    "stem": {
+      "en": "What practice was missing?",
+      "vi": "Thực hành nào bị thiếu?"
+    },
+    "options": [
+      {
+        "id": "A",
+        "text": {
+          "en": "A longer prompt.",
+          "vi": "Một prompt dài hơn."
+        }
+      },
+      {
+        "id": "B",
+        "text": {
+          "en": "A stronger model.",
+          "vi": "Model mạnh hơn."
+        }
+      },
+      {
+        "id": "C",
+        "text": {
+          "en": "Treating prompts as versioned releases: each version evaluated on the golden set before release, with rollback by config.",
+          "vi": "Coi prompt là bản phát hành có phiên bản: mỗi phiên bản được eval trên bộ dữ liệu vàng trước khi phát hành, rollback qua cấu hình."
+        }
+      },
+      {
+        "id": "D",
+        "text": {
+          "en": "More manual spot checks.",
+          "vi": "Kiểm tra ngẫu nhiên thủ công nhiều hơn."
+        }
+      }
+    ],
+    "correct": [
+      "C"
+    ],
+    "explanation": {
+      "A": {
+        "en": "Doesn't address traceability.",
+        "vi": "Không giải quyết khả năng truy vết."
+      },
+      "B": {
+        "en": "Doesn't explain or prevent the regression.",
+        "vi": "Không giải thích hay ngăn lỗi hồi quy."
+      },
+      "C": {
+        "en": "Catches regressions and makes recovery trivial.",
+        "vi": "Bắt lỗi hồi quy và khôi phục dễ dàng."
+      },
+      "D": {
+        "en": "Slow and incomplete.",
+        "vi": "Chậm và không đầy đủ."
+      }
+    },
+    "lessonRef": "ap-04-solution-lifecycle",
+    "sources": [
+      "https://docs.claude.com/en/docs/test-and-evaluate/develop-tests"
+    ],
+    "reviewedAt": "2026-12-06"
+  },
+  {
+    "id": "ap-q-0024",
+    "domain": "ap",
+    "difficulty": 3,
+    "type": "single",
+    "scenario": {
+      "en": "After a successful pilot, the CFO wants a go/no-go decision on rolling InvoiceExtract out company-wide next quarter.",
+      "vi": "Sau pilot thành công, CFO muốn quyết định có/không triển khai InvoiceExtract toàn công ty vào quý tới."
+    },
+    "stem": {
+      "en": "What should the architect bring to the decision?",
+      "vi": "Kiến trúc sư nên mang gì tới buổi quyết định?"
+    },
+    "options": [
+      {
+        "id": "A",
+        "text": {
+          "en": "A demo of the best cases.",
+          "vi": "Bản demo các ca tốt nhất."
+        }
+      },
+      {
+        "id": "B",
+        "text": {
+          "en": "The model's benchmark scores.",
+          "vi": "Điểm benchmark của model."
+        }
+      },
+      {
+        "id": "C",
+        "text": {
+          "en": "A recommendation to wait for the next model.",
+          "vi": "Khuyến nghị chờ model tiếp theo."
+        }
+      },
+      {
+        "id": "D",
+        "text": {
+          "en": "Pilot results against the agreed exit criteria, cost per invoice and projected monthly cost, risks with mitigations and owners, and the plan for monitoring and model upgrades.",
+          "vi": "Kết quả pilot so với tiêu chí đi tiếp đã thống nhất, chi phí mỗi hoá đơn và chi phí tháng dự kiến, rủi ro kèm biện pháp và người chịu trách nhiệm, và kế hoạch giám sát cùng nâng cấp model."
+        }
+      }
+    ],
+    "correct": [
+      "D"
+    ],
+    "explanation": {
+      "A": {
+        "en": "Not representative evidence.",
+        "vi": "Không phải bằng chứng đại diện."
+      },
+      "B": {
+        "en": "Not specific to this workload.",
+        "vi": "Không đặc thù cho workload này."
+      },
+      "C": {
+        "en": "Delays value without evidence of need.",
+        "vi": "Trì hoãn giá trị mà không có bằng chứng cần thiết."
+      },
+      "D": {
+        "en": "Gives the decision-maker evidence, cost and risk in one view.",
+        "vi": "Cho người quyết định bằng chứng, chi phí và rủi ro trong một bức tranh."
+      }
+    },
+    "lessonRef": "ap-04-solution-lifecycle",
+    "sources": [
+      "https://docs.claude.com/en/docs/test-and-evaluate/define-success",
+      "https://docs.claude.com/en/docs/test-and-evaluate/develop-tests"
+    ],
+    "reviewedAt": "2026-12-06"
+  }
+]

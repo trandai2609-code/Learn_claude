@@ -1,0 +1,426 @@
+[
+  {
+    "id": "dv-q-0013",
+    "domain": "dv",
+    "difficulty": 1,
+    "type": "single",
+    "scenario": {
+      "en": "InvoiceExtract classifies 40,000 documents a day into four types. The eval shows every model scores above 99% on this step, and latency matters.",
+      "vi": "InvoiceExtract phân loại 40.000 tài liệu mỗi ngày thành 4 loại. Eval cho thấy mọi model đều đạt trên 99% ở bước này, và độ trễ quan trọng."
+    },
+    "stem": {
+      "en": "Which configuration fits the classification step best?",
+      "vi": "Cấu hình nào phù hợp nhất cho bước phân loại?"
+    },
+    "options": [
+      {
+        "id": "A",
+        "text": {
+          "en": "claude-haiku-5-5 with low effort and a small max_tokens.",
+          "vi": "claude-haiku-5-5 với effort thấp và max_tokens nhỏ."
+        }
+      },
+      {
+        "id": "B",
+        "text": {
+          "en": "claude-opus-5-5 with max effort, to be safe.",
+          "vi": "claude-opus-5-5 với effort max, cho chắc."
+        }
+      },
+      {
+        "id": "C",
+        "text": {
+          "en": "The same model as extraction, for simplicity.",
+          "vi": "Cùng model với bước trích xuất, cho đơn giản."
+        }
+      },
+      {
+        "id": "D",
+        "text": {
+          "en": "A fine-tuned open model.",
+          "vi": "Một model mở đã fine-tune."
+        }
+      }
+    ],
+    "correct": [
+      "A"
+    ],
+    "explanation": {
+      "A": {
+        "en": "Cheapest and fastest option that meets the measured bar.",
+        "vi": "Lựa chọn rẻ và nhanh nhất vẫn đạt ngưỡng đã đo."
+      },
+      "B": {
+        "en": "Pays for quality the eval shows isn't needed.",
+        "vi": "Trả tiền cho chất lượng mà eval cho thấy không cần."
+      },
+      "C": {
+        "en": "Ignores the large per-step savings.",
+        "vi": "Bỏ qua khoản tiết kiệm lớn theo từng bước."
+      },
+      "D": {
+        "en": "Adds training and hosting work for no measured gain.",
+        "vi": "Thêm việc huấn luyện và vận hành mà không có lợi ích đo được."
+      }
+    },
+    "lessonRef": "dv-03-model-selection",
+    "sources": [
+      "https://docs.claude.com/en/docs/about-claude/models/choosing-a-model",
+      "https://docs.claude.com/en/docs/about-claude/models/overview"
+    ],
+    "reviewedAt": "2026-12-06"
+  },
+  {
+    "id": "dv-q-0014",
+    "domain": "dv",
+    "difficulty": 1,
+    "type": "single",
+    "scenario": {
+      "en": "After upgrading to claude-opus-5-5, requests that send thinking: { type: \"enabled\", budget_tokens: 8000 } fail with HTTP 400.",
+      "vi": "Sau khi nâng lên claude-opus-5-5, các request gửi thinking: { type: \"enabled\", budget_tokens: 8000 } bị lỗi HTTP 400."
+    },
+    "stem": {
+      "en": "What is the correct change?",
+      "vi": "Thay đổi đúng là gì?"
+    },
+    "options": [
+      {
+        "id": "A",
+        "text": {
+          "en": "Lower budget_tokens to 1024.",
+          "vi": "Giảm budget_tokens xuống 1024."
+        }
+      },
+      {
+        "id": "B",
+        "text": {
+          "en": "Use thinking: { type: \"adaptive\" } and control depth with output_config.effort.",
+          "vi": "Dùng thinking: { type: \"adaptive\" } và điều khiển độ sâu bằng output_config.effort."
+        }
+      },
+      {
+        "id": "C",
+        "text": {
+          "en": "Move budget_tokens into the system prompt.",
+          "vi": "Đưa budget_tokens vào system prompt."
+        }
+      },
+      {
+        "id": "D",
+        "text": {
+          "en": "Downgrade to an older model permanently.",
+          "vi": "Hạ về model cũ vĩnh viễn."
+        }
+      }
+    ],
+    "correct": [
+      "B"
+    ],
+    "explanation": {
+      "A": {
+        "en": "Any budget_tokens value is rejected.",
+        "vi": "Mọi giá trị budget_tokens đều bị từ chối."
+      },
+      "B": {
+        "en": "budget_tokens is rejected on current models; effort is the replacement dial.",
+        "vi": "budget_tokens bị từ chối trên model mới; effort là núm thay thế."
+      },
+      "C": {
+        "en": "Not a prompt concept.",
+        "vi": "Đây không phải khái niệm của prompt."
+      },
+      "D": {
+        "en": "Avoids the fix and loses the upgrade.",
+        "vi": "Né việc sửa và mất lợi ích nâng cấp."
+      }
+    },
+    "lessonRef": "dv-03-model-selection",
+    "sources": [
+      "https://docs.claude.com/en/docs/build-with-claude/extended-thinking",
+      "https://docs.claude.com/en/docs/build-with-claude/effort"
+    ],
+    "reviewedAt": "2026-12-06"
+  },
+  {
+    "id": "dv-q-0015",
+    "domain": "dv",
+    "difficulty": 2,
+    "type": "single",
+    "scenario": {
+      "en": "To cut cost, a developer switched InvoiceExtract's extraction step from Opus to Haiku. Accuracy on multi-page invoices fell from 97% to 88%; on 1–2 page invoices it stayed at 98%.",
+      "vi": "Để giảm chi phí, một developer đổi bước trích xuất của InvoiceExtract từ Opus sang Haiku. Độ chính xác với hoá đơn nhiều trang giảm từ 97% xuống 88%; với hoá đơn 1–2 trang vẫn 98%."
+    },
+    "stem": {
+      "en": "What is the best next step?",
+      "vi": "Bước tiếp theo tốt nhất là gì?"
+    },
+    "options": [
+      {
+        "id": "A",
+        "text": {
+          "en": "Revert everything to Opus.",
+          "vi": "Quay lại Opus cho tất cả."
+        }
+      },
+      {
+        "id": "B",
+        "text": {
+          "en": "Keep Haiku and add \"be careful\" to the prompt.",
+          "vi": "Giữ Haiku và thêm \"hãy cẩn thận\" vào prompt."
+        }
+      },
+      {
+        "id": "C",
+        "text": {
+          "en": "Route by difficulty: keep the cheap configuration for short invoices and send multi-page or table-heavy ones to a stronger model/effort, verified on the eval.",
+          "vi": "Route theo độ khó: giữ cấu hình rẻ cho hoá đơn ngắn và gửi hoá đơn nhiều trang hoặc nhiều bảng sang model/effort mạnh hơn, kiểm chứng bằng eval."
+        }
+      },
+      {
+        "id": "D",
+        "text": {
+          "en": "Accept 88% because it is cheaper.",
+          "vi": "Chấp nhận 88% vì rẻ hơn."
+        }
+      }
+    ],
+    "correct": [
+      "C"
+    ],
+    "explanation": {
+      "A": {
+        "en": "Throws away savings on the 1–2 page majority.",
+        "vi": "Bỏ phí khoản tiết kiệm ở phần lớn hoá đơn 1–2 trang."
+      },
+      "B": {
+        "en": "Unlikely to close a 9-point gap; untested.",
+        "vi": "Khó bù khoảng cách 9 điểm; chưa kiểm chứng."
+      },
+      "C": {
+        "en": "Keeps most of the savings while restoring quality where it dropped.",
+        "vi": "Giữ phần lớn khoản tiết kiệm mà khôi phục chất lượng ở nơi bị giảm."
+      },
+      "D": {
+        "en": "Pushes cost onto manual correction.",
+        "vi": "Đẩy chi phí sang việc sửa tay."
+      }
+    },
+    "lessonRef": "dv-03-model-selection",
+    "sources": [
+      "https://docs.claude.com/en/docs/about-claude/models/choosing-a-model",
+      "https://docs.claude.com/en/docs/build-with-claude/effort"
+    ],
+    "reviewedAt": "2026-12-06"
+  },
+  {
+    "id": "dv-q-0016",
+    "domain": "dv",
+    "difficulty": 2,
+    "type": "single",
+    "scenario": {
+      "en": "ResearchHub's planner works well on claude-opus-5-5 at high effort, but latency and output tokens are higher than the product needs for routine queries.",
+      "vi": "Planner của ResearchHub chạy tốt trên claude-opus-5-5 với effort high, nhưng độ trễ và token output cao hơn mức sản phẩm cần cho truy vấn thường."
+    },
+    "stem": {
+      "en": "What should the team try first?",
+      "vi": "Team nên thử gì trước?"
+    },
+    "options": [
+      {
+        "id": "A",
+        "text": {
+          "en": "Set max_tokens very low to force short answers.",
+          "vi": "Đặt max_tokens rất thấp để ép trả lời ngắn."
+        }
+      },
+      {
+        "id": "B",
+        "text": {
+          "en": "Disable streaming.",
+          "vi": "Tắt streaming."
+        }
+      },
+      {
+        "id": "C",
+        "text": {
+          "en": "Run two models in parallel and keep the faster answer.",
+          "vi": "Chạy song song hai model và giữ câu trả lời nhanh hơn."
+        }
+      },
+      {
+        "id": "D",
+        "text": {
+          "en": "Lower the effort on the same model for routine queries and compare on the eval.",
+          "vi": "Hạ effort trên cùng model cho truy vấn thường và so sánh bằng eval."
+        }
+      }
+    ],
+    "correct": [
+      "D"
+    ],
+    "explanation": {
+      "A": {
+        "en": "Causes truncation rather than less reasoning.",
+        "vi": "Gây cắt cụt thay vì giảm suy luận."
+      },
+      "B": {
+        "en": "Doesn't reduce tokens; worsens perceived latency.",
+        "vi": "Không giảm token; làm độ trễ cảm nhận tệ hơn."
+      },
+      "C": {
+        "en": "Doubles cost.",
+        "vi": "Gấp đôi chi phí."
+      },
+      "D": {
+        "en": "Effort trades thoroughness for speed and tokens without changing models.",
+        "vi": "Effort đổi độ kỹ lấy tốc độ và token mà không đổi model."
+      }
+    },
+    "lessonRef": "dv-03-model-selection",
+    "sources": [
+      "https://docs.claude.com/en/docs/build-with-claude/effort"
+    ],
+    "reviewedAt": "2026-12-06"
+  },
+  {
+    "id": "dv-q-0017",
+    "domain": "dv",
+    "difficulty": 1,
+    "type": "single",
+    "scenario": {
+      "en": "A team configures model: \"claude-latest-fast\" after seeing it in a blog post. Requests fail with a not_found error.",
+      "vi": "Một team cấu hình model: \"claude-latest-fast\" sau khi thấy trên một blog. Request lỗi not_found."
+    },
+    "stem": {
+      "en": "What is the right practice?",
+      "vi": "Cách làm đúng là gì?"
+    },
+    "options": [
+      {
+        "id": "A",
+        "text": {
+          "en": "Use exact model IDs from the official models overview and pin them in config.",
+          "vi": "Dùng model ID chính xác từ trang models overview chính thức và ghim chúng trong cấu hình."
+        }
+      },
+      {
+        "id": "B",
+        "text": {
+          "en": "Retry; the model will become available.",
+          "vi": "Retry; model sẽ có sau."
+        }
+      },
+      {
+        "id": "C",
+        "text": {
+          "en": "Leave model empty so the API picks one.",
+          "vi": "Để trống model để API tự chọn."
+        }
+      },
+      {
+        "id": "D",
+        "text": {
+          "en": "Guess similar names until one works.",
+          "vi": "Đoán các tên tương tự tới khi được."
+        }
+      }
+    ],
+    "correct": [
+      "A"
+    ],
+    "explanation": {
+      "A": {
+        "en": "IDs must match the documentation; pinning makes upgrades deliberate.",
+        "vi": "ID phải khớp tài liệu; ghim giúp nâng cấp có chủ đích."
+      },
+      "B": {
+        "en": "A wrong ID never resolves.",
+        "vi": "ID sai không bao giờ hợp lệ."
+      },
+      "C": {
+        "en": "model is required.",
+        "vi": "model là trường bắt buộc."
+      },
+      "D": {
+        "en": "Unreliable and untraceable.",
+        "vi": "Không tin cậy và khó truy vết."
+      }
+    },
+    "lessonRef": "dv-03-model-selection",
+    "sources": [
+      "https://docs.claude.com/en/docs/about-claude/models/overview"
+    ],
+    "reviewedAt": "2026-12-06"
+  },
+  {
+    "id": "dv-q-0018",
+    "domain": "dv",
+    "difficulty": 3,
+    "type": "single",
+    "scenario": {
+      "en": "Leadership asks DevFlow to \"use the cheapest model everywhere\" for its code-review bot. There is no eval set yet.",
+      "vi": "Lãnh đạo yêu cầu DevFlow \"dùng model rẻ nhất ở mọi chỗ\" cho bot review code. Hiện chưa có bộ eval."
+    },
+    "stem": {
+      "en": "What should the engineer propose?",
+      "vi": "Kỹ sư nên đề xuất gì?"
+    },
+    "options": [
+      {
+        "id": "A",
+        "text": {
+          "en": "Switch immediately and watch for complaints.",
+          "vi": "Đổi ngay và theo dõi phàn nàn."
+        }
+      },
+      {
+        "id": "B",
+        "text": {
+          "en": "Build a small labelled eval from past reviews, measure the current setup as a baseline, then test cheaper models/effort per task and adopt what meets the bar.",
+          "vi": "Dựng bộ eval nhỏ có nhãn từ các review cũ, đo cấu hình hiện tại làm baseline, rồi thử model/effort rẻ hơn theo từng việc và áp dụng cái đạt ngưỡng."
+        }
+      },
+      {
+        "id": "C",
+        "text": {
+          "en": "Refuse; quality always needs the top model.",
+          "vi": "Từ chối; chất lượng luôn cần model mạnh nhất."
+        }
+      },
+      {
+        "id": "D",
+        "text": {
+          "en": "Use the cheapest model but max effort everywhere.",
+          "vi": "Dùng model rẻ nhất nhưng effort max ở mọi chỗ."
+        }
+      }
+    ],
+    "correct": [
+      "B"
+    ],
+    "explanation": {
+      "A": {
+        "en": "Users become the test set; regressions are found late.",
+        "vi": "Người dùng thành bộ test; lỗi được phát hiện muộn."
+      },
+      "B": {
+        "en": "Turns a cost goal into a measurable decision.",
+        "vi": "Biến mục tiêu chi phí thành quyết định đo được."
+      },
+      "C": {
+        "en": "Not evidence-based either.",
+        "vi": "Cũng không dựa trên bằng chứng."
+      },
+      "D": {
+        "en": "Still untested, and max effort can erase the savings.",
+        "vi": "Vẫn chưa kiểm chứng, và effort max có thể xoá hết khoản tiết kiệm."
+      }
+    },
+    "lessonRef": "dv-03-model-selection",
+    "sources": [
+      "https://docs.claude.com/en/docs/about-claude/models/choosing-a-model",
+      "https://docs.claude.com/en/docs/build-with-claude/effort"
+    ],
+    "reviewedAt": "2026-12-06"
+  }
+]

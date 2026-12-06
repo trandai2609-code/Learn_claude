@@ -1,0 +1,217 @@
+---
+id: dv-01-messages-api
+domain: dv
+title: "Messages API & SDK: your first correct Claude call"
+summary: "Every Claude feature goes through one endpoint: the Messages API. Getting the request (model, system, messages, max_tokens) and the response (content blocks, stop_reason, usage) right is the foundation for every later lesson. The example is TechMart's FAQ assistant."
+minutes: 15
+level: foundations
+project: techmart-support
+sources:
+  - https://docs.claude.com/en/api/messages
+  - https://docs.claude.com/en/api/client-sdks
+  - https://docs.claude.com/en/docs/build-with-claude/working-with-messages
+  - https://docs.claude.com/en/docs/about-claude/models/overview
+reviewedAt: 2026-12-06
+---
+
+<Section id="tldr">
+
+<TLDR>
+
+- **The Messages API is stateless** (it remembers nothing between calls): for a multi-turn conversation you send the whole `messages` history every time.
+- A request needs three things: `model` (e.g. `claude-opus-5-5`), `max_tokens` (a cap on the reply length) and `messages` (the `user` / `assistant` turns). Instructions for the whole conversation go in `system`.
+- The response is an **array of content blocks** (`text`, `tool_use`, `thinking`…), not a string. Always read `stop_reason` to know why Claude stopped, and `usage` to know how many tokens it cost.
+- Use the **official SDKs** (`@anthropic-ai/sdk`, `anthropic`): types, automatic retries for transient errors, and a `request_id` for debugging. The API key lives on the **server** only — never in a browser or mobile app.
+
+</TLDR>
+
+</Section>
+
+<Section id="problem">
+
+<ProjectCase>
+
+TechMart wants an assistant on its website that answers questions about the returns policy. A developer's first prototype has four bugs:
+
+1. It calls the API **straight from the browser** with `fetch` → the API key shows up in the Network tab.
+2. On the second turn the customer asks "what about the other order?" → Claude doesn't know which order, because the code **only sends the latest question**.
+3. The code reads `response.content[0].text` → it crashes when the first block isn't `text`.
+4. Replies are sometimes cut off mid-sentence; nobody checks `stop_reason` (`max_tokens` is set to 200).
+
+</ProjectCase>
+
+</Section>
+
+<Section id="model">
+
+**One call looks like this:**
+
+<Flow
+  steps={[
+    { title: "Your server", sub: "holds the API key and the conversation" },
+    { title: "Request", sub: "model · system · messages · max_tokens", accent: true },
+    { title: "Claude", sub: "reads everything, replies" },
+    { title: "Response", sub: "content[] · stop_reason · usage", accent: true },
+    { title: "Save history", sub: "append the reply to messages" },
+  ]}
+  caption="The API keeps no state — the history is your job"
+/>
+
+| Field | In plain words | TechMart example |
+|---|---|---|
+| `system` | "Role and rules" for the whole conversation | The returns policy, a polite tone |
+| `messages` | The turns, alternating `user` / `assistant` | The customer's questions, earlier answers |
+| `max_tokens` | Cap on the reply length | 1024 for FAQ answers |
+| `stop_reason` | Why it stopped: `end_turn` (done), `max_tokens` (cut off), `tool_use` (wants a tool), `refusal` (declined) | Cut off → raise the cap or ask for shorter answers |
+| `usage` | Input/output tokens (plus cache reads/writes) | Cost per question |
+
+**Picking a model:** start with `claude-opus-5-5` (the current default), then try cheaper models (`claude-sonnet-5-5`, `claude-haiku-5-5`) once you have an eval to compare them — see the model-selection lesson.
+
+</Section>
+
+<Section id="tradeoffs">
+
+| Decision | Choice | Trade-off |
+|---|---|---|
+| SDK vs raw HTTP | Official SDK | Types, retries, `request_id`; raw HTTP only when your language has no SDK |
+| Where to call the API | Server only (your backend) | One more backend hop, but you keep the key and can rate-limit per user |
+| Send the full history | Simple and correct | Long chats cost tokens → trim or use caching (see the long-conversation lesson) |
+| Instructions in `system` or in `user` | Shared rules in `system`, per-turn data in `user` | A stable `system` makes prompt caching effective |
+| `max_tokens` | Set to what you really need (FAQ: ~1024) | Too low → truncated replies; a higher cap costs nothing extra but allows long replies |
+
+</Section>
+
+<Section id="code">
+
+<CodeTabs labels={["TypeScript", "Python"]}>
+
+```ts
+// server/faq.ts — runs on the server only; the API key never reaches the browser
+import Anthropic from "@anthropic-ai/sdk";
+
+const client = new Anthropic(); // reads ANTHROPIC_API_KEY; retries transient errors (429, 5xx) automatically
+
+const SYSTEM = `You are TechMart's returns assistant. Answer only from the policy below.
+If the policy doesn't cover the question, say so and offer to connect a human agent.
+<policy>
+${RETURNS_POLICY}
+</policy>`;
+
+export async function answer(history: Anthropic.MessageParam[], question: string) {
+  // The API is stateless: send the whole conversation every time
+  const messages: Anthropic.MessageParam[] = [...history, { role: "user", content: question }];
+
+  const res = await client.messages.create({
+    model: "claude-opus-5-5",
+    max_tokens: 1024,
+    system: SYSTEM,
+    messages,
+  });
+
+  // content is an array of blocks — collect the text blocks, don't assume content[0]
+  const text = res.content
+    .filter((b): b is Anthropic.TextBlock => b.type === "text")
+    .map((b) => b.text)
+    .join("");
+
+  if (res.stop_reason === "max_tokens") log.warn("faq_truncated", { requestId: res._request_id });
+  if (res.stop_reason === "refusal") return { text: FALLBACK_TEXT, history: messages };
+
+  log.info("faq_answer", {
+    requestId: res._request_id,
+    inputTokens: res.usage.input_tokens,
+    outputTokens: res.usage.output_tokens,
+    stopReason: res.stop_reason,
+  });
+
+  // Append the assistant turn (full content) so the next question has context
+  return { text, history: [...messages, { role: "assistant" as const, content: res.content }] };
+}
+```
+
+```python
+# server/faq.py
+import logging
+
+import anthropic
+
+log = logging.getLogger("faq")
+client = anthropic.Anthropic()  # reads ANTHROPIC_API_KEY; retries transient errors automatically
+
+SYSTEM = f"""You are TechMart's returns assistant. Answer only from the policy below.
+If the policy doesn't cover the question, say so and offer to connect a human agent.
+<policy>
+{RETURNS_POLICY}
+</policy>"""
+
+
+def answer(history: list[dict], question: str) -> tuple[str, list[dict]]:
+    messages = [*history, {"role": "user", "content": question}]
+    res = client.messages.create(
+        model="claude-opus-5-5",
+        max_tokens=1024,
+        system=SYSTEM,
+        messages=messages,
+    )
+    text = "".join(b.text for b in res.content if b.type == "text")
+
+    if res.stop_reason == "max_tokens":
+        log.warning("faq_truncated request_id=%s", res._request_id)
+    if res.stop_reason == "refusal":
+        return FALLBACK_TEXT, messages
+
+    log.info("faq_answer request_id=%s in=%d out=%d", res._request_id,
+             res.usage.input_tokens, res.usage.output_tokens)
+    return text, [*messages, {"role": "assistant", "content": res.content}]
+```
+
+</CodeTabs>
+
+What to notice in the code:
+
+- **Resend the history** every turn and append the assistant's full `res.content`.
+- **Filter `text` blocks** instead of reading `content[0]`.
+- **Handle `stop_reason`** before replying to the customer.
+- **Log `request_id` and `usage`** for debugging and cost tracking.
+
+</Section>
+
+<Section id="failures">
+
+| Common bug | Symptom | How to spot it | Fix |
+|---|---|---|---|
+| API key in the frontend | Leaked key, stolen usage | Code review, Network tab | Call only from the server |
+| History not sent | Claude "forgets" the previous turn | A two-turn test | Resend the full `messages` |
+| Reading `content[0].text` | Crash when another block comes first | Tests with thinking/tools | Filter by `type` |
+| Ignoring `stop_reason` | Truncated or empty replies | `stop_reason` metric | Handle `max_tokens`, `refusal` |
+| Guessing model IDs | 404 model errors | Fails at deploy | Use IDs from the models docs |
+
+</Section>
+
+<Section id="checklist">
+
+- [ ] Is the API key only on the server, read from an environment variable?
+- [ ] Does every turn resend the full history, alternating `user` / `assistant`?
+- [ ] Is text read by filtering content blocks by `type`?
+- [ ] Is `stop_reason` handled (`max_tokens`, `refusal`)?
+- [ ] Are `request_id` and `usage` logged for every call?
+
+</Section>
+
+<Section id="examTips">
+
+<Callout kind="warn" title="Common traps">
+
+- "Claude forgot the previous turn" → the API is **stateless**; resend the history. The plain Messages API has no server-side session.
+- Truncated reply → check `stop_reason: "max_tokens"`, not "the model is weak".
+- Rules for the whole conversation → **`system`**; per-turn data → `messages`.
+
+</Callout>
+
+</Section>
+
+<Section id="quiz">
+
+<Quiz ids={["dv-q-0001", "dv-q-0002", "dv-q-0003", "dv-q-0004", "dv-q-0005", "dv-q-0006"]} />
+
+</Section>

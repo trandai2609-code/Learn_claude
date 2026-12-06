@@ -8,6 +8,7 @@ export type ExamMode = "mock" | "practice";
 
 export type Attempt = {
   id: string;
+  certId: string;
   mode: ExamMode;
   questionIds: string[];
   answers: Record<string, string[]>;
@@ -24,6 +25,7 @@ export type Attempt = {
 
 export type HistoryEntry = {
   id: string;
+  certId: string;
   mode: ExamMode;
   finishedAt: number;
   scaled: number;
@@ -93,8 +95,19 @@ export const useExam = create<ExamState>()(
     }),
     {
       name: "claudecert-exam",
-      version: 1,
+      version: 2,
       storage: createJSONStorage(() => localStorage),
+      // v1 attempts all belonged to the only exam, CCAR-F. Their domain ids (d1–d5) are mapped to "ccar-f-d1".
+      migrate: (persisted, version) => {
+        const p = (persisted ?? {}) as { current?: Attempt | null; history?: HistoryEntry[] };
+        if (version >= 2) return p;
+        const byDomain = (b: Record<string, DomainScore>) =>
+          Object.fromEntries(Object.entries(b ?? {}).map(([k, v]) => [/^d[1-5]$/.test(k) ? `ccar-f-${k}` : k, v]));
+        return {
+          current: p.current ? { ...p.current, certId: "ccar-f" } : null,
+          history: (p.history ?? []).map((h) => ({ ...h, certId: "ccar-f", byDomain: byDomain(h.byDomain) })),
+        };
+      },
       partialize: (s) => ({ current: s.current, history: s.history }),
     },
   ),

@@ -1,0 +1,191 @@
+---
+id: ap-01-deployment-platforms
+domain: ap
+title: "Nền tảng triển khai và agent runtime: chạy Claude ở đâu, bằng gì"
+summary: "Claude có trên Claude API, Claude Platform on AWS, Amazon Bedrock, Google Vertex AI và Microsoft Foundry — nhưng không phải tính năng nào cũng có ở mọi nơi. Agent có thể chạy bằng vòng lặp Messages API tự viết, tool runner của SDK, Claude Agent SDK hoặc Managed Agents. Bài này giúp kiến trúc sư chọn đúng tổ hợp cho TechMart."
+minutes: 20
+level: professional
+project: techmart-support
+sources:
+  - https://docs.claude.com/en/api/overview
+  - https://docs.claude.com/en/docs/build-with-claude/overview
+  - https://docs.claude.com/en/api/claude-on-amazon-bedrock
+  - https://docs.claude.com/en/api/claude-on-vertex-ai
+  - https://docs.claude.com/en/docs/agent-sdk/overview
+  - https://www.anthropic.com/engineering/building-effective-agents
+reviewedAt: 2026-12-06
+---
+
+<Section id="tldr">
+
+<TLDR>
+
+- **Nền tảng:** Claude API (của Anthropic), **Claude Platform on AWS**, **Amazon Bedrock**, **Google Vertex AI**, **Microsoft Foundry**. Lý do chọn thường là hợp đồng cloud sẵn có, vị trí dữ liệu, IAM/mạng nội bộ, và **tính năng cần dùng**.
+- **Không phải tính năng nào cũng có ở mọi nơi.** Messages, streaming, tool use, caching, citations, structured outputs có ở mọi nền tảng. Nhưng **Message Batches** và **Managed Agents** chỉ có trên Claude API và Claude Platform on AWS; **Files API** không có trên Bedrock và Vertex. Kiểm tra bảng khả dụng **trước** khi chốt kiến trúc.
+- **Agent runtime (từ đơn giản tới "được quản lý"):** vòng lặp Messages API tự viết → **tool runner** của SDK (beta) → **Claude Agent SDK** (harness của Claude Code, có tool file/shell) → **Managed Agents** (beta: Anthropic host agent và sandbox).
+- Chọn **mức đơn giản nhất** đáp ứng yêu cầu; ít code tự vận hành nhất thường thắng.
+
+</TLDR>
+
+</Section>
+
+<Section id="problem">
+
+<ProjectCase>
+
+TechMart chạy trên AWS và cần quyết định kiến trúc cho 3 hệ thống:
+
+1. **Chat hỗ trợ** (tương tác, cần tool tra đơn).
+2. **Gắn nhãn 2 triệu đánh giá sản phẩm** mỗi tháng (không gấp).
+3. **Agent phân tích dữ liệu** cho team BI: chạy Python trên file CSV, tạo biểu đồ.
+
+Bản thiết kế đầu chọn Bedrock cho tất cả "vì đã dùng AWS", rồi phát hiện Message Batches — đòn bẩy giảm 50% chi phí cho hệ thống 2 — không có ở đó. Team cũng định tự xây sandbox chạy code cho hệ thống 3.
+
+</ProjectCase>
+
+</Section>
+
+<Section id="model">
+
+**Khả dụng tính năng (tóm tắt, luôn kiểm tra trang tài liệu mới nhất):**
+
+| Tính năng | Claude API | Claude Platform on AWS | Bedrock | Vertex AI | Foundry |
+|---|---|---|---|---|---|
+| Messages, streaming, tools, caching, citations, structured outputs | Có | Có | Có | Có | Có |
+| Message Batches | Có | Có | Không | Không | Không |
+| Files API | Có | Có | Không | Không | Có |
+| Managed Agents (beta) | Có | Có | Không | Không | Không |
+
+**Bốn cách chạy agent:**
+
+| Runtime | Bạn tự lo | Phù hợp khi |
+|---|---|---|
+| Vòng lặp Messages API tự viết | Mọi thứ: vòng lặp, tool, trạng thái | Cần kiểm soát hoàn toàn, luồng đơn giản |
+| Tool runner (SDK, beta) | Tool và cấu hình; SDK chạy vòng lặp | Agent dùng tool của bạn, muốn ít code lặp |
+| Claude Agent SDK | Hạ tầng chạy và quyền; harness có sẵn tool file, shell, subagent | Agent làm việc trên file/code trong môi trường bạn kiểm soát |
+| Managed Agents (beta) | Định nghĩa agent, tool, credential | Không muốn host harness, sandbox, trạng thái |
+
+<Flow
+  steps={[
+    { title: "Yêu cầu", sub: "tính năng · dữ liệu · hợp đồng" },
+    { title: "Bảng khả dụng", sub: "loại nền tảng thiếu tính năng", accent: true },
+    { title: "Runtime", sub: "đơn giản nhất đủ dùng", accent: true },
+    { title: "ADR", sub: "ghi lý do + điều kiện xem lại" },
+  ]}
+  caption="Mỗi hệ thống có thể chọn khác nhau"
+/>
+
+</Section>
+
+<Section id="tradeoffs">
+
+| Quyết định | Lựa chọn | Đánh đổi |
+|---|---|---|
+| Một nền tảng cho tất cả | Chỉ khi mọi hệ thống có đủ tính năng ở đó | Đơn giản về hợp đồng; có thể mất đòn bẩy chi phí/tính năng |
+| Claude Platform on AWS vs Bedrock | Claude Platform on AWS khi cần tính năng như Batches, Managed Agents trong hệ sinh thái AWS | Kiểm tra yêu cầu mua sắm, IAM và vùng dữ liệu của từng lựa chọn |
+| Tự viết vòng lặp vs SDK runtime | Tự viết khi luồng ngắn và cần kiểm soát; runtime khi agent mở | Tự viết = nhiều code vận hành; runtime = ít kiểm soát chi tiết hơn |
+| Tự xây sandbox vs Managed Agents | Managed Agents khi không có yêu cầu bắt buộc tự host | Phụ thuộc beta và nền tảng hỗ trợ; đổi lại bớt vận hành sandbox |
+| Tính năng beta trong production | Có kế hoạch theo dõi thay đổi | Có thể đổi API; cần ghim phiên bản SDK và test |
+
+</Section>
+
+<Section id="code">
+
+**ADR rút gọn cho TechMart** — quyết định được ghi lại cùng lý do:
+
+| Hệ thống | Nền tảng | Runtime | Lý do chính |
+|---|---|---|---|
+| Chat hỗ trợ | Bedrock (hợp đồng AWS sẵn có) | Vòng lặp Messages API tự viết | Chỉ cần Messages + tools + caching, có ở mọi nền tảng; luồng ngắn, cần kiểm soát |
+| Gắn nhãn đánh giá | Claude Platform on AWS | Message Batches | Cần Batches (giảm 50%), vẫn trong hệ sinh thái AWS |
+| Agent phân tích dữ liệu | Claude Platform on AWS | Managed Agents (beta) | Cần sandbox chạy code; không muốn tự host |
+
+<CodeTabs labels={["TypeScript", "Python"]}>
+
+```ts
+// platform/clients.ts — one interface, platform chosen per system by config
+import Anthropic from "@anthropic-ai/sdk";
+import { AnthropicBedrock } from "@anthropic-ai/bedrock-sdk";
+
+type System = "support" | "review_tagging";
+
+const FEATURES_BY_PLATFORM = {
+  "claude-api": { batches: true, files: true },
+  bedrock: { batches: false, files: false },
+} as const;
+
+export function clientFor(system: System) {
+  const cfg = PLATFORM_CONFIG[system]; // e.g. { platform: "bedrock", region: "ap-southeast-1" }
+  // Fail fast at startup if a system needs a feature its platform lacks
+  if (system === "review_tagging" && !FEATURES_BY_PLATFORM[cfg.platform].batches) {
+    throw new Error(`review_tagging requires Message Batches; ${cfg.platform} does not support it`);
+  }
+  return cfg.platform === "bedrock"
+    ? new AnthropicBedrock({ awsRegion: cfg.region })
+    : new Anthropic();
+}
+
+// Model IDs differ per platform: keep them in config, never hard-code
+export const MODEL_ID = { support: PLATFORM_CONFIG.support.modelId };
+```
+
+```python
+# platform/clients.py
+import anthropic
+
+FEATURES = {"claude-api": {"batches": True}, "bedrock": {"batches": False}}
+
+
+def client_for(system: str):
+    cfg = PLATFORM_CONFIG[system]
+    if system == "review_tagging" and not FEATURES[cfg["platform"]]["batches"]:
+        raise RuntimeError(f"review_tagging requires Message Batches; {cfg['platform']} lacks it")
+    if cfg["platform"] == "bedrock":
+        return anthropic.AnthropicBedrock(aws_region=cfg["region"])
+    return anthropic.Anthropic()
+```
+
+</CodeTabs>
+
+Hai điểm kiến trúc: **kiểm tra tính năng lúc khởi động** (fail fast) và **model ID theo nền tảng nằm trong cấu hình** (mỗi nền tảng có định dạng ID riêng).
+
+</Section>
+
+<Section id="failures">
+
+| Lỗi hay gặp | Triệu chứng | Cách phát hiện | Cách sửa |
+|---|---|---|---|
+| Chọn nền tảng trước khi liệt kê tính năng | Thiếu Batches/Files/Managed Agents khi triển khai | Đối chiếu bảng khả dụng | Liệt kê tính năng bắt buộc trước |
+| Hard-code model ID | Lỗi khi đổi nền tảng | Lỗi 404 / not found | Model ID trong cấu hình theo nền tảng |
+| Tự xây mọi thứ | Nhiều tháng cho harness và sandbox | Ước lượng công sức | Chọn runtime đơn giản nhất đủ dùng |
+| Dùng beta không kế hoạch | Vỡ khi API đổi | Changelog SDK | Ghim phiên bản, test, theo dõi |
+| Không ghi ADR | Không ai nhớ vì sao chọn | Tranh luận lặp lại | ADR có điều kiện xem lại |
+
+</Section>
+
+<Section id="checklist">
+
+- [ ] Đã liệt kê tính năng bắt buộc của từng hệ thống?
+- [ ] Đã đối chiếu với bảng khả dụng của nền tảng?
+- [ ] Runtime agent là mức đơn giản nhất đáp ứng yêu cầu?
+- [ ] Model ID và nền tảng nằm trong cấu hình, kiểm tra lúc khởi động?
+- [ ] Quyết định được ghi thành ADR có điều kiện xem lại?
+
+</Section>
+
+<Section id="examTips">
+
+<Callout kind="warn" title="Bẫy hay gặp">
+
+- Cần **Message Batches** hoặc **Managed Agents** → Claude API hoặc Claude Platform on AWS, không phải Bedrock/Vertex/Foundry.
+- Cần **Files API** → không có trên Bedrock và Vertex.
+- "Agent cần sandbox chạy code mà không muốn tự host" → **Managed Agents**; "agent làm việc trên repo trong hạ tầng của mình" → **Claude Agent SDK**.
+
+</Callout>
+
+</Section>
+
+<Section id="quiz">
+
+<Quiz ids={["ap-q-0001", "ap-q-0002", "ap-q-0003", "ap-q-0004", "ap-q-0005", "ap-q-0006"]} />
+
+</Section>

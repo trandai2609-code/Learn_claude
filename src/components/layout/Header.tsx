@@ -3,6 +3,7 @@
 import { useLocale, useTranslations } from "next-intl";
 import { Link, usePathname, useRouter } from "@/i18n/navigation";
 import type { Locale } from "@/i18n/routing";
+import { useNavItems } from "./navItems";
 
 function LocaleSwitch() {
   const locale = useLocale() as Locale;
@@ -51,27 +52,21 @@ function ThemeToggle() {
 }
 
 export function Header() {
-  const t = useTranslations("nav");
-  const pathname = usePathname();
-  const nav = [
-    { href: "/learn", label: t("learn") },
-    { href: "/exam", label: t("exam") },
-    { href: "/progress", label: t("progress") },
-    { href: "/glossary", label: t("glossary") },
-  ] as const;
+  const items = useNavItems();
   return (
     <header className="sticky top-0 z-30 border-b border-border bg-bg/85 backdrop-blur pt-[env(safe-area-inset-top)]">
       <div className="mx-auto flex h-14 max-w-6xl items-center gap-2 px-4">
-        <Link href="/" className="mr-auto flex items-center gap-2 font-semibold tracking-tight">
+        <Link href="/" className="mr-auto flex items-center gap-2 font-semibold tracking-tight" aria-label="ClaudeCert Prep — home">
           <span className="grid h-7 w-7 place-items-center rounded-lg bg-accent text-accent-fg text-sm font-bold">C</span>
           <span className="hidden sm:inline">ClaudeCert Prep</span>
         </Link>
         <nav className="hidden items-center gap-0.5 text-sm sm:flex">
-          {nav.map((n) => (
+          {items.map((n) => (
             <Link
-              key={n.href}
+              key={n.key}
               href={n.href}
-              className={`rounded-lg px-2.5 py-1.5 font-medium ${pathname.startsWith(n.href) ? "text-fg bg-surface-2" : "text-muted hover:text-fg"}`}
+              aria-current={n.active ? "page" : undefined}
+              className={`rounded-lg px-2.5 py-1.5 font-medium ${n.active ? "text-fg bg-surface-2" : "text-muted hover:text-fg"}`}
             >
               {n.label}
             </Link>

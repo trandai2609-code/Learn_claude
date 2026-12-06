@@ -85,7 +85,7 @@ export function ExamResult({ data, byId, attempt, onStart }: Props) {
                 <li key={d.id} className="rounded-xl border border-border bg-surface p-4">
                   <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
                     <span className="font-semibold">
-                      {d.id.toUpperCase()} · {d.title}
+                      {d.label} · {d.title}
                     </span>
                     <span className="ml-auto text-sm tabular-nums text-muted">
                       {s.correct}/{s.total} · {pct}%
@@ -97,7 +97,7 @@ export function ExamResult({ data, byId, attempt, onStart }: Props) {
                   {weak && (
                     <div className="mt-2 flex items-center gap-2 text-sm">
                       <span className="rounded-full bg-warn-soft px-2 py-0.5 text-xs font-semibold text-warn">{t("weak")}</span>
-                      <Link href={`/learn#${d.id}`} className="text-accent underline-offset-2 hover:underline">
+                      <Link href={`/cert/${data.certId}#${d.id}`} className="text-accent underline-offset-2 hover:underline">
                         {t("reviewDomain")} →
                       </Link>
                     </div>
@@ -150,7 +150,7 @@ export function ExamResult({ data, byId, attempt, onStart }: Props) {
                 <QuestionCard
                   key={q.id}
                   q={q}
-                  label={`${t("progress", { n: questions.indexOf(q) + 1, total: questions.length })} · ${q.domain.toUpperCase()}`}
+                  label={`${t("progress", { n: questions.indexOf(q) + 1, total: questions.length })} · ${data.domains.find((d) => d.id === q.domain)?.label ?? ""}`}
                   picked={picked}
                   reveal
                   footer={

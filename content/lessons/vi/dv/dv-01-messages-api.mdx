@@ -1,0 +1,217 @@
+---
+id: dv-01-messages-api
+domain: dv
+title: "Messages API & SDK: lời gọi Claude đầu tiên đúng chuẩn"
+summary: "Mọi tính năng của Claude đều đi qua một endpoint: Messages API. Hiểu đúng request (model, system, messages, max_tokens) và response (content blocks, stop_reason, usage) là nền cho mọi bài sau. Bài này dùng trợ lý FAQ của TechMart làm ví dụ."
+minutes: 15
+level: foundations
+project: techmart-support
+sources:
+  - https://docs.claude.com/en/api/messages
+  - https://docs.claude.com/en/api/client-sdks
+  - https://docs.claude.com/en/docs/build-with-claude/working-with-messages
+  - https://docs.claude.com/en/docs/about-claude/models/overview
+reviewedAt: 2026-12-06
+---
+
+<Section id="tldr">
+
+<TLDR>
+
+- **Messages API là "stateless"** (không nhớ gì giữa các lần gọi): muốn hội thoại nhiều lượt, bạn tự gửi lại toàn bộ lịch sử `messages` mỗi lần.
+- Một request cần 3 thứ: `model` (ví dụ `claude-opus-5-5`), `max_tokens` (giới hạn độ dài câu trả lời), `messages` (các lượt `user` / `assistant`). Chỉ dẫn chung cho cả cuộc hội thoại đặt ở `system`.
+- Response là **mảng content blocks** (`text`, `tool_use`, `thinking`…), không phải một chuỗi. Luôn đọc `stop_reason` để biết vì sao Claude dừng, và `usage` để biết tốn bao nhiêu token.
+- Dùng **SDK chính thức** (`@anthropic-ai/sdk`, `anthropic`): có sẵn kiểu dữ liệu, tự retry lỗi tạm thời, và trả về `request_id` để tra lỗi. API key chỉ nằm ở **server**, không bao giờ ở trình duyệt hay app mobile.
+
+</TLDR>
+
+</Section>
+
+<Section id="problem">
+
+<ProjectCase>
+
+TechMart muốn một trợ lý trả lời câu hỏi về chính sách đổi trả trên website. Bản thử đầu tiên của một bạn dev gặp 4 lỗi:
+
+1. Gọi API **thẳng từ trình duyệt** bằng `fetch` → API key lộ trong tab Network.
+2. Lượt thứ hai khách hỏi "thế còn đơn kia thì sao?" → Claude không hiểu "đơn kia" vì code **chỉ gửi câu hỏi mới nhất**.
+3. Code đọc `response.content[0].text` → crash khi block đầu tiên không phải `text`.
+4. Câu trả lời đôi khi bị cụt giữa chừng; không ai kiểm tra `stop_reason` (`max_tokens` đặt 200).
+
+</ProjectCase>
+
+</Section>
+
+<Section id="model">
+
+**Một lượt gọi trông như sau:**
+
+<Flow
+  steps={[
+    { title: "Server của bạn", sub: "giữ API key, lịch sử hội thoại" },
+    { title: "Request", sub: "model · system · messages · max_tokens", accent: true },
+    { title: "Claude", sub: "đọc toàn bộ, trả lời" },
+    { title: "Response", sub: "content[] · stop_reason · usage", accent: true },
+    { title: "Lưu lịch sử", sub: "append câu trả lời vào messages" },
+  ]}
+  caption="API không lưu trạng thái — lịch sử là việc của bạn"
+/>
+
+| Trường | Ý nghĩa đơn giản | Ví dụ TechMart |
+|---|---|---|
+| `system` | "Vai trò và luật chơi" áp dụng cho cả cuộc hội thoại | Chính sách đổi trả, giọng văn lịch sự |
+| `messages` | Các lượt hỏi–đáp, xen kẽ `user` / `assistant` | Câu hỏi của khách, câu trả lời trước đó |
+| `max_tokens` | Trần độ dài câu trả lời | 1024 cho FAQ |
+| `stop_reason` | Vì sao dừng: `end_turn` (xong), `max_tokens` (bị cắt), `tool_use` (muốn gọi tool), `refusal` (từ chối) | Bị cắt → tăng trần hoặc yêu cầu ngắn hơn |
+| `usage` | Số token vào/ra (và token đọc/ghi cache) | Tính chi phí từng câu hỏi |
+
+**Chọn model:** bắt đầu với `claude-opus-5-5` (model mặc định hiện tại), rồi thử model rẻ hơn (`claude-sonnet-5-5`, `claude-haiku-5-5`) khi đã có eval để so sánh — xem bài chọn model.
+
+</Section>
+
+<Section id="tradeoffs">
+
+| Quyết định | Lựa chọn | Đánh đổi |
+|---|---|---|
+| SDK hay gọi HTTP trực tiếp | SDK chính thức | Có kiểu dữ liệu, retry, `request_id`; HTTP thô chỉ hợp khi ngôn ngữ không có SDK |
+| Nơi gọi API | Chỉ từ server (backend của bạn) | Thêm một tầng backend, nhưng giữ được key và kiểm soát rate limit theo người dùng |
+| Gửi toàn bộ lịch sử | Đơn giản, chính xác | Hội thoại dài tốn token → cắt gọn hoặc dùng caching (xem bài hội thoại dài) |
+| Đặt chỉ dẫn ở `system` hay trong `user` | Luật chung ở `system`, dữ liệu từng lượt ở `user` | `system` ổn định giúp prompt caching hiệu quả |
+| `max_tokens` | Đặt theo nhu cầu thật (FAQ: ~1024) | Quá thấp → câu trả lời bị cắt; quá cao không tốn thêm tiền nhưng cho phép câu trả lời dài |
+
+</Section>
+
+<Section id="code">
+
+<CodeTabs labels={["TypeScript", "Python"]}>
+
+```ts
+// server/faq.ts — runs on the server only; the API key never reaches the browser
+import Anthropic from "@anthropic-ai/sdk";
+
+const client = new Anthropic(); // reads ANTHROPIC_API_KEY; retries transient errors (429, 5xx) automatically
+
+const SYSTEM = `You are TechMart's returns assistant. Answer only from the policy below.
+If the policy doesn't cover the question, say so and offer to connect a human agent.
+<policy>
+${RETURNS_POLICY}
+</policy>`;
+
+export async function answer(history: Anthropic.MessageParam[], question: string) {
+  // The API is stateless: send the whole conversation every time
+  const messages: Anthropic.MessageParam[] = [...history, { role: "user", content: question }];
+
+  const res = await client.messages.create({
+    model: "claude-opus-5-5",
+    max_tokens: 1024,
+    system: SYSTEM,
+    messages,
+  });
+
+  // content is an array of blocks — collect the text blocks, don't assume content[0]
+  const text = res.content
+    .filter((b): b is Anthropic.TextBlock => b.type === "text")
+    .map((b) => b.text)
+    .join("");
+
+  if (res.stop_reason === "max_tokens") log.warn("faq_truncated", { requestId: res._request_id });
+  if (res.stop_reason === "refusal") return { text: FALLBACK_TEXT, history: messages };
+
+  log.info("faq_answer", {
+    requestId: res._request_id,
+    inputTokens: res.usage.input_tokens,
+    outputTokens: res.usage.output_tokens,
+    stopReason: res.stop_reason,
+  });
+
+  // Append the assistant turn (full content) so the next question has context
+  return { text, history: [...messages, { role: "assistant" as const, content: res.content }] };
+}
+```
+
+```python
+# server/faq.py
+import logging
+
+import anthropic
+
+log = logging.getLogger("faq")
+client = anthropic.Anthropic()  # reads ANTHROPIC_API_KEY; retries transient errors automatically
+
+SYSTEM = f"""You are TechMart's returns assistant. Answer only from the policy below.
+If the policy doesn't cover the question, say so and offer to connect a human agent.
+<policy>
+{RETURNS_POLICY}
+</policy>"""
+
+
+def answer(history: list[dict], question: str) -> tuple[str, list[dict]]:
+    messages = [*history, {"role": "user", "content": question}]
+    res = client.messages.create(
+        model="claude-opus-5-5",
+        max_tokens=1024,
+        system=SYSTEM,
+        messages=messages,
+    )
+    text = "".join(b.text for b in res.content if b.type == "text")
+
+    if res.stop_reason == "max_tokens":
+        log.warning("faq_truncated request_id=%s", res._request_id)
+    if res.stop_reason == "refusal":
+        return FALLBACK_TEXT, messages
+
+    log.info("faq_answer request_id=%s in=%d out=%d", res._request_id,
+             res.usage.input_tokens, res.usage.output_tokens)
+    return text, [*messages, {"role": "assistant", "content": res.content}]
+```
+
+</CodeTabs>
+
+Điều cần nhớ khi đọc code:
+
+- **Gửi lại lịch sử** mỗi lượt và append nguyên `res.content` của assistant.
+- **Lọc block `text`** thay vì đọc `content[0]`.
+- **Xử lý `stop_reason`** trước khi trả lời khách.
+- **Log `request_id` và `usage`** để tra lỗi và tính chi phí.
+
+</Section>
+
+<Section id="failures">
+
+| Lỗi hay gặp | Triệu chứng | Cách phát hiện | Cách sửa |
+|---|---|---|---|
+| API key ở frontend | Key bị lộ, bị dùng trộm | Review code, tab Network | Chỉ gọi từ server |
+| Không gửi lịch sử | Claude "quên" lượt trước | Test hội thoại 2 lượt | Gửi lại toàn bộ `messages` |
+| Đọc `content[0].text` | Crash khi có block khác | Test có thinking/tool | Lọc theo `type` |
+| Bỏ qua `stop_reason` | Câu trả lời cụt hoặc rỗng | Metric `stop_reason` | Xử lý `max_tokens`, `refusal` |
+| Tự đoán model ID | Lỗi 404 model | Lỗi khi deploy | Dùng ID trong tài liệu models |
+
+</Section>
+
+<Section id="checklist">
+
+- [ ] API key chỉ nằm ở server, đọc từ biến môi trường?
+- [ ] Mỗi lượt gửi lại toàn bộ lịch sử, xen kẽ `user` / `assistant`?
+- [ ] Đọc text bằng cách lọc content blocks theo `type`?
+- [ ] Xử lý `stop_reason` (`max_tokens`, `refusal`)?
+- [ ] Log `request_id` và `usage` cho mỗi lần gọi?
+
+</Section>
+
+<Section id="examTips">
+
+<Callout kind="warn" title="Bẫy hay gặp">
+
+- "Claude quên lượt trước" → API **stateless**, phải gửi lại lịch sử; không có "session" phía server trong Messages API thông thường.
+- Câu trả lời bị cắt → kiểm tra `stop_reason: "max_tokens"`, không phải "model kém".
+- Luật chung cho cả hội thoại → **`system`**; dữ liệu của từng lượt → `messages`.
+
+</Callout>
+
+</Section>
+
+<Section id="quiz">
+
+<Quiz ids={["dv-q-0001", "dv-q-0002", "dv-q-0003", "dv-q-0004", "dv-q-0005", "dv-q-0006"]} />
+
+</Section>

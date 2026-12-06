@@ -1,0 +1,556 @@
+{
+  "projects": {
+    "techmart-support": {
+      "en": "TechMart Support Agent",
+      "vi": "TechMart Support Agent"
+    },
+    "researchhub": {
+      "en": "ResearchHub Multi-Agent",
+      "vi": "ResearchHub Multi-Agent"
+    },
+    "devflow-ci": {
+      "en": "DevFlow – Claude Code for a team",
+      "vi": "DevFlow – Claude Code cho team"
+    },
+    "invoice-extract": {
+      "en": "InvoiceExtract",
+      "vi": "InvoiceExtract"
+    }
+  },
+  "groups": [
+    {
+      "id": "d1",
+      "title": {
+        "en": "Agentic Architecture & Orchestration",
+        "vi": "Kiến trúc Agent & Điều phối"
+      }
+    },
+    {
+      "id": "d2",
+      "title": {
+        "en": "Tool Design & MCP Integration",
+        "vi": "Thiết kế Tool & Tích hợp MCP"
+      }
+    },
+    {
+      "id": "d3",
+      "title": {
+        "en": "Claude Code Configuration & Workflows",
+        "vi": "Cấu hình & Quy trình Claude Code"
+      }
+    },
+    {
+      "id": "d4",
+      "title": {
+        "en": "Prompt Engineering & Structured Output",
+        "vi": "Prompt Engineering & Structured Output"
+      }
+    },
+    {
+      "id": "d5",
+      "title": {
+        "en": "Context Management & Reliability",
+        "vi": "Quản lý Ngữ cảnh & Độ tin cậy"
+      }
+    },
+    {
+      "id": "dv",
+      "title": {
+        "en": "Developer essentials",
+        "vi": "Kiến thức nền cho developer"
+      }
+    },
+    {
+      "id": "dp",
+      "title": {
+        "en": "Production operations",
+        "vi": "Vận hành production"
+      }
+    },
+    {
+      "id": "ap",
+      "title": {
+        "en": "Architecture & governance",
+        "vi": "Kiến trúc & quản trị"
+      }
+    }
+  ],
+  "weightsNote": "Domain weights follow the exam guides effective 2026-12-07 as summarized by third-party guides; official guides are distributed to Claude Partner Network members.",
+  "certs": [
+    {
+      "id": "ccdv-f",
+      "code": "CCDV-F",
+      "role": "developer",
+      "level": "foundations",
+      "title": {
+        "en": "Claude Certified Developer – Foundations",
+        "vi": "Claude Certified Developer – Foundations"
+      },
+      "audience": {
+        "en": "Engineers who write code that integrates Claude: the Messages API and SDKs, tools and MCP, agents, prompts, model choice, evals and security.",
+        "vi": "Kỹ sư viết code tích hợp Claude: Messages API và SDK, tool và MCP, agent, prompt, chọn model, eval và bảo mật."
+      },
+      "experience": {
+        "en": "1–5 years of software engineering and 6+ months with Claude; Python or TypeScript.",
+        "vi": "1–5 năm làm phần mềm và hơn 6 tháng với Claude; dùng Python hoặc TypeScript."
+      },
+      "exam": {
+        "questionCount": 60,
+        "durationMinutes": 120,
+        "scale": {
+          "min": 100,
+          "max": 1000,
+          "pass": 720
+        }
+      },
+      "unlockThreshold": 0.8,
+      "sources": [
+        "https://www.pearsonvue.com/us/en/anthropic.html"
+      ],
+      "domains": [
+        {
+          "weight": 20,
+          "title": {
+            "en": "Applications & Integration",
+            "vi": "Ứng dụng & tích hợp"
+          },
+          "lessons": [
+            "dv-01-messages-api",
+            "dv-02-streaming-errors",
+            "d4-03-structured-output",
+            "d5-04-provenance"
+          ]
+        },
+        {
+          "weight": 17,
+          "title": {
+            "en": "Agents & Workflows",
+            "vi": "Agent & workflow"
+          },
+          "lessons": [
+            "d1-01-agentic-loop",
+            "d1-02-workflow-vs-agent",
+            "d1-03-coordinator-subagent"
+          ]
+        },
+        {
+          "weight": 15,
+          "title": {
+            "en": "Prompt & Context Engineering",
+            "vi": "Prompt & context engineering"
+          },
+          "lessons": [
+            "d4-01-explicit-criteria",
+            "d4-02-few-shot",
+            "d5-01-long-context"
+          ]
+        },
+        {
+          "weight": 12,
+          "title": {
+            "en": "Model Selection & Optimization",
+            "vi": "Chọn model & tối ưu"
+          },
+          "lessons": [
+            "dv-03-model-selection",
+            "d5-02-prompt-caching",
+            "d4-05-batches"
+          ]
+        },
+        {
+          "weight": 10,
+          "title": {
+            "en": "Eval, Testing & Debugging",
+            "vi": "Eval, kiểm thử & debug"
+          },
+          "lessons": [
+            "d5-05-evals",
+            "d4-04-validate-retry"
+          ]
+        },
+        {
+          "weight": 10,
+          "title": {
+            "en": "Tools & MCP",
+            "vi": "Tool & MCP"
+          },
+          "lessons": [
+            "d2-01-tool-as-api",
+            "d2-04-mcp"
+          ]
+        },
+        {
+          "weight": 8,
+          "title": {
+            "en": "Claude Code",
+            "vi": "Claude Code"
+          },
+          "lessons": [
+            "d3-01-claude-md",
+            "d3-03-hooks"
+          ]
+        },
+        {
+          "weight": 8,
+          "title": {
+            "en": "Security & Safety",
+            "vi": "Bảo mật & an toàn"
+          },
+          "lessons": [
+            "dv-04-app-security",
+            "d2-05-tool-security"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "ccdv-p",
+      "code": "CCDV-P",
+      "role": "developer",
+      "level": "professional",
+      "title": {
+        "en": "Claude Certified Developer – Professional",
+        "vi": "Claude Certified Developer – Professional"
+      },
+      "audience": {
+        "en": "Senior engineers, platform engineers and SREs who run Claude applications in production: reliability, grounding, observability, evals, incidents, guardrails, cost and latency.",
+        "vi": "Kỹ sư senior, platform engineer và SRE vận hành ứng dụng Claude trên production: độ tin cậy, grounding, observability, eval, sự cố, guardrails, chi phí và độ trễ."
+      },
+      "experience": {
+        "en": "Has shipped and operated at least one tool-using agent in production; Developer – Foundations knowledge assumed.",
+        "vi": "Đã đưa ít nhất một agent dùng tool lên production và vận hành nó; giả định đã nắm kiến thức Developer – Foundations."
+      },
+      "exam": {
+        "questionCount": 60,
+        "durationMinutes": 120,
+        "scale": {
+          "min": 100,
+          "max": 1000,
+          "pass": 720
+        }
+      },
+      "unlockThreshold": 0.8,
+      "sources": [
+        "https://www.pearsonvue.com/us/en/anthropic.html"
+      ],
+      "domains": [
+        {
+          "weight": 20,
+          "title": {
+            "en": "Production Integration, Reliability & Knowledge Grounding",
+            "vi": "Tích hợp production, độ tin cậy & grounding"
+          },
+          "lessons": [
+            "dp-01-grounding-rag",
+            "dv-02-streaming-errors",
+            "d5-04-provenance"
+          ]
+        },
+        {
+          "weight": 17,
+          "title": {
+            "en": "Advanced Agent Architecture & Orchestration",
+            "vi": "Kiến trúc & điều phối agent nâng cao"
+          },
+          "lessons": [
+            "d1-04-parallel-fanout",
+            "d1-07-session-state",
+            "d5-03-escalation"
+          ]
+        },
+        {
+          "weight": 12,
+          "title": {
+            "en": "Observability & Production Monitoring",
+            "vi": "Observability & giám sát production"
+          },
+          "lessons": [
+            "d5-06-observability-cost"
+          ]
+        },
+        {
+          "weight": 12,
+          "title": {
+            "en": "Evaluation Engineering & QA",
+            "vi": "Kỹ thuật eval & QA"
+          },
+          "lessons": [
+            "d5-05-evals",
+            "d4-06-independent-review"
+          ]
+        },
+        {
+          "weight": 10,
+          "title": {
+            "en": "Advanced Debugging & Incident Response",
+            "vi": "Debug nâng cao & xử lý sự cố"
+          },
+          "lessons": [
+            "dp-02-incident-response"
+          ]
+        },
+        {
+          "weight": 10,
+          "title": {
+            "en": "Agent Fleet Operations for Software Delivery",
+            "vi": "Vận hành agent trong quy trình phần mềm"
+          },
+          "lessons": [
+            "d3-05-ci-cd",
+            "d3-06-subagents"
+          ]
+        },
+        {
+          "weight": 11,
+          "title": {
+            "en": "Runtime Guardrails & Production Security",
+            "vi": "Guardrails runtime & bảo mật production"
+          },
+          "lessons": [
+            "dp-03-runtime-guardrails",
+            "d1-05-human-in-the-loop"
+          ]
+        },
+        {
+          "weight": 8,
+          "title": {
+            "en": "Cost & Latency Optimization at Scale",
+            "vi": "Tối ưu chi phí & độ trễ ở quy mô lớn"
+          },
+          "lessons": [
+            "dp-04-cost-latency",
+            "d5-02-prompt-caching"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "ccar-f",
+      "code": "CCAR-F",
+      "role": "architect",
+      "level": "foundations",
+      "title": {
+        "en": "Claude Certified Architect – Foundations",
+        "vi": "Claude Certified Architect – Foundations"
+      },
+      "audience": {
+        "en": "People who design agent systems with Claude: agent loops, tools and MCP, Claude Code, prompts and structured output, context and reliability.",
+        "vi": "Người thiết kế hệ thống agent với Claude: vòng lặp agent, tool và MCP, Claude Code, prompt và structured output, ngữ cảnh và độ tin cậy."
+      },
+      "experience": {
+        "en": "About 6 months building with the Claude API, Agent SDK, Claude Code and MCP.",
+        "vi": "Khoảng 6 tháng làm thực tế với Claude API, Agent SDK, Claude Code và MCP."
+      },
+      "exam": {
+        "questionCount": 60,
+        "durationMinutes": 120,
+        "scale": {
+          "min": 100,
+          "max": 1000,
+          "pass": 720
+        }
+      },
+      "unlockThreshold": 0.8,
+      "sources": [
+        "https://www.pearsonvue.com/us/en/anthropic.html"
+      ],
+      "domains": [
+        {
+          "weight": 27,
+          "title": {
+            "en": "Agentic Architecture & Orchestration",
+            "vi": "Kiến trúc Agent & Điều phối"
+          },
+          "lessons": [
+            "d1-01-agentic-loop",
+            "d1-02-workflow-vs-agent",
+            "d1-03-coordinator-subagent",
+            "d1-04-parallel-fanout",
+            "d1-05-human-in-the-loop",
+            "d1-06-enforcement",
+            "d1-07-session-state",
+            "d1-lab"
+          ]
+        },
+        {
+          "weight": 18,
+          "title": {
+            "en": "Tool Design & MCP Integration",
+            "vi": "Thiết kế Tool & Tích hợp MCP"
+          },
+          "lessons": [
+            "d2-01-tool-as-api",
+            "d2-02-tool-errors",
+            "d2-03-tool-distribution",
+            "d2-04-mcp",
+            "d2-05-tool-security",
+            "d2-lab"
+          ]
+        },
+        {
+          "weight": 20,
+          "title": {
+            "en": "Claude Code Configuration & Workflows",
+            "vi": "Cấu hình & Quy trình Claude Code"
+          },
+          "lessons": [
+            "d3-01-claude-md",
+            "d3-02-rules-commands-skills",
+            "d3-03-hooks",
+            "d3-04-plan-mode-tdd",
+            "d3-05-ci-cd",
+            "d3-06-subagents",
+            "d3-lab"
+          ]
+        },
+        {
+          "weight": 20,
+          "title": {
+            "en": "Prompt Engineering & Structured Output",
+            "vi": "Prompt Engineering & Structured Output"
+          },
+          "lessons": [
+            "d4-01-explicit-criteria",
+            "d4-02-few-shot",
+            "d4-03-structured-output",
+            "d4-04-validate-retry",
+            "d4-05-batches",
+            "d4-06-independent-review",
+            "d4-lab"
+          ]
+        },
+        {
+          "weight": 15,
+          "title": {
+            "en": "Context Management & Reliability",
+            "vi": "Quản lý Ngữ cảnh & Độ tin cậy"
+          },
+          "lessons": [
+            "d5-01-long-context",
+            "d5-02-prompt-caching",
+            "d5-03-escalation",
+            "d5-04-provenance",
+            "d5-05-evals",
+            "d5-06-observability-cost",
+            "d5-lab"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "ccar-p",
+      "code": "CCAR-P",
+      "role": "architect",
+      "level": "professional",
+      "title": {
+        "en": "Claude Certified Architect – Professional",
+        "vi": "Claude Certified Architect – Professional"
+      },
+      "audience": {
+        "en": "Architects accountable for a Claude solution across its lifecycle: platform and integration choices, solution design, evaluation, governance and risk, stakeholders.",
+        "vi": "Kiến trúc sư chịu trách nhiệm một giải pháp Claude suốt vòng đời: chọn nền tảng và tích hợp, thiết kế giải pháp, đánh giá, governance và rủi ro, làm việc với các bên liên quan."
+      },
+      "experience": {
+        "en": "3+ years of systems architecture or platform engineering and 6+ months with Claude in production.",
+        "vi": "Hơn 3 năm kiến trúc hệ thống hoặc platform engineering và hơn 6 tháng với Claude trên production."
+      },
+      "exam": {
+        "questionCount": 60,
+        "durationMinutes": 120,
+        "scale": {
+          "min": 100,
+          "max": 1000,
+          "pass": 720
+        }
+      },
+      "unlockThreshold": 0.8,
+      "sources": [
+        "https://www.pearsonvue.com/us/en/anthropic.html"
+      ],
+      "domains": [
+        {
+          "weight": 21,
+          "title": {
+            "en": "Integration",
+            "vi": "Tích hợp"
+          },
+          "lessons": [
+            "ap-01-deployment-platforms",
+            "d2-03-tool-distribution",
+            "dp-01-grounding-rag"
+          ]
+        },
+        {
+          "weight": 18,
+          "title": {
+            "en": "Solution Design & Architecture",
+            "vi": "Thiết kế giải pháp & kiến trúc"
+          },
+          "lessons": [
+            "ap-02-solution-design",
+            "d1-02-workflow-vs-agent",
+            "d1-03-coordinator-subagent"
+          ]
+        },
+        {
+          "weight": 13,
+          "title": {
+            "en": "Claude Models, Prompting & Context Engineering",
+            "vi": "Model Claude, prompt & context engineering"
+          },
+          "lessons": [
+            "dv-03-model-selection",
+            "d4-01-explicit-criteria",
+            "d5-01-long-context"
+          ]
+        },
+        {
+          "weight": 17,
+          "title": {
+            "en": "Evaluation, Testing & Optimization",
+            "vi": "Đánh giá, kiểm thử & tối ưu"
+          },
+          "lessons": [
+            "d5-05-evals",
+            "d4-06-independent-review",
+            "dp-04-cost-latency"
+          ]
+        },
+        {
+          "weight": 16,
+          "title": {
+            "en": "Governance, Safety & Risk Management",
+            "vi": "Governance, an toàn & quản lý rủi ro"
+          },
+          "lessons": [
+            "ap-03-governance-risk",
+            "dp-03-runtime-guardrails",
+            "d1-06-enforcement"
+          ]
+        },
+        {
+          "weight": 7,
+          "title": {
+            "en": "Stakeholder Communication & Lifecycle Management",
+            "vi": "Giao tiếp với các bên & quản lý vòng đời"
+          },
+          "lessons": [
+            "ap-04-solution-lifecycle"
+          ]
+        },
+        {
+          "weight": 8,
+          "title": {
+            "en": "Developer Productivity & Operational Enablement",
+            "vi": "Năng suất developer & vận hành"
+          },
+          "lessons": [
+            "d3-01-claude-md",
+            "d3-02-rules-commands-skills",
+            "d3-05-ci-cd"
+          ]
+        }
+      ]
+    }
+  ]
+}

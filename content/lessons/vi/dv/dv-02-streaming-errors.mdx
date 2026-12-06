@@ -1,0 +1,213 @@
+---
+id: dv-02-streaming-errors
+domain: dv
+title: "Streaming, lỗi và retry: chat không treo, không trừ tiền hai lần"
+summary: "Người dùng chờ câu trả lời dài sẽ nghĩ app treo; một lỗi 529 không được xử lý sẽ làm hỏng cả phiên chat. Bài này chỉ cách stream câu trả lời, phân loại lỗi API, để SDK retry đúng chỗ, và giữ side effect idempotent — ví dụ từ chat hỗ trợ của TechMart."
+minutes: 15
+level: foundations
+project: techmart-support
+sources:
+  - https://docs.claude.com/en/docs/build-with-claude/streaming
+  - https://docs.claude.com/en/api/errors
+  - https://docs.claude.com/en/api/client-sdks
+  - https://docs.claude.com/en/api/rate-limits
+reviewedAt: 2026-12-06
+---
+
+<Section id="tldr">
+
+<TLDR>
+
+- **Stream** khi câu trả lời có thể dài: người dùng thấy chữ đầu tiên sau vài trăm ms thay vì chờ cả câu; request dài cũng tránh được timeout. Dùng `client.messages.stream(...)` và `finalMessage()` để lấy message hoàn chỉnh.
+- **Phân loại lỗi:** lỗi 4xx do request của bạn (400 sai tham số, 401 key sai, 413 quá lớn) → **không retry**, sửa code. Lỗi tạm thời (429 rate limit, 500, 529 overloaded) → **retry có backoff**. SDK đã tự retry những lỗi này (mặc định 2 lần).
+- Lỗi có thể đến **giữa stream** (sau khi đã nhận 200). Code phải xử lý cả trường hợp đã hiện một nửa câu trả lời.
+- Retry chỉ an toàn khi **side effect idempotent**: tạo phiếu, hoàn tiền… phải có idempotency key do bạn sinh ra.
+
+</TLDR>
+
+</Section>
+
+<Section id="problem">
+
+<ProjectCase>
+
+Chat hỗ trợ TechMart sau tuần đầu ra mắt:
+
+- Câu trả lời dài 15 giây mới hiện → khách bấm gửi lại, tạo 2–3 request trùng.
+- Giờ cao điểm có lỗi `529 overloaded_error`; code bắt mọi lỗi và hiện "Hệ thống lỗi", kể cả lỗi 400 do bug của chính team.
+- Một bạn dev tự viết vòng retry 5 lần **chồng lên** retry của SDK → một request thành tối đa 15 lần gọi.
+- Tool `create_ticket` chạy lại sau retry → khách có 2 phiếu hỗ trợ giống nhau.
+
+</ProjectCase>
+
+</Section>
+
+<Section id="model">
+
+**Nhóm lỗi và cách xử lý:**
+
+| HTTP | `error.type` | Nghĩa | Xử lý |
+|---|---|---|---|
+| 400 | `invalid_request_error` | Request sai (tham số, định dạng) | Không retry; sửa code |
+| 401 / 403 | `authentication_error` / `permission_error` | Key sai hoặc không có quyền | Không retry; báo động |
+| 413 | `request_too_large` | Request vượt giới hạn kích thước | Không retry; cắt bớt input |
+| 429 | `rate_limit_error` | Vượt rate limit | Retry, tôn trọng header `retry-after` |
+| 500 | `api_error` | Lỗi phía Anthropic | Retry có backoff |
+| 529 | `overloaded_error` | API đang quá tải | Retry có backoff; cân nhắc fallback |
+
+<Flow
+  steps={[
+    { title: "Gửi request", sub: "stream" },
+    { title: "Lỗi tạm thời?", sub: "429 · 5xx · 529", accent: true },
+    { title: "SDK retry", sub: "backoff, tối đa maxRetries" },
+    { title: "Vẫn lỗi", sub: "thông báo thân thiện + log request_id" },
+  ]}
+  caption="Lỗi 4xx đi thẳng xuống log, không retry"
+/>
+
+**Sau khi stream xong**, vẫn kiểm tra `stop_reason`: `max_tokens` nghĩa là câu trả lời bị cắt, `refusal` nghĩa là Claude từ chối — cả hai cần hiển thị khác với `end_turn`.
+
+</Section>
+
+<Section id="tradeoffs">
+
+| Quyết định | Lựa chọn | Đánh đổi |
+|---|---|---|
+| Stream hay không | Stream cho chat và câu trả lời dài | UI phức tạp hơn (xử lý trạng thái nửa chừng); job nền ngắn không cần |
+| Ai retry | Chỉ SDK (`maxRetries`) | Không chồng vòng retry; muốn retry lâu hơn thì tăng `maxRetries`, không tự viết thêm |
+| Timeout | Đặt `timeout` theo trải nghiệm mong muốn | Quá ngắn → hủy request hợp lệ; quá dài → người dùng chờ |
+| Khi 529 kéo dài | Fallback sang model khác hoặc xếp hàng | Chất lượng có thể khác; cần eval cho model fallback |
+| Retry khi đã stream một nửa | Hiển thị "đang thử lại", gửi lại toàn bộ request | Người dùng thấy câu trả lời bị thay; tránh nối hai nửa |
+
+</Section>
+
+<Section id="code">
+
+<CodeTabs labels={["TypeScript", "Python"]}>
+
+```ts
+// server/chat-stream.ts
+import Anthropic from "@anthropic-ai/sdk";
+
+// One place controls retries: the SDK. 3 retries with exponential backoff, 60 s per attempt.
+const client = new Anthropic({ maxRetries: 3, timeout: 60_000 });
+
+export async function streamReply(
+  messages: Anthropic.MessageParam[],
+  send: (event: { type: "delta"; text: string } | { type: "done"; stop: string } | { type: "error"; retryable: boolean }) => void,
+) {
+  try {
+    const stream = client.messages.stream({
+      model: "claude-opus-5-5",
+      max_tokens: 2048,
+      system: SYSTEM,
+      messages,
+    });
+
+    stream.on("text", (text) => send({ type: "delta", text })); // first words appear fast
+
+    const final = await stream.finalMessage(); // also throws if an error arrives mid-stream
+    log.info("chat_done", { requestId: final._request_id, stop: final.stop_reason, usage: final.usage });
+    send({ type: "done", stop: final.stop_reason ?? "end_turn" }); // UI handles max_tokens / refusal
+    return final;
+  } catch (err) {
+    if (err instanceof Anthropic.APIError) {
+      // Reaching here means the SDK already retried what was retryable
+      const retryable = err.status === 429 || err.status === 529 || (err.status ?? 0) >= 500;
+      log.error("chat_failed", { status: err.status, requestId: err.requestID, retryable });
+      send({ type: "error", retryable }); // "Busy, try again" vs. an alert for our own bug
+      return null;
+    }
+    throw err; // not an API error: a bug in our code
+  }
+}
+
+// Side effects must be idempotent: the same key never creates two tickets
+export async function createTicket(conversationId: string, toolUseId: string, body: TicketInput) {
+  return tickets.create({ ...body, idempotencyKey: `${conversationId}:${toolUseId}` });
+}
+```
+
+```python
+# server/chat_stream.py
+import logging
+
+import anthropic
+
+log = logging.getLogger("chat")
+client = anthropic.Anthropic(max_retries=3, timeout=60.0)  # the SDK is the only retry layer
+
+
+def stream_reply(messages: list[dict], send) -> anthropic.types.Message | None:
+    try:
+        with client.messages.stream(
+            model="claude-opus-5-5", max_tokens=2048, system=SYSTEM, messages=messages
+        ) as stream:
+            for text in stream.text_stream:
+                send({"type": "delta", "text": text})
+            final = stream.get_final_message()
+        log.info("chat_done request_id=%s stop=%s", final._request_id, final.stop_reason)
+        send({"type": "done", "stop": final.stop_reason})
+        return final
+    except anthropic.APIStatusError as err:
+        retryable = err.status_code in (429, 529) or err.status_code >= 500
+        log.error("chat_failed status=%s request_id=%s", err.status_code, err.request_id)
+        send({"type": "error", "retryable": retryable})
+        return None
+    except anthropic.APIConnectionError:
+        log.error("chat_failed network/timeout")
+        send({"type": "error", "retryable": True})
+        return None
+
+
+def create_ticket(conversation_id: str, tool_use_id: str, body: dict):
+    return tickets.create(**body, idempotency_key=f"{conversation_id}:{tool_use_id}")
+```
+
+</CodeTabs>
+
+- **Một tầng retry duy nhất** (SDK). Muốn bền hơn thì tăng `maxRetries`.
+- **Phân biệt lỗi người dùng nên thử lại** với lỗi do bug của bạn.
+- **Idempotency key** gắn với `tool_use.id` → chạy lại cũng không tạo phiếu thứ hai.
+
+</Section>
+
+<Section id="failures">
+
+| Lỗi hay gặp | Triệu chứng | Cách phát hiện | Cách sửa |
+|---|---|---|---|
+| Không stream câu trả lời dài | Người dùng bấm gửi lại, request trùng | Request trùng trong log | Stream + khóa nút gửi khi đang trả lời |
+| Retry mọi lỗi | Lỗi 400 lặp vô ích, tốn tiền | Retry trên mã 4xx | Chỉ retry 429/5xx/529 |
+| Chồng vòng retry | Số lần gọi nhân lên khi quá tải | Đếm lời gọi mỗi request | Một tầng: `maxRetries` của SDK |
+| Bỏ qua lỗi giữa stream | UI kẹt ở nửa câu | Lỗi sau khi nhận 200 | Bắt lỗi quanh `finalMessage()` |
+| Side effect không idempotent | Phiếu/hoàn tiền trùng | Bản ghi trùng | Idempotency key |
+
+</Section>
+
+<Section id="checklist">
+
+- [ ] Câu trả lời dài được stream, có `finalMessage()` để lấy kết quả cuối?
+- [ ] Chỉ retry lỗi tạm thời (429, 5xx, 529), và chỉ một tầng retry?
+- [ ] Lỗi giữa stream được bắt và UI hiển thị trạng thái rõ ràng?
+- [ ] `stop_reason` được xử lý sau khi stream xong?
+- [ ] Mọi side effect có idempotency key?
+
+</Section>
+
+<Section id="examTips">
+
+<Callout kind="warn" title="Bẫy hay gặp">
+
+- **529 / 429 / 500** → retry có backoff. **400 / 401 / 413** → sửa request, retry vô ích.
+- "Request dài bị timeout" → **stream**, không phải tăng retry.
+- "Retry tạo bản ghi trùng" → **idempotency key**, không phải giảm retry về 0.
+
+</Callout>
+
+</Section>
+
+<Section id="quiz">
+
+<Quiz ids={["dv-q-0007", "dv-q-0008", "dv-q-0009", "dv-q-0010", "dv-q-0011", "dv-q-0012"]} />
+
+</Section>

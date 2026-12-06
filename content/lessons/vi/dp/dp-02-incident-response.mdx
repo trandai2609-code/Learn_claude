@@ -1,0 +1,205 @@
+---
+id: dp-02-incident-response
+domain: dp
+title: "Debug và xử lý sự cố: từ cảnh báo tới postmortem"
+summary: "Ứng dụng LLM hỏng theo những cách khác phần mềm thường: không có stack trace khi câu trả lời 'sai nhưng hợp lệ'. Bài này chỉ quy trình xử lý sự cố — phân loại triệu chứng, truy vết bằng request_id và trace, tái hiện bằng replay, rollback bằng phiên bản prompt và kill switch, rồi biến sự cố thành ca eval."
+minutes: 20
+level: professional
+project: techmart-support
+sources:
+  - https://docs.claude.com/en/api/errors
+  - https://docs.claude.com/en/api/rate-limits
+  - https://docs.claude.com/en/docs/test-and-evaluate/develop-tests
+  - https://docs.claude.com/en/api/service-tiers
+reviewedAt: 2026-12-06
+---
+
+<Section id="tldr">
+
+<TLDR>
+
+- **Phân loại triệu chứng trước:** lỗi API (429, 529, 5xx tăng), lỗi chất lượng (trả lời sai, `refusal` tăng, `max_tokens` tăng), lỗi chi phí (token mỗi phiên tăng vọt), lỗi tool (tool lỗi hoặc bị gọi lặp).
+- **Truy vết:** mỗi lời gọi cần log `request_id`, model, phiên bản prompt, `stop_reason`, `usage` và trace ID của phiên. Không có những thứ này thì không debug được.
+- **Tái hiện bằng replay:** lưu đủ input (đã che PII) để chạy lại đúng request với cấu hình cũ và mới.
+- **Giảm thiệt hại trước, tìm nguyên nhân sau:** rollback phiên bản prompt/model qua cấu hình, kill switch tắt tính năng hoặc tool, fallback sang người.
+- **Postmortem không đổ lỗi:** mỗi sự cố thêm ít nhất một ca vào bộ eval để không tái phát.
+
+</TLDR>
+
+</Section>
+
+<Section id="problem">
+
+<ProjectCase>
+
+Thứ Sáu 17:00, team TechMart deploy prompt hỗ trợ mới. 19:30 có cảnh báo:
+
+- Tỉ lệ chuyển sang nhân viên tăng từ 8% lên 31%.
+- Không có lỗi HTTP nào; dashboard API "xanh".
+- Log chỉ có câu trả lời cuối, không có phiên bản prompt; không biết phiên nào dùng prompt cũ hay mới.
+- Rollback cần build và deploy lại cả app (40 phút) vì prompt nằm cứng trong code.
+
+</ProjectCase>
+
+</Section>
+
+<Section id="model">
+
+**Quy trình 5 bước:**
+
+<Flow
+  steps={[
+    { title: "Phát hiện", sub: "cảnh báo theo metric" },
+    { title: "Phân loại", sub: "API · chất lượng · chi phí · tool", accent: true },
+    { title: "Giảm thiệt hại", sub: "rollback · kill switch · fallback", accent: true },
+    { title: "Tìm nguyên nhân", sub: "trace + replay" },
+    { title: "Phòng ngừa", sub: "postmortem + ca eval mới" },
+  ]}
+  caption="Giảm thiệt hại trước khi hiểu hết nguyên nhân"
+/>
+
+| Triệu chứng | Tín hiệu | Nghi vấn đầu tiên | Hành động nhanh |
+|---|---|---|---|
+| 529 / 5xx tăng | Tỉ lệ lỗi API | Quá tải phía API | Để SDK retry; bật fallback/xếp hàng |
+| 429 tăng | `rate_limit_error` | Vượt rate limit (lưu lượng tăng, vòng lặp) | Giảm tốc job nền; kiểm tra vòng lặp agent |
+| Chuyển người tăng, không lỗi HTTP | Metric nghiệp vụ | Prompt/model mới | Rollback phiên bản prompt |
+| `refusal` tăng | `stop_reason` | Prompt hoặc input bất thường | Xem mẫu, rollback |
+| Token mỗi phiên tăng vọt | `usage` | Vòng lặp tool, ngữ cảnh phình | Giới hạn số bước, kill switch tool |
+
+</Section>
+
+<Section id="tradeoffs">
+
+| Quyết định | Lựa chọn | Đánh đổi |
+|---|---|---|
+| Prompt nằm ở đâu | Registry có phiên bản, đọc qua cấu hình | Thêm hạ tầng; rollback trong vài giây |
+| Log nội dung đầy đủ | Lưu input/output đã che PII, thời hạn ngắn | Tốn lưu trữ, cần quản lý quyền; replay được |
+| Deploy prompt | Canary theo phần trăm lưu lượng | Phát hiện chậm hơn một chút; giới hạn phạm vi ảnh hưởng |
+| Kill switch | Theo tính năng và theo tool | Cần thiết kế đường lui (fallback) cho từng cái |
+| Cảnh báo | Theo metric nghiệp vụ + kỹ thuật | Nhiều cảnh báo hơn; bắt được lỗi "xanh" |
+
+</Section>
+
+<Section id="code">
+
+<CodeTabs labels={["TypeScript", "Python"]}>
+
+```ts
+// support/llm-call.ts — every call is traceable, replayable and switchable
+import Anthropic from "@anthropic-ai/sdk";
+
+const client = new Anthropic({ maxRetries: 3 });
+
+export async function supportTurn(ctx: { traceId: string; sessionId: string }, messages: Anthropic.MessageParam[]) {
+  const flags = await featureFlags.get("support_assistant");
+  if (!flags.enabled) return handoffToHuman(ctx.sessionId, "assistant_disabled"); // kill switch
+
+  // Prompt version comes from config: rollback = change one value, no deploy
+  const prompt = await promptRegistry.get("support-system", flags.promptVersion); // e.g. "v42"
+  const tools = TOOLS.filter((t) => !flags.disabledTools.includes(t.name));       // per-tool kill switch
+
+  const started = Date.now();
+  try {
+    const res = await client.messages.create({
+      model: flags.model,          // e.g. "claude-opus-5-5", also switchable
+      max_tokens: 1024,
+      system: prompt.text,
+      tools,
+      messages,
+    });
+
+    await callLog.write({
+      traceId: ctx.traceId,
+      sessionId: ctx.sessionId,
+      requestId: res._request_id,  // what Anthropic support needs
+      model: flags.model,
+      promptVersion: prompt.version,
+      stopReason: res.stop_reason,
+      usage: res.usage,
+      latencyMs: Date.now() - started,
+      replay: redactPII({ system: prompt.version, messages, tools: tools.map((t) => t.name) }),
+    });
+    return res;
+  } catch (err) {
+    if (err instanceof Anthropic.APIError) {
+      await callLog.write({ traceId: ctx.traceId, status: err.status, requestId: err.requestID, promptVersion: prompt.version });
+    }
+    throw err;
+  }
+}
+```
+
+```python
+# support/llm_call.py
+import time
+
+import anthropic
+
+client = anthropic.Anthropic(max_retries=3)
+
+
+def support_turn(trace_id: str, session_id: str, messages: list[dict]):
+    flags = feature_flags.get("support_assistant")
+    if not flags.enabled:
+        return handoff_to_human(session_id, "assistant_disabled")
+
+    prompt = prompt_registry.get("support-system", flags.prompt_version)
+    tools = [t for t in TOOLS if t["name"] not in flags.disabled_tools]
+    started = time.monotonic()
+    res = client.messages.create(
+        model=flags.model, max_tokens=1024, system=prompt.text, tools=tools, messages=messages,
+    )
+    call_log.write(
+        trace_id=trace_id, session_id=session_id, request_id=res._request_id,
+        model=flags.model, prompt_version=prompt.version, stop_reason=res.stop_reason,
+        usage=res.usage.model_dump(), latency_ms=int((time.monotonic() - started) * 1000),
+        replay=redact_pii({"system": prompt.version, "messages": messages}),
+    )
+    return res
+```
+
+</CodeTabs>
+
+**Replay khi điều tra:** lấy các phiên bị chuyển sang người sau 17:00, chạy lại `replay` với `v41` và `v42`, so kết quả. Phiên nào lỗi với v42 mà ổn với v41 trở thành **ca eval mới**.
+
+</Section>
+
+<Section id="failures">
+
+| Lỗi hay gặp | Triệu chứng | Cách phát hiện | Cách sửa |
+|---|---|---|---|
+| Chỉ theo dõi lỗi HTTP | Sự cố chất lượng không ai biết | Metric nghiệp vụ lệch | Cảnh báo theo `stop_reason`, chuyển người, CSAT |
+| Prompt cứng trong code | Rollback mất cả giờ | Thời gian khôi phục dài | Prompt registry có phiên bản |
+| Thiếu `request_id` | Không gửi ca cho support được | Không tra được lời gọi | Log mọi lời gọi |
+| Không replay được | Không tái hiện lỗi | "Không lặp lại được" | Lưu input đã che PII |
+| Postmortem không có hành động | Sự cố lặp lại | Cùng nguyên nhân tái diễn | Thêm ca eval + cảnh báo mới |
+
+</Section>
+
+<Section id="checklist">
+
+- [ ] Mỗi lời gọi log `request_id`, model, phiên bản prompt, `stop_reason`, `usage`, trace ID?
+- [ ] Prompt và model đổi được qua cấu hình, không cần deploy?
+- [ ] Có kill switch cho tính năng và cho từng tool, kèm fallback?
+- [ ] Có cảnh báo theo metric nghiệp vụ, không chỉ lỗi HTTP?
+- [ ] Mỗi sự cố sinh ra ít nhất một ca eval?
+
+</Section>
+
+<Section id="examTips">
+
+<Callout kind="warn" title="Bẫy hay gặp">
+
+- Chất lượng giảm sau deploy prompt, không có lỗi HTTP → **rollback phiên bản prompt trước**, điều tra sau.
+- "Cần Anthropic support tra một lời gọi" → **`request_id`**.
+- Sự cố đã sửa → **thêm vào bộ eval** để chặn tái phát.
+
+</Callout>
+
+</Section>
+
+<Section id="quiz">
+
+<Quiz ids={["dp-q-0007", "dp-q-0008", "dp-q-0009", "dp-q-0010", "dp-q-0011", "dp-q-0012"]} />
+
+</Section>

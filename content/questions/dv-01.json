@@ -1,0 +1,425 @@
+[
+  {
+    "id": "dv-q-0001",
+    "domain": "dv",
+    "difficulty": 1,
+    "type": "single",
+    "scenario": {
+      "en": "TechMart's FAQ bot answers the first question well, but when the customer follows up with \"and what about the other order?\" Claude has no idea what they mean. The backend sends only the newest user message on each call.",
+      "vi": "Bot FAQ của TechMart trả lời tốt câu đầu, nhưng khi khách hỏi tiếp \"còn đơn kia thì sao?\" Claude không hiểu. Backend chỉ gửi tin nhắn user mới nhất ở mỗi lần gọi."
+    },
+    "stem": {
+      "en": "What is the correct fix?",
+      "vi": "Cách sửa đúng là gì?"
+    },
+    "options": [
+      {
+        "id": "A",
+        "text": {
+          "en": "Pass a session ID header so the API remembers the conversation.",
+          "vi": "Truyền header session ID để API nhớ hội thoại."
+        }
+      },
+      {
+        "id": "B",
+        "text": {
+          "en": "Increase max_tokens so Claude can remember more.",
+          "vi": "Tăng max_tokens để Claude nhớ được nhiều hơn."
+        }
+      },
+      {
+        "id": "C",
+        "text": {
+          "en": "Switch to a larger model with better memory.",
+          "vi": "Đổi sang model lớn hơn có trí nhớ tốt hơn."
+        }
+      },
+      {
+        "id": "D",
+        "text": {
+          "en": "Send the full conversation (previous user and assistant turns) in messages on every call.",
+          "vi": "Gửi toàn bộ hội thoại (các lượt user và assistant trước đó) trong messages ở mỗi lần gọi."
+        }
+      }
+    ],
+    "correct": [
+      "D"
+    ],
+    "explanation": {
+      "A": {
+        "en": "The Messages API has no server-side session for plain calls.",
+        "vi": "Messages API thông thường không có session phía server."
+      },
+      "B": {
+        "en": "max_tokens caps the output length; it doesn't add memory.",
+        "vi": "max_tokens giới hạn độ dài output; không thêm bộ nhớ."
+      },
+      "C": {
+        "en": "No model sees turns that were never sent.",
+        "vi": "Không model nào thấy được các lượt không được gửi."
+      },
+      "D": {
+        "en": "The Messages API is stateless; context exists only in what you send.",
+        "vi": "Messages API là stateless; ngữ cảnh chỉ có trong những gì bạn gửi."
+      }
+    },
+    "lessonRef": "dv-01-messages-api",
+    "sources": [
+      "https://docs.claude.com/en/api/messages",
+      "https://docs.claude.com/en/docs/build-with-claude/working-with-messages"
+    ],
+    "reviewedAt": "2026-12-06"
+  },
+  {
+    "id": "dv-q-0002",
+    "domain": "dv",
+    "difficulty": 1,
+    "type": "single",
+    "scenario": {
+      "en": "A developer's code reads response.content[0].text. It works in testing but crashes in production after thinking was enabled.",
+      "vi": "Code của một developer đọc response.content[0].text. Chạy tốt khi test nhưng crash trên production sau khi bật thinking."
+    },
+    "stem": {
+      "en": "Why, and what's the fix?",
+      "vi": "Vì sao, và sửa thế nào?"
+    },
+    "options": [
+      {
+        "id": "A",
+        "text": {
+          "en": "The SDK has a bug; downgrade it.",
+          "vi": "SDK có bug; hạ phiên bản."
+        }
+      },
+      {
+        "id": "B",
+        "text": {
+          "en": "Read content[content.length - 1].text instead.",
+          "vi": "Đọc content[content.length - 1].text thay thế."
+        }
+      },
+      {
+        "id": "C",
+        "text": {
+          "en": "content is an array of typed blocks and the first may be a thinking block; filter blocks by type === \"text\".",
+          "vi": "content là mảng các block có type, block đầu có thể là thinking; lọc block theo type === \"text\"."
+        }
+      },
+      {
+        "id": "D",
+        "text": {
+          "en": "Disable thinking to keep content a string.",
+          "vi": "Tắt thinking để content luôn là chuỗi."
+        }
+      }
+    ],
+    "correct": [
+      "C"
+    ],
+    "explanation": {
+      "A": {
+        "en": "The behaviour is by design.",
+        "vi": "Đây là hành vi theo thiết kế."
+      },
+      "B": {
+        "en": "The last block can be tool_use; still assumes a position.",
+        "vi": "Block cuối có thể là tool_use; vẫn giả định vị trí."
+      },
+      "C": {
+        "en": "Responses can mix text, thinking and tool_use blocks in any order.",
+        "vi": "Response có thể trộn block text, thinking, tool_use theo thứ tự bất kỳ."
+      },
+      "D": {
+        "en": "content is always an array; tools would break it again.",
+        "vi": "content luôn là mảng; tool sẽ lại làm hỏng."
+      }
+    },
+    "lessonRef": "dv-01-messages-api",
+    "sources": [
+      "https://docs.claude.com/en/api/messages"
+    ],
+    "reviewedAt": "2026-12-06"
+  },
+  {
+    "id": "dv-q-0003",
+    "domain": "dv",
+    "difficulty": 2,
+    "type": "single",
+    "scenario": {
+      "en": "Some FAQ answers stop mid-sentence. Logs show max_tokens: 200 and stop_reason: \"max_tokens\" on those calls.",
+      "vi": "Một số câu trả lời FAQ dừng giữa câu. Log cho thấy max_tokens: 200 và stop_reason: \"max_tokens\" ở các lần gọi đó."
+    },
+    "stem": {
+      "en": "What should the team do?",
+      "vi": "Team nên làm gì?"
+    },
+    "options": [
+      {
+        "id": "A",
+        "text": {
+          "en": "Switch to a smarter model.",
+          "vi": "Đổi sang model thông minh hơn."
+        }
+      },
+      {
+        "id": "B",
+        "text": {
+          "en": "Raise max_tokens to fit real answers and handle stop_reason \"max_tokens\" explicitly (log it, and retry or shorten).",
+          "vi": "Tăng max_tokens cho vừa câu trả lời thực tế và xử lý rõ stop_reason \"max_tokens\" (log, rồi retry hoặc rút gọn)."
+        }
+      },
+      {
+        "id": "C",
+        "text": {
+          "en": "Add \"answer completely\" to the system prompt.",
+          "vi": "Thêm \"trả lời đầy đủ\" vào system prompt."
+        }
+      },
+      {
+        "id": "D",
+        "text": {
+          "en": "Retry the same request until stop_reason is end_turn.",
+          "vi": "Retry cùng request tới khi stop_reason là end_turn."
+        }
+      }
+    ],
+    "correct": [
+      "B"
+    ],
+    "explanation": {
+      "A": {
+        "en": "Any model is cut at the same cap.",
+        "vi": "Model nào cũng bị cắt ở cùng mức trần."
+      },
+      "B": {
+        "en": "The reply was cut by the cap, and the code should detect that case.",
+        "vi": "Câu trả lời bị cắt bởi trần, và code phải phát hiện được trường hợp này."
+      },
+      "C": {
+        "en": "Can't override a hard token cap.",
+        "vi": "Không vượt được trần token cứng."
+      },
+      "D": {
+        "en": "Same cap, same truncation, more cost.",
+        "vi": "Cùng trần, cùng bị cắt, tốn thêm tiền."
+      }
+    },
+    "lessonRef": "dv-01-messages-api",
+    "sources": [
+      "https://docs.claude.com/en/api/messages"
+    ],
+    "reviewedAt": "2026-12-06"
+  },
+  {
+    "id": "dv-q-0004",
+    "domain": "dv",
+    "difficulty": 1,
+    "type": "single",
+    "scenario": {
+      "en": "A startup wants its React Native app to call Claude directly to avoid building a backend; the API key would be bundled in the app.",
+      "vi": "Một startup muốn app React Native gọi Claude trực tiếp để khỏi làm backend; API key sẽ được đóng gói trong app."
+    },
+    "stem": {
+      "en": "What is the right recommendation?",
+      "vi": "Khuyến nghị đúng là gì?"
+    },
+    "options": [
+      {
+        "id": "A",
+        "text": {
+          "en": "Put a thin backend in front: the key stays server-side, and the backend authenticates users and applies per-user limits.",
+          "vi": "Đặt một backend mỏng phía trước: key ở server, backend xác thực người dùng và giới hạn theo từng người."
+        }
+      },
+      {
+        "id": "B",
+        "text": {
+          "en": "Obfuscate the key in the bundle.",
+          "vi": "Làm rối key trong bundle."
+        }
+      },
+      {
+        "id": "C",
+        "text": {
+          "en": "Use a separate key per app release.",
+          "vi": "Dùng key riêng cho mỗi bản phát hành."
+        }
+      },
+      {
+        "id": "D",
+        "text": {
+          "en": "Store the key in device secure storage after first launch.",
+          "vi": "Lưu key trong secure storage của máy sau lần mở đầu."
+        }
+      }
+    ],
+    "correct": [
+      "A"
+    ],
+    "explanation": {
+      "A": {
+        "en": "Anything shipped in a client can be extracted.",
+        "vi": "Mọi thứ đóng gói trong client đều có thể bị trích xuất."
+      },
+      "B": {
+        "en": "Obfuscation delays extraction; it doesn't prevent it.",
+        "vi": "Làm rối chỉ làm chậm việc trích xuất, không ngăn được."
+      },
+      "C": {
+        "en": "Each key is still exposed to every user.",
+        "vi": "Mỗi key vẫn lộ với mọi người dùng."
+      },
+      "D": {
+        "en": "The key still has to reach the device, and users control it.",
+        "vi": "Key vẫn phải tới máy, và người dùng kiểm soát máy đó."
+      }
+    },
+    "lessonRef": "dv-01-messages-api",
+    "sources": [
+      "https://docs.claude.com/en/api/client-sdks"
+    ],
+    "reviewedAt": "2026-12-06"
+  },
+  {
+    "id": "dv-q-0005",
+    "domain": "dv",
+    "difficulty": 2,
+    "type": "single",
+    "scenario": {
+      "en": "TechMart's returns policy (2,000 tokens) and tone rules apply to every turn. A developer currently prepends them to each user message.",
+      "vi": "Chính sách đổi trả (2.000 token) và luật giọng văn của TechMart áp dụng cho mọi lượt. Developer đang chèn chúng vào đầu mỗi tin nhắn user."
+    },
+    "stem": {
+      "en": "What is the better structure?",
+      "vi": "Cấu trúc tốt hơn là gì?"
+    },
+    "options": [
+      {
+        "id": "A",
+        "text": {
+          "en": "Keep repeating it; Claude needs it in every turn.",
+          "vi": "Tiếp tục lặp lại; Claude cần nó ở mỗi lượt."
+        }
+      },
+      {
+        "id": "B",
+        "text": {
+          "en": "Send it as an assistant message at the start.",
+          "vi": "Gửi nó như tin nhắn assistant ở đầu."
+        }
+      },
+      {
+        "id": "C",
+        "text": {
+          "en": "Fine-tune a model on the policy.",
+          "vi": "Fine-tune model trên chính sách."
+        }
+      },
+      {
+        "id": "D",
+        "text": {
+          "en": "Put the policy and rules in the system parameter once and keep user messages for the customer's question.",
+          "vi": "Đặt chính sách và luật trong tham số system một lần, tin nhắn user chỉ chứa câu hỏi của khách."
+        }
+      }
+    ],
+    "correct": [
+      "D"
+    ],
+    "explanation": {
+      "A": {
+        "en": "Duplicates tokens in history and grows cost every turn.",
+        "vi": "Nhân bản token trong lịch sử, chi phí tăng mỗi lượt."
+      },
+      "B": {
+        "en": "Misattributes instructions to Claude; system is the right place.",
+        "vi": "Gán nhầm chỉ dẫn cho Claude; system mới là chỗ đúng."
+      },
+      "C": {
+        "en": "Heavy, slow to update, and unnecessary for a 2,000-token policy.",
+        "vi": "Nặng, chậm cập nhật, và không cần cho chính sách 2.000 token."
+      },
+      "D": {
+        "en": "system holds conversation-wide instructions; a stable prefix also caches well.",
+        "vi": "system chứa chỉ dẫn cho cả hội thoại; prefix ổn định còn cache tốt."
+      }
+    },
+    "lessonRef": "dv-01-messages-api",
+    "sources": [
+      "https://docs.claude.com/en/api/messages",
+      "https://docs.claude.com/en/docs/build-with-claude/working-with-messages"
+    ],
+    "reviewedAt": "2026-12-06"
+  },
+  {
+    "id": "dv-q-0006",
+    "domain": "dv",
+    "difficulty": 2,
+    "type": "single",
+    "scenario": {
+      "en": "A customer reports a wrong answer at 10:42. The team has only the final answer text in its logs and can't reproduce or escalate the case to Anthropic support.",
+      "vi": "Một khách báo câu trả lời sai lúc 10:42. Team chỉ log văn bản câu trả lời cuối và không tái hiện hay gửi ca này cho Anthropic support được."
+    },
+    "stem": {
+      "en": "What should they log for each call from now on?",
+      "vi": "Từ nay họ nên log gì cho mỗi lần gọi?"
+    },
+    "options": [
+      {
+        "id": "A",
+        "text": {
+          "en": "The API key used, to know which account made the call.",
+          "vi": "API key đã dùng, để biết tài khoản nào gọi."
+        }
+      },
+      {
+        "id": "B",
+        "text": {
+          "en": "Only the timestamp; Anthropic can find the call by time.",
+          "vi": "Chỉ timestamp; Anthropic tìm được lời gọi theo giờ."
+        }
+      },
+      {
+        "id": "C",
+        "text": {
+          "en": "The request_id, model, stop_reason and usage, alongside their own trace ID and prompt version.",
+          "vi": "request_id, model, stop_reason và usage, kèm trace ID và phiên bản prompt của họ."
+        }
+      },
+      {
+        "id": "D",
+        "text": {
+          "en": "Nothing more; set temperature to 0 to make answers reproducible.",
+          "vi": "Không cần thêm; đặt temperature 0 để tái hiện được."
+        }
+      }
+    ],
+    "correct": [
+      "C"
+    ],
+    "explanation": {
+      "A": {
+        "en": "Never log secrets.",
+        "vi": "Không bao giờ log bí mật."
+      },
+      "B": {
+        "en": "Timestamps don't identify a request.",
+        "vi": "Timestamp không định danh được request."
+      },
+      "C": {
+        "en": "request_id identifies the call for support; the rest explains behaviour and cost.",
+        "vi": "request_id định danh lời gọi cho support; phần còn lại giải thích hành vi và chi phí."
+      },
+      "D": {
+        "en": "Doesn't help find or explain the past call.",
+        "vi": "Không giúp tìm hay giải thích lời gọi đã qua."
+      }
+    },
+    "lessonRef": "dv-01-messages-api",
+    "sources": [
+      "https://docs.claude.com/en/api/client-sdks",
+      "https://docs.claude.com/en/api/messages"
+    ],
+    "reviewedAt": "2026-12-06"
+  }
+]

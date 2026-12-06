@@ -1,0 +1,426 @@
+[
+  {
+    "id": "ap-q-0001",
+    "domain": "ap",
+    "difficulty": 2,
+    "type": "single",
+    "scenario": {
+      "en": "TechMart, an AWS customer, wants to tag 2 million product reviews monthly at the lowest cost, using the Message Batches API, while staying in the AWS ecosystem.",
+      "vi": "TechMart, khách hàng AWS, muốn gắn nhãn 2 triệu đánh giá sản phẩm mỗi tháng với chi phí thấp nhất, dùng Message Batches API, mà vẫn ở trong hệ sinh thái AWS."
+    },
+    "stem": {
+      "en": "Which platform fits?",
+      "vi": "Nền tảng nào phù hợp?"
+    },
+    "options": [
+      {
+        "id": "A",
+        "text": {
+          "en": "Amazon Bedrock, because it's AWS.",
+          "vi": "Amazon Bedrock, vì đó là AWS."
+        }
+      },
+      {
+        "id": "B",
+        "text": {
+          "en": "Google Vertex AI.",
+          "vi": "Google Vertex AI."
+        }
+      },
+      {
+        "id": "C",
+        "text": {
+          "en": "Claude Platform on AWS, which supports Message Batches.",
+          "vi": "Claude Platform on AWS, nền tảng hỗ trợ Message Batches."
+        }
+      },
+      {
+        "id": "D",
+        "text": {
+          "en": "Microsoft Foundry.",
+          "vi": "Microsoft Foundry."
+        }
+      }
+    ],
+    "correct": [
+      "C"
+    ],
+    "explanation": {
+      "A": {
+        "en": "Message Batches isn't available there.",
+        "vi": "Message Batches không có ở đó."
+      },
+      "B": {
+        "en": "Leaves AWS and lacks Message Batches.",
+        "vi": "Rời AWS và không có Message Batches."
+      },
+      "C": {
+        "en": "Batches are available on the Claude API and Claude Platform on AWS.",
+        "vi": "Batches có trên Claude API và Claude Platform on AWS."
+      },
+      "D": {
+        "en": "Leaves AWS and lacks Message Batches.",
+        "vi": "Rời AWS và không có Message Batches."
+      }
+    },
+    "lessonRef": "ap-01-deployment-platforms",
+    "sources": [
+      "https://docs.claude.com/en/docs/build-with-claude/overview",
+      "https://docs.claude.com/en/api/claude-on-amazon-bedrock"
+    ],
+    "reviewedAt": "2026-12-06"
+  },
+  {
+    "id": "ap-q-0002",
+    "domain": "ap",
+    "difficulty": 2,
+    "type": "single",
+    "scenario": {
+      "en": "The BI team wants an agent that runs Python on uploaded CSVs and produces charts. The company doesn't want to build or operate a code-execution sandbox.",
+      "vi": "Team BI muốn một agent chạy Python trên file CSV tải lên và tạo biểu đồ. Công ty không muốn xây hay vận hành sandbox chạy code."
+    },
+    "stem": {
+      "en": "Which runtime best fits?",
+      "vi": "Runtime nào phù hợp nhất?"
+    },
+    "options": [
+      {
+        "id": "A",
+        "text": {
+          "en": "A hand-written Messages API loop with a self-built sandbox.",
+          "vi": "Vòng lặp Messages API tự viết với sandbox tự xây."
+        }
+      },
+      {
+        "id": "B",
+        "text": {
+          "en": "A single Messages API call with no tools.",
+          "vi": "Một lời gọi Messages API không có tool."
+        }
+      },
+      {
+        "id": "C",
+        "text": {
+          "en": "Message Batches.",
+          "vi": "Message Batches."
+        }
+      },
+      {
+        "id": "D",
+        "text": {
+          "en": "Managed Agents (beta), where Anthropic hosts the agent harness and sandbox.",
+          "vi": "Managed Agents (beta), nơi Anthropic host harness agent và sandbox."
+        }
+      }
+    ],
+    "correct": [
+      "D"
+    ],
+    "explanation": {
+      "A": {
+        "en": "Exactly the operational burden they want to avoid.",
+        "vi": "Đúng gánh nặng vận hành họ muốn tránh."
+      },
+      "B": {
+        "en": "Can't execute code or iterate.",
+        "vi": "Không chạy được code hay lặp."
+      },
+      "C": {
+        "en": "Asynchronous bulk processing, not an interactive agent.",
+        "vi": "Xử lý hàng loạt bất đồng bộ, không phải agent tương tác."
+      },
+      "D": {
+        "en": "Least infrastructure to own for a code-running agent.",
+        "vi": "Ít hạ tầng phải sở hữu nhất cho agent chạy code."
+      }
+    },
+    "lessonRef": "ap-01-deployment-platforms",
+    "sources": [
+      "https://docs.claude.com/en/docs/agent-sdk/overview",
+      "https://www.anthropic.com/engineering/building-effective-agents"
+    ],
+    "reviewedAt": "2026-12-06"
+  },
+  {
+    "id": "ap-q-0003",
+    "domain": "ap",
+    "difficulty": 1,
+    "type": "single",
+    "scenario": {
+      "en": "A design for a Google Vertex AI deployment relies on uploading PDFs once through the Files API and referencing them by file ID.",
+      "vi": "Một thiết kế triển khai trên Google Vertex AI dựa vào việc tải PDF một lần qua Files API và tham chiếu bằng file ID."
+    },
+    "stem": {
+      "en": "What should the architect flag?",
+      "vi": "Kiến trúc sư nên lưu ý điều gì?"
+    },
+    "options": [
+      {
+        "id": "A",
+        "text": {
+          "en": "The Files API isn't available on Vertex AI; send documents inline (with caching) or choose a platform that supports it.",
+          "vi": "Files API không có trên Vertex AI; gửi tài liệu inline (kèm caching) hoặc chọn nền tảng hỗ trợ."
+        }
+      },
+      {
+        "id": "B",
+        "text": {
+          "en": "Nothing; every feature exists on every platform.",
+          "vi": "Không có gì; mọi tính năng đều có ở mọi nền tảng."
+        }
+      },
+      {
+        "id": "C",
+        "text": {
+          "en": "Vertex AI doesn't support PDFs at all.",
+          "vi": "Vertex AI hoàn toàn không hỗ trợ PDF."
+        }
+      },
+      {
+        "id": "D",
+        "text": {
+          "en": "Use Message Batches on Vertex to upload files.",
+          "vi": "Dùng Message Batches trên Vertex để tải file."
+        }
+      }
+    ],
+    "correct": [
+      "A"
+    ],
+    "explanation": {
+      "A": {
+        "en": "Feature availability differs by platform.",
+        "vi": "Khả dụng tính năng khác nhau theo nền tảng."
+      },
+      "B": {
+        "en": "False; availability varies.",
+        "vi": "Sai; khả dụng khác nhau."
+      },
+      "C": {
+        "en": "PDFs can be sent inline.",
+        "vi": "PDF có thể gửi inline."
+      },
+      "D": {
+        "en": "Batches isn't available there and doesn't upload files.",
+        "vi": "Batches không có ở đó và không dùng để tải file."
+      }
+    },
+    "lessonRef": "ap-01-deployment-platforms",
+    "sources": [
+      "https://docs.claude.com/en/docs/build-with-claude/overview",
+      "https://docs.claude.com/en/api/claude-on-vertex-ai"
+    ],
+    "reviewedAt": "2026-12-06"
+  },
+  {
+    "id": "ap-q-0004",
+    "domain": "ap",
+    "difficulty": 2,
+    "type": "single",
+    "scenario": {
+      "en": "DevFlow wants an agent that edits code, runs shell commands and uses subagents inside the company's own CI runners, with permissions under its control.",
+      "vi": "DevFlow muốn một agent sửa code, chạy lệnh shell và dùng subagent ngay trong CI runner của công ty, với quyền do họ kiểm soát."
+    },
+    "stem": {
+      "en": "Which runtime fits best?",
+      "vi": "Runtime nào phù hợp nhất?"
+    },
+    "options": [
+      {
+        "id": "A",
+        "text": {
+          "en": "Message Batches.",
+          "vi": "Message Batches."
+        }
+      },
+      {
+        "id": "B",
+        "text": {
+          "en": "The Claude Agent SDK, which provides the Claude Code harness (file, shell, subagent tools) to run in their own environment.",
+          "vi": "Claude Agent SDK, cung cấp harness của Claude Code (tool file, shell, subagent) để chạy trong môi trường của họ."
+        }
+      },
+      {
+        "id": "C",
+        "text": {
+          "en": "A single structured-output call.",
+          "vi": "Một lời gọi structured output."
+        }
+      },
+      {
+        "id": "D",
+        "text": {
+          "en": "Build a new harness from scratch.",
+          "vi": "Tự xây harness mới từ đầu."
+        }
+      }
+    ],
+    "correct": [
+      "B"
+    ],
+    "explanation": {
+      "A": {
+        "en": "Not an agent runtime.",
+        "vi": "Không phải agent runtime."
+      },
+      "B": {
+        "en": "Built-in tools plus self-hosted control.",
+        "vi": "Có sẵn tool và vẫn tự kiểm soát hạ tầng."
+      },
+      "C": {
+        "en": "No iteration or tools.",
+        "vi": "Không lặp, không tool."
+      },
+      "D": {
+        "en": "Re-implements what the SDK already provides.",
+        "vi": "Làm lại thứ SDK đã có sẵn."
+      }
+    },
+    "lessonRef": "ap-01-deployment-platforms",
+    "sources": [
+      "https://docs.claude.com/en/docs/agent-sdk/overview"
+    ],
+    "reviewedAt": "2026-12-06"
+  },
+  {
+    "id": "ap-q-0005",
+    "domain": "ap",
+    "difficulty": 1,
+    "type": "single",
+    "scenario": {
+      "en": "A support chat needs a short loop: look up an order, maybe check a shipment, then answer. The team wants full control over every step and its logging.",
+      "vi": "Chat hỗ trợ cần một vòng lặp ngắn: tra đơn, có thể kiểm tra vận chuyển, rồi trả lời. Team muốn kiểm soát hoàn toàn từng bước và việc log."
+    },
+    "stem": {
+      "en": "What is the simplest suitable runtime?",
+      "vi": "Runtime đơn giản nhất phù hợp là gì?"
+    },
+    "options": [
+      {
+        "id": "A",
+        "text": {
+          "en": "Managed Agents with a sandbox.",
+          "vi": "Managed Agents với sandbox."
+        }
+      },
+      {
+        "id": "B",
+        "text": {
+          "en": "A multi-agent orchestrator with five subagents.",
+          "vi": "Orchestrator đa agent với năm subagent."
+        }
+      },
+      {
+        "id": "C",
+        "text": {
+          "en": "A hand-written Messages API tool loop (or the SDK tool runner) with their own logging.",
+          "vi": "Vòng lặp tool Messages API tự viết (hoặc tool runner của SDK) với log của riêng họ."
+        }
+      },
+      {
+        "id": "D",
+        "text": {
+          "en": "Message Batches.",
+          "vi": "Message Batches."
+        }
+      }
+    ],
+    "correct": [
+      "C"
+    ],
+    "explanation": {
+      "A": {
+        "en": "More than needed; no code execution required.",
+        "vi": "Nhiều hơn mức cần; không cần chạy code."
+      },
+      "B": {
+        "en": "Adds cost and complexity for a simple task.",
+        "vi": "Thêm chi phí và phức tạp cho việc đơn giản."
+      },
+      "C": {
+        "en": "A short, controlled flow doesn't need a hosted agent platform.",
+        "vi": "Luồng ngắn, cần kiểm soát không cần nền tảng agent được host."
+      },
+      "D": {
+        "en": "Asynchronous; unusable for chat.",
+        "vi": "Bất đồng bộ; không dùng được cho chat."
+      }
+    },
+    "lessonRef": "ap-01-deployment-platforms",
+    "sources": [
+      "https://www.anthropic.com/engineering/building-effective-agents"
+    ],
+    "reviewedAt": "2026-12-06"
+  },
+  {
+    "id": "ap-q-0006",
+    "domain": "ap",
+    "difficulty": 3,
+    "type": "single",
+    "scenario": {
+      "en": "A company moves its support assistant from the Claude API to Bedrock. After the switch, requests fail with model-not-found errors, and a nightly batch job breaks.",
+      "vi": "Một công ty chuyển trợ lý hỗ trợ từ Claude API sang Bedrock. Sau khi chuyển, request lỗi không tìm thấy model, và job batch ban đêm bị hỏng."
+    },
+    "stem": {
+      "en": "What should the migration plan have included?",
+      "vi": "Kế hoạch chuyển đổi lẽ ra phải có gì?"
+    },
+    "options": [
+      {
+        "id": "A",
+        "text": {
+          "en": "Retry the failing requests.",
+          "vi": "Retry các request lỗi."
+        }
+      },
+      {
+        "id": "B",
+        "text": {
+          "en": "Switch to a different model family.",
+          "vi": "Đổi sang dòng model khác."
+        }
+      },
+      {
+        "id": "C",
+        "text": {
+          "en": "Disable the batch job.",
+          "vi": "Tắt job batch."
+        }
+      },
+      {
+        "id": "D",
+        "text": {
+          "en": "Per-platform model IDs in config, a startup check of required features against platform availability, and keeping batch work on a platform that supports Message Batches.",
+          "vi": "Model ID theo nền tảng trong cấu hình, kiểm tra lúc khởi động các tính năng bắt buộc so với khả dụng của nền tảng, và giữ việc batch ở nền tảng hỗ trợ Message Batches."
+        }
+      }
+    ],
+    "correct": [
+      "D"
+    ],
+    "explanation": {
+      "A": {
+        "en": "Wrong IDs and missing features don't recover.",
+        "vi": "ID sai và tính năng thiếu không tự khỏi."
+      },
+      "B": {
+        "en": "Doesn't solve platform differences.",
+        "vi": "Không giải quyết khác biệt nền tảng."
+      },
+      "C": {
+        "en": "Loses the work instead of planning for it.",
+        "vi": "Bỏ việc thay vì lập kế hoạch cho nó."
+      },
+      "D": {
+        "en": "Addresses both failures before rollout.",
+        "vi": "Xử lý cả hai lỗi trước khi triển khai."
+      }
+    },
+    "lessonRef": "ap-01-deployment-platforms",
+    "sources": [
+      "https://docs.claude.com/en/docs/build-with-claude/overview",
+      "https://docs.claude.com/en/api/claude-on-amazon-bedrock"
+    ],
+    "reviewedAt": "2026-12-06"
+  }
+]

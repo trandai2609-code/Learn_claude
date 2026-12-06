@@ -1,7 +1,9 @@
 # 01 — Tài liệu thiết kế sản phẩm (PRD + UX)
 
-> Dự án: **ClaudeCert Prep** — app học & thi thử chứng chỉ *Claude Certified Architect – Foundations*
-> Phiên bản tài liệu: v0.1 (2026-12-06) · Trạng thái: **Chờ duyệt trước khi code**
+> Dự án: **ClaudeCert Prep** — app học & thi thử các chứng chỉ Claude cho developer và architect
+> Phiên bản tài liệu: v2.0 (2026-12-06) · Trạng thái: **Đã duyệt, đang triển khai v2**
+>
+> **v2:** app phục vụ 4 chứng chỉ (CCDV-F, CCDV-P, CCAR-F, CCAR-P), mỗi chứng chỉ có lộ trình học và thi thử riêng; nội dung mới viết đơn giản, dễ hiểu cho developer. Chi tiết: [05-MULTI-CERT.md](05-MULTI-CERT.md). Các mục dưới đây mô tả v1 (CCAR-F) và vẫn đúng cho chứng chỉ đó.
 
 ---
 
@@ -9,7 +11,8 @@
 
 | # | Mục tiêu | Chỉ số đo |
 |---|----------|-----------|
-| G1 | Người học hiểu đủ 5 domain của kỳ thi, mỗi chủ đề học trên **1 trang duy nhất** (single page) | 100% task objective có bài học |
+| G0 | **v2:** chọn chứng chỉ (CCDV-F, CCDV-P, CCAR-F, CCAR-P) → học và thi theo đúng domain, trọng số của chứng chỉ đó | 4/4 chứng chỉ có lộ trình + thi thử 60 câu |
+| G1 | Người học hiểu đủ các domain của kỳ thi, mỗi chủ đề học trên **1 trang duy nhất** (single page) | 100% task objective có bài học |
 | G2 | Mỗi bài có **ví dụ cụ thể theo dự án thực tế** (code chạy được, kiến trúc, lỗi thường gặp) | ≥ 1 case study + ≥ 1 code block / bài |
 | G3 | Thi thử sát format thật: câu hỏi tình huống (scenario-based), tính giờ, thang điểm 100–1000, đậu ≥ 720 | Bộ đề ≥ 60 câu/đề, ≥ 3 đề |
 | G4 | **Song ngữ EN / VN**, đổi ngôn ngữ bất kỳ lúc nào, giữ nguyên tiến độ | 100% UI + nội dung có 2 bản |
@@ -48,7 +51,7 @@ Format thi mô phỏng: câu hỏi trắc nghiệm theo tình huống, thang 100
 
 ## 3. Người dùng mục tiêu
 
-**Đối tượng chính: Senior developer** (≥ 5 năm kinh nghiệm, đã làm hệ thống production). Nội dung **không giải thích kiến thức nền** (HTTP, JSON, async, REST…) mà đi thẳng vào: quyết định kiến trúc, trade-off, failure mode, chi phí/độ trễ, bảo mật, vận hành.
+**Đối tượng chính: Developer** — v1 nhắm senior developer; v2 mở rộng cho developer nói chung: bài mới giải thích bằng lời đơn giản trước, rồi mới đi vào trade-off và vận hành. Dưới đây là mô tả gốc của v1: senior developer (≥ 5 năm kinh nghiệm, đã làm hệ thống production). Nội dung **không giải thích kiến thức nền** (HTTP, JSON, async, REST…) mà đi thẳng vào: quyết định kiến trúc, trade-off, failure mode, chi phí/độ trễ, bảo mật, vận hành.
 
 | Persona | Mô tả | Nhu cầu chính |
 |---|---|---|

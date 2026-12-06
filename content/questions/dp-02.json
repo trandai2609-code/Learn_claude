@@ -1,0 +1,423 @@
+[
+  {
+    "id": "dp-q-0007",
+    "domain": "dp",
+    "difficulty": 2,
+    "type": "single",
+    "scenario": {
+      "en": "Two hours after a new support prompt shipped, the human-handoff rate rose from 8% to 31%. There are no HTTP errors and latency is normal.",
+      "vi": "Hai giờ sau khi prompt hỗ trợ mới được phát hành, tỉ lệ chuyển sang nhân viên tăng từ 8% lên 31%. Không có lỗi HTTP và độ trễ bình thường."
+    },
+    "stem": {
+      "en": "What should the on-call engineer do first?",
+      "vi": "Kỹ sư trực nên làm gì trước?"
+    },
+    "options": [
+      {
+        "id": "A",
+        "text": {
+          "en": "Open a ticket with Anthropic about model degradation.",
+          "vi": "Mở ticket với Anthropic về việc model suy giảm."
+        }
+      },
+      {
+        "id": "B",
+        "text": {
+          "en": "Increase max_retries.",
+          "vi": "Tăng max_retries."
+        }
+      },
+      {
+        "id": "C",
+        "text": {
+          "en": "Wait until Monday to collect more data.",
+          "vi": "Chờ tới thứ Hai để thu thêm dữ liệu."
+        }
+      },
+      {
+        "id": "D",
+        "text": {
+          "en": "Roll back to the previous prompt version via config to stop the damage, then investigate with traces and replay.",
+          "vi": "Rollback về phiên bản prompt trước qua cấu hình để chặn thiệt hại, rồi điều tra bằng trace và replay."
+        }
+      }
+    ],
+    "correct": [
+      "D"
+    ],
+    "explanation": {
+      "A": {
+        "en": "No evidence points to the API; the change was yours.",
+        "vi": "Không có bằng chứng nào chỉ về API; thay đổi là của bạn."
+      },
+      "B": {
+        "en": "There are no errors to retry.",
+        "vi": "Không có lỗi nào để retry."
+      },
+      "C": {
+        "en": "Customers keep being affected.",
+        "vi": "Khách hàng tiếp tục bị ảnh hưởng."
+      },
+      "D": {
+        "en": "Mitigate first; the timing points to the prompt change.",
+        "vi": "Giảm thiệt hại trước; thời điểm chỉ ra thay đổi prompt."
+      }
+    },
+    "lessonRef": "dp-02-incident-response",
+    "sources": [
+      "https://docs.claude.com/en/docs/test-and-evaluate/develop-tests"
+    ],
+    "reviewedAt": "2026-12-06"
+  },
+  {
+    "id": "dp-q-0008",
+    "domain": "dp",
+    "difficulty": 1,
+    "type": "single",
+    "scenario": {
+      "en": "A customer reports a wrong answer and the team wants Anthropic support to look at the specific API call.",
+      "vi": "Một khách báo câu trả lời sai và team muốn Anthropic support xem lời gọi API cụ thể."
+    },
+    "stem": {
+      "en": "What identifier must they provide?",
+      "vi": "Họ cần cung cấp định danh nào?"
+    },
+    "options": [
+      {
+        "id": "A",
+        "text": {
+          "en": "The API key.",
+          "vi": "API key."
+        }
+      },
+      {
+        "id": "B",
+        "text": {
+          "en": "The customer's email address.",
+          "vi": "Email của khách."
+        }
+      },
+      {
+        "id": "C",
+        "text": {
+          "en": "The request_id returned with the response (logged per call).",
+          "vi": "request_id trả về cùng response (được log cho mỗi lời gọi)."
+        }
+      },
+      {
+        "id": "D",
+        "text": {
+          "en": "The approximate time of the conversation.",
+          "vi": "Thời gian gần đúng của hội thoại."
+        }
+      }
+    ],
+    "correct": [
+      "C"
+    ],
+    "explanation": {
+      "A": {
+        "en": "A secret; never share it.",
+        "vi": "Là bí mật; không bao giờ chia sẻ."
+      },
+      "B": {
+        "en": "Personal data that doesn't identify the call.",
+        "vi": "Dữ liệu cá nhân, không định danh lời gọi."
+      },
+      "C": {
+        "en": "It uniquely identifies the API request.",
+        "vi": "Nó định danh duy nhất request API."
+      },
+      "D": {
+        "en": "Not a unique identifier.",
+        "vi": "Không phải định danh duy nhất."
+      }
+    },
+    "lessonRef": "dp-02-incident-response",
+    "sources": [
+      "https://docs.claude.com/en/api/errors"
+    ],
+    "reviewedAt": "2026-12-06"
+  },
+  {
+    "id": "dp-q-0009",
+    "domain": "dp",
+    "difficulty": 2,
+    "type": "single",
+    "scenario": {
+      "en": "At 02:00 a nightly enrichment job started receiving many 429 rate_limit_error responses, and the customer-facing chat began failing too because they share the organization's limits.",
+      "vi": "Lúc 02:00 job làm giàu dữ liệu ban đêm bắt đầu nhận nhiều lỗi 429 rate_limit_error, và chat với khách cũng lỗi theo vì dùng chung giới hạn của organization."
+    },
+    "stem": {
+      "en": "What is the best mitigation and prevention?",
+      "vi": "Cách giảm thiệt hại và phòng ngừa tốt nhất là gì?"
+    },
+    "options": [
+      {
+        "id": "A",
+        "text": {
+          "en": "Increase retries for the chat.",
+          "vi": "Tăng retry cho chat."
+        }
+      },
+      {
+        "id": "B",
+        "text": {
+          "en": "Throttle or pause the batch job now; long-term, move non-urgent work to the Message Batches API or a separate workspace with a lower workspace rate limit, and cap the job's request rate.",
+          "vi": "Giảm tốc hoặc tạm dừng job ngay; lâu dài, chuyển việc không gấp sang Message Batches API hoặc workspace riêng được đặt rate limit thấp hơn, và giới hạn tốc độ của job."
+        }
+      },
+      {
+        "id": "C",
+        "text": {
+          "en": "Switch chat to a different model only.",
+          "vi": "Chỉ đổi chat sang model khác."
+        }
+      },
+      {
+        "id": "D",
+        "text": {
+          "en": "Ignore it; the job will finish eventually.",
+          "vi": "Bỏ qua; job rồi cũng xong."
+        }
+      }
+    ],
+    "correct": [
+      "B"
+    ],
+    "explanation": {
+      "A": {
+        "en": "More retries add load to an exhausted limit.",
+        "vi": "Retry thêm làm tăng tải lên giới hạn đã cạn."
+      },
+      "B": {
+        "en": "Protects interactive traffic from background load.",
+        "vi": "Bảo vệ lưu lượng tương tác khỏi tải nền."
+      },
+      "C": {
+        "en": "Doesn't address the job consuming shared capacity.",
+        "vi": "Không xử lý job đang chiếm tài nguyên chung."
+      },
+      "D": {
+        "en": "Customers keep failing meanwhile.",
+        "vi": "Khách tiếp tục gặp lỗi trong lúc đó."
+      }
+    },
+    "lessonRef": "dp-02-incident-response",
+    "sources": [
+      "https://docs.claude.com/en/api/rate-limits",
+      "https://docs.claude.com/en/api/errors"
+    ],
+    "reviewedAt": "2026-12-06"
+  },
+  {
+    "id": "dp-q-0010",
+    "domain": "dp",
+    "difficulty": 2,
+    "type": "single",
+    "scenario": {
+      "en": "The team can't reproduce a bad answer reported yesterday. Logs contain only the final reply text.",
+      "vi": "Team không tái hiện được câu trả lời sai được báo hôm qua. Log chỉ có văn bản câu trả lời cuối."
+    },
+    "stem": {
+      "en": "What should they add to make future incidents reproducible?",
+      "vi": "Họ nên bổ sung gì để tái hiện được sự cố sau này?"
+    },
+    "options": [
+      {
+        "id": "A",
+        "text": {
+          "en": "Set temperature to 0 everywhere.",
+          "vi": "Đặt temperature 0 ở mọi nơi."
+        }
+      },
+      {
+        "id": "B",
+        "text": {
+          "en": "Ask customers to send screenshots.",
+          "vi": "Yêu cầu khách gửi ảnh chụp màn hình."
+        }
+      },
+      {
+        "id": "C",
+        "text": {
+          "en": "Log the full unredacted conversation forever.",
+          "vi": "Log toàn bộ hội thoại không che, lưu mãi mãi."
+        }
+      },
+      {
+        "id": "D",
+        "text": {
+          "en": "Per-call records with request_id, model, prompt version, tool set, stop_reason and a PII-redacted copy of the input for replay.",
+          "vi": "Bản ghi mỗi lời gọi gồm request_id, model, phiên bản prompt, bộ tool, stop_reason và bản sao input đã che PII để replay."
+        }
+      }
+    ],
+    "correct": [
+      "D"
+    ],
+    "explanation": {
+      "A": {
+        "en": "Doesn't recover yesterday's inputs or config.",
+        "vi": "Không lấy lại được input hay cấu hình hôm qua."
+      },
+      "B": {
+        "en": "Incomplete and unreliable.",
+        "vi": "Không đầy đủ và không tin cậy."
+      },
+      "C": {
+        "en": "Creates privacy and compliance risk.",
+        "vi": "Tạo rủi ro quyền riêng tư và tuân thủ."
+      },
+      "D": {
+        "en": "Replay needs the exact configuration and input.",
+        "vi": "Replay cần đúng cấu hình và input."
+      }
+    },
+    "lessonRef": "dp-02-incident-response",
+    "sources": [
+      "https://docs.claude.com/en/docs/test-and-evaluate/develop-tests"
+    ],
+    "reviewedAt": "2026-12-06"
+  },
+  {
+    "id": "dp-q-0011",
+    "domain": "dp",
+    "difficulty": 3,
+    "type": "single",
+    "scenario": {
+      "en": "An agent started calling search_orders in a loop after a tool schema change, multiplying tokens per session by 20. Fixing the schema will take a day.",
+      "vi": "Một agent bắt đầu gọi search_orders lặp liên tục sau khi đổi schema tool, làm token mỗi phiên tăng gấp 20. Sửa schema sẽ mất một ngày."
+    },
+    "stem": {
+      "en": "What is the best immediate action?",
+      "vi": "Hành động tức thời tốt nhất là gì?"
+    },
+    "options": [
+      {
+        "id": "A",
+        "text": {
+          "en": "Use a per-tool kill switch or roll back the tool definition, and enforce a step/budget limit per session in code.",
+          "vi": "Dùng kill switch theo tool hoặc rollback định nghĩa tool, và áp giới hạn số bước/ngân sách mỗi phiên bằng code."
+        }
+      },
+      {
+        "id": "B",
+        "text": {
+          "en": "Add \"don't call search_orders repeatedly\" to the prompt.",
+          "vi": "Thêm \"đừng gọi search_orders lặp lại\" vào prompt."
+        }
+      },
+      {
+        "id": "C",
+        "text": {
+          "en": "Turn off the entire product.",
+          "vi": "Tắt toàn bộ sản phẩm."
+        }
+      },
+      {
+        "id": "D",
+        "text": {
+          "en": "Raise the organization's spend limit.",
+          "vi": "Nâng hạn mức chi tiêu của organization."
+        }
+      }
+    ],
+    "correct": [
+      "A"
+    ],
+    "explanation": {
+      "A": {
+        "en": "Stops the runaway cost while the fix is prepared.",
+        "vi": "Chặn chi phí mất kiểm soát trong lúc chuẩn bị bản sửa."
+      },
+      "B": {
+        "en": "Probabilistic, and the cause is the schema.",
+        "vi": "Mang tính xác suất, và nguyên nhân là schema."
+      },
+      "C": {
+        "en": "Larger blast radius than needed.",
+        "vi": "Phạm vi ảnh hưởng lớn hơn cần thiết."
+      },
+      "D": {
+        "en": "Pays for the bug instead of stopping it.",
+        "vi": "Trả tiền cho bug thay vì chặn nó."
+      }
+    },
+    "lessonRef": "dp-02-incident-response",
+    "sources": [
+      "https://docs.claude.com/en/docs/test-and-evaluate/develop-tests"
+    ],
+    "reviewedAt": "2026-12-06"
+  },
+  {
+    "id": "dp-q-0012",
+    "domain": "dp",
+    "difficulty": 1,
+    "type": "single",
+    "scenario": {
+      "en": "The postmortem for a wrong-refund incident lists the root cause and a fix that was deployed.",
+      "vi": "Postmortem của sự cố hoàn tiền sai đã nêu nguyên nhân gốc và bản sửa đã deploy."
+    },
+    "stem": {
+      "en": "What else should it include to prevent recurrence?",
+      "vi": "Cần bổ sung gì để ngăn tái phát?"
+    },
+    "options": [
+      {
+        "id": "A",
+        "text": {
+          "en": "The name of the engineer responsible.",
+          "vi": "Tên kỹ sư chịu trách nhiệm."
+        }
+      },
+      {
+        "id": "B",
+        "text": {
+          "en": "New eval cases built from the incident conversations, plus an alert on the signal that would have caught it earlier.",
+          "vi": "Các ca eval mới dựng từ hội thoại của sự cố, cùng cảnh báo trên tín hiệu lẽ ra phát hiện sớm hơn."
+        }
+      },
+      {
+        "id": "C",
+        "text": {
+          "en": "A rule that prompts can never change again.",
+          "vi": "Quy định prompt không bao giờ được đổi nữa."
+        }
+      },
+      {
+        "id": "D",
+        "text": {
+          "en": "Nothing; the fix is enough.",
+          "vi": "Không cần gì; bản sửa là đủ."
+        }
+      }
+    ],
+    "correct": [
+      "B"
+    ],
+    "explanation": {
+      "A": {
+        "en": "Blame discourages honest reporting.",
+        "vi": "Đổ lỗi làm mọi người ngại báo cáo trung thực."
+      },
+      "B": {
+        "en": "Regression tests and detection keep the fix in place.",
+        "vi": "Test hồi quy và phát hiện sớm giữ cho bản sửa không bị phá."
+      },
+      "C": {
+        "en": "Blocks improvement instead of making change safe.",
+        "vi": "Chặn cải tiến thay vì làm thay đổi an toàn."
+      },
+      "D": {
+        "en": "Nothing stops the same regression later.",
+        "vi": "Không gì ngăn cùng lỗi hồi quy sau này."
+      }
+    },
+    "lessonRef": "dp-02-incident-response",
+    "sources": [
+      "https://docs.claude.com/en/docs/test-and-evaluate/develop-tests"
+    ],
+    "reviewedAt": "2026-12-06"
+  }
+]

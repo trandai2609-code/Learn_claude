@@ -3,8 +3,11 @@ import type { Scale } from "@/lib/exam/engine";
 import type { ExamMode } from "@/store/exam";
 
 export type ExamData = {
+  certId: string;
+  certCode: string;
   bank: ClientQuestion[];
-  domains: { id: string; title: string; weight: number }[];
+  /** Certification domains; `label` is the short display name ("D3"). */
+  domains: { id: string; label: string; title: string; weight: number }[];
   lessons: Record<string, { title: string; domain: string }>;
   config: { questionCount: number; durationMinutes: number; scale: Scale };
 };
@@ -12,7 +15,7 @@ export type ExamData = {
 export type StartOptions = { domains?: string[]; count?: number; ids?: string[] };
 export type StartFn = (mode: ExamMode, opts?: StartOptions) => void;
 
-/** Real-exam pace: durationMinutes / questionCount (2 min/question for CCA-F). */
+/** Real-exam pace: durationMinutes / questionCount (2 min/question). */
 export function mockSize(data: ExamData) {
   const count = Math.min(data.config.questionCount, data.bank.length);
   const perQuestion = (data.config.durationMinutes * 60) / data.config.questionCount;

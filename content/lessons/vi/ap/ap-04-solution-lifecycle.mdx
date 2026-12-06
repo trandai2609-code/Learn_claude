@@ -1,0 +1,224 @@
+---
+id: ap-04-solution-lifecycle
+domain: ap
+title: "Vòng đời giải pháp và các bên liên quan: pilot, ra mắt, nâng cấp model"
+summary: "Một giải pháp Claude không kết thúc khi deploy. Bài này đi qua vòng đời của InvoiceExtract: thống nhất chỉ số với các bên liên quan, chạy shadow và pilot, trình bày kết quả eval bằng ngôn ngữ nghiệp vụ, mở rộng theo giai đoạn, và nâng cấp khi model cũ bị ngừng hỗ trợ — có eval di chuyển và canary."
+minutes: 20
+level: professional
+project: invoice-extract
+sources:
+  - https://docs.claude.com/en/docs/about-claude/model-deprecations
+  - https://docs.claude.com/en/docs/about-claude/models/overview
+  - https://docs.claude.com/en/docs/test-and-evaluate/define-success
+  - https://docs.claude.com/en/docs/test-and-evaluate/develop-tests
+reviewedAt: 2026-12-06
+---
+
+<Section id="tldr">
+
+<TLDR>
+
+- **Thống nhất chỉ số với các bên liên quan trước khi xây:** kế toán quan tâm "bao nhiêu hoá đơn phải sửa tay", tài chính quan tâm "chi phí mỗi hoá đơn", pháp chế quan tâm "dữ liệu đi đâu".
+- **Ra mắt theo giai đoạn:** shadow (chạy song song, không ảnh hưởng ai) → pilot (một nhóm nhỏ, có người kiểm tra) → mở rộng dần → toàn bộ. Mỗi giai đoạn có **tiêu chí đi tiếp** rõ ràng.
+- **Trình bày eval bằng ngôn ngữ nghiệp vụ:** "12 lỗi trên 1.000 hoá đơn, giảm 70% thời gian nhập liệu" thay vì "F1 = 0,94".
+- **Model có vòng đời:** ghim model ID, theo dõi trang deprecation, và khi nâng cấp thì chạy **eval di chuyển** (so model cũ và mới trên cùng bộ dữ liệu) rồi **canary** trước khi chuyển toàn bộ.
+- **Prompt cũng là phiên bản phát hành:** có version, có eval, rollback được.
+
+</TLDR>
+
+</Section>
+
+<Section id="problem">
+
+<ProjectCase>
+
+InvoiceExtract được giao cho phòng kế toán sau 3 tuần phát triển. Hai tháng sau:
+
+- Kế toán trưởng nói "AI sai nhiều quá" — team kỹ thuật đưa ra "độ chính xác 96%" và hai bên không hiểu nhau.
+- Không có giai đoạn pilot: cả 40 kế toán viên dùng ngay, và lỗi đầu tiên ảnh hưởng tới báo cáo thuế tháng.
+- Một thông báo ngừng hỗ trợ model mà hệ thống đang dùng được gửi tới email của một kỹ sư đã nghỉ việc. Team chỉ biết khi còn 2 tuần.
+- Không có bộ eval để so model mới — "đổi model rồi cầu may".
+
+</ProjectCase>
+
+</Section>
+
+<Section id="model">
+
+**Vòng đời:**
+
+<Flow
+  steps={[
+    { title: "Khám phá", sub: "bài toán, chỉ số, các bên liên quan" },
+    { title: "Shadow", sub: "chạy song song, so với người làm", accent: true },
+    { title: "Pilot", sub: "5 kế toán viên, có kiểm tra" },
+    { title: "Mở rộng", sub: "theo giai đoạn, có tiêu chí" },
+    { title: "Vận hành", sub: "giám sát, nâng cấp, eval di chuyển", accent: true },
+  ]}
+  caption="Mỗi mũi tên là một cổng quyết định có tiêu chí"
+/>
+
+**Các bên liên quan và chỉ số họ cần:**
+
+| Bên liên quan | Câu hỏi của họ | Chỉ số trình bày |
+|---|---|---|
+| Kế toán trưởng | Bao nhiêu hoá đơn phải sửa? Có ảnh hưởng báo cáo thuế không? | Lỗi trên 1.000 hoá đơn, theo trường (mã số thuế, tổng tiền) |
+| Tài chính | Tốn bao nhiêu, tiết kiệm bao nhiêu? | Chi phí mỗi hoá đơn; giờ nhập liệu tiết kiệm |
+| Pháp chế / bảo mật | Dữ liệu đi đâu, ai truy cập? | Luồng dữ liệu, nơi xử lý, nhật ký kiểm toán |
+| Kỹ thuật | Ổn định không, nâng cấp thế nào? | Tỉ lệ lỗi API, độ trễ, kết quả eval theo phiên bản |
+
+**Tiêu chí đi tiếp (ví dụ):**
+
+| Giai đoạn | Điều kiện đi tiếp |
+|---|---|
+| Shadow → Pilot | Dưới 15 lỗi trên 1.000 hoá đơn ở trường mã số thuế và tổng tiền, trên 2 tuần dữ liệu |
+| Pilot → Mở rộng | Kế toán viên pilot sửa dưới 3% hoá đơn; không lỗi nào lọt vào báo cáo thuế |
+| Nâng cấp model | Eval di chuyển không kém hơn trên trường quan trọng; canary 10% ổn định 1 tuần |
+
+</Section>
+
+<Section id="tradeoffs">
+
+| Quyết định | Lựa chọn | Đánh đổi |
+|---|---|---|
+| Shadow trước pilot | Có, với dữ liệu thật | Chậm giá trị vài tuần; có bằng chứng trước khi ảnh hưởng ai |
+| Chỉ số kỹ thuật hay nghiệp vụ | Nghiệp vụ cho báo cáo, kỹ thuật cho đội ngũ | Cần chuyển đổi; tránh hiểu lầm |
+| Thời điểm nâng cấp model | Chủ động, ngay khi có model mới đáng giá hoặc thông báo deprecation | Tốn công eval; tránh bị ép nâng cấp gấp |
+| Canary khi nâng cấp | 10% lưu lượng, so sánh trực tiếp | Vận hành hai cấu hình song song; giới hạn rủi ro |
+| Nhận thông báo | Địa chỉ nhóm, không phải cá nhân | Không tốn gì; tránh mất thông báo khi người rời đi |
+
+</Section>
+
+<Section id="code">
+
+**Eval di chuyển trước khi đổi model** — cùng bộ dữ liệu, cùng prompt, so theo từng trường quan trọng:
+
+<CodeTabs labels={["TypeScript", "Python"]}>
+
+```ts
+// lifecycle/migration-eval.ts — gate a model upgrade on business-critical fields
+import Anthropic from "@anthropic-ai/sdk";
+
+const client = new Anthropic({ maxRetries: 3 });
+const CRITICAL = ["taxId", "total", "invoiceDate"] as const;
+
+type Gold = { id: string; ocrText: string; expected: Record<string, string> };
+
+async function extractWith(model: string, item: Gold) {
+  const res = await client.messages.create({
+    model,
+    max_tokens: 4096,
+    system: EXTRACTION_SYSTEM, // same prompt version for both runs
+    output_config: { format: { type: "json_schema", schema: INVOICE_SCHEMA } },
+    messages: [{ role: "user", content: `<invoice>${item.ocrText}</invoice>` }],
+  });
+  const text = res.content.find((b): b is Anthropic.TextBlock => b.type === "text")?.text ?? "{}";
+  return { fields: JSON.parse(text) as Record<string, string>, usage: res.usage };
+}
+
+export async function migrationEval(gold: Gold[], current: string, candidate: string) {
+  const errors = { [current]: 0, [candidate]: 0 } as Record<string, number>;
+  const regressions: string[] = [];
+
+  for (const item of gold) {
+    const [a, b] = await Promise.all([extractWith(current, item), extractWith(candidate, item)]);
+    const wrongA = CRITICAL.filter((f) => a.fields[f] !== item.expected[f]);
+    const wrongB = CRITICAL.filter((f) => b.fields[f] !== item.expected[f]);
+    errors[current] += wrongA.length;
+    errors[candidate] += wrongB.length;
+    if (wrongB.length > wrongA.length) regressions.push(item.id); // review these by hand
+  }
+
+  const per1000 = (n: number) => (n / gold.length) * 1000;
+  const report = {
+    currentErrorsPer1000: per1000(errors[current]),
+    candidateErrorsPer1000: per1000(errors[candidate]),
+    regressions,
+    pass: errors[candidate] <= errors[current], // the gate agreed with stakeholders
+  };
+  await reports.save("migration-eval", { current, candidate, ...report });
+  return report;
+}
+```
+
+```python
+# lifecycle/migration_eval.py
+import json
+
+import anthropic
+
+client = anthropic.Anthropic(max_retries=3)
+CRITICAL = ("taxId", "total", "invoiceDate")
+
+
+def extract_with(model: str, item: dict) -> dict:
+    res = client.messages.create(
+        model=model, max_tokens=4096, system=EXTRACTION_SYSTEM,
+        output_config={"format": {"type": "json_schema", "schema": INVOICE_SCHEMA}},
+        messages=[{"role": "user", "content": f"<invoice>{item['ocr_text']}</invoice>"}],
+    )
+    text = next((b.text for b in res.content if b.type == "text"), "{}")
+    return json.loads(text)
+
+
+def migration_eval(gold: list[dict], current: str, candidate: str) -> dict:
+    err = {current: 0, candidate: 0}
+    regressions = []
+    for item in gold:
+        a, b = extract_with(current, item), extract_with(candidate, item)
+        wa = sum(a.get(f) != item["expected"][f] for f in CRITICAL)
+        wb = sum(b.get(f) != item["expected"][f] for f in CRITICAL)
+        err[current] += wa
+        err[candidate] += wb
+        if wb > wa:
+            regressions.append(item["id"])
+    per_1000 = lambda n: n / len(gold) * 1000
+    return {"current_per_1000": per_1000(err[current]), "candidate_per_1000": per_1000(err[candidate]),
+            "regressions": regressions, "pass": err[candidate] <= err[current]}
+```
+
+</CodeTabs>
+
+Kết quả được báo cáo bằng **"lỗi trên 1.000 hoá đơn"** cho kế toán trưởng, kèm danh sách hoá đơn bị kém đi để người kiểm tra tay. Qua cổng này mới đến canary 10%.
+
+</Section>
+
+<Section id="failures">
+
+| Lỗi hay gặp | Triệu chứng | Cách phát hiện | Cách sửa |
+|---|---|---|---|
+| Chỉ số không chung ngôn ngữ | Hai bên tranh cãi "tốt hay tệ" | Họp không có kết luận | Chỉ số nghiệp vụ thống nhất từ đầu |
+| Ra mắt toàn bộ ngay | Lỗi đầu tiên ảnh hưởng mọi người | Sự cố lớn sớm | Shadow → pilot → mở rộng |
+| Thông báo deprecation tới cá nhân | Biết muộn, nâng cấp gấp | Thông báo bị bỏ lỡ | Địa chỉ nhóm + lịch theo dõi |
+| Đổi model không eval | Chất lượng thay đổi âm thầm | Phàn nàn sau khi đổi | Eval di chuyển + canary |
+| Prompt không phiên bản | Không biết thay đổi nào gây lỗi | Không rollback được | Version + eval cho prompt |
+
+</Section>
+
+<Section id="checklist">
+
+- [ ] Chỉ số thành công được các bên liên quan thống nhất, bằng ngôn ngữ nghiệp vụ?
+- [ ] Có shadow và pilot với tiêu chí đi tiếp rõ ràng?
+- [ ] Model ID được ghim; thông báo deprecation tới địa chỉ nhóm?
+- [ ] Có bộ eval di chuyển cho trường quan trọng và quy trình canary?
+- [ ] Prompt có phiên bản, eval và rollback?
+
+</Section>
+
+<Section id="examTips">
+
+<Callout kind="warn" title="Bẫy hay gặp">
+
+- Stakeholder không tin kết quả → trình bày bằng **chỉ số nghiệp vụ** họ đã đồng ý, không phải thuật ngữ ML.
+- Model sắp ngừng hỗ trợ → **eval di chuyển trên bộ dữ liệu vàng + canary**, không phải "đổi ID và theo dõi".
+- Ra mắt sản phẩm mới có rủi ro → **shadow/pilot có tiêu chí**, không phải ra mắt toàn bộ ngay.
+
+</Callout>
+
+</Section>
+
+<Section id="quiz">
+
+<Quiz ids={["ap-q-0019", "ap-q-0020", "ap-q-0021", "ap-q-0022", "ap-q-0023", "ap-q-0024"]} />
+
+</Section>

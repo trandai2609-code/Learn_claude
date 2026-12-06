@@ -2,6 +2,7 @@
 
 > Phiên bản: v0.2 (2026-12-06) · Trạng thái: **Chờ duyệt**
 > Thay đổi v0.2: **Học trước – thi sau**; nội dung nâng lên **chuẩn senior developer**.
+> Thay đổi v2.0: nội dung theo **4 chứng chỉ**; bài mới viết **đơn giản, dễ hiểu, có ví dụ dự án thật** (quy tắc viết ở [05-MULTI-CERT.md](05-MULTI-CERT.md) §2, lộ trình ở §5). Template 9 phần giữ nguyên.
 
 ---
 

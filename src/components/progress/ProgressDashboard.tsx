@@ -6,26 +6,27 @@ import { Link } from "@/i18n/navigation";
 import { useExam } from "@/store/exam";
 import { useHydrated, useProgress } from "@/store/progress";
 
-type DomainInfo = {
-  id: string;
-  title: string;
-  planned: number;
-  lessons: { id: string; domain: string; title: string; kind: "lesson" | "lab" }[];
-};
+import type { CertSummary } from "@/lib/content/loaders";
 
 /** Below this share of correct answers a domain is flagged for review (≈ 720/1000 on the scale). */
 const WEAK = 0.69;
 
-export function ProgressDashboard({ domains }: { domains: DomainInfo[] }) {
+export function ProgressDashboard({ certs }: { certs: CertSummary[] }) {
   const t = useTranslations("progress");
   const te = useTranslations("exam");
   const locale = useLocale();
   const hydrated = useHydrated();
   const lessons = useProgress((s) => s.lessons);
-  const history = useExam((s) => s.history);
+  const activeCert = useProgress((s) => s.activeCert);
+  const setActiveCert = useProgress((s) => s.setActiveCert);
+  const allHistory = useExam((s) => s.history);
   const [confirmReset, setConfirmReset] = useState(false);
 
   if (!hydrated) return <div className="mt-6 h-64 animate-pulse rounded-xl bg-surface" aria-hidden />;
+
+  const cert = certs.find((c) => c.id === activeCert) ?? certs[0]!;
+  const domains = cert.domains;
+  const history = allHistory.filter((h) => h.certId === cert.id);
 
   const all = domains.flatMap((d) => d.lessons);
   const done = all.filter((l) => lessons[l.id]?.done).length;
@@ -45,7 +46,7 @@ export function ProgressDashboard({ domains }: { domains: DomainInfo[] }) {
   ];
 
   const reset = () => {
-    useProgress.setState({ lessons: {}, lastLessonId: null, examUnlockedManually: false });
+    useProgress.setState({ lessons: {}, lastLessonId: null, activeCert: null, unlockedCerts: [] });
     useExam.setState({ current: null, history: [] });
     for (const k of Object.keys(localStorage)) if (k.startsWith("claudecert-lab-notes:")) localStorage.removeItem(k);
     setConfirmReset(false);
@@ -53,6 +54,23 @@ export function ProgressDashboard({ domains }: { domains: DomainInfo[] }) {
 
   return (
     <div className="mt-6 space-y-8">
+      <div role="tablist" aria-label={t("certLabel")} className="flex flex-wrap gap-2">
+        {certs.map((c) => (
+          <button
+            key={c.id}
+            role="tab"
+            aria-selected={c.id === cert.id}
+            onClick={() => setActiveCert(c.id)}
+            className={`rounded-lg border px-3 py-1.5 text-sm font-semibold ${
+              c.id === cert.id ? "border-accent bg-accent-soft" : "border-border text-muted hover:text-fg"
+            }`}
+          >
+            {c.code}
+          </button>
+        ))}
+      </div>
+      <p className="-mt-4 text-sm text-muted">{cert.title}</p>
+
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
         {stats.map((s) => (
           <div key={s.label} className="rounded-xl border border-border bg-surface p-4">
@@ -87,8 +105,8 @@ export function ProgressDashboard({ domains }: { domains: DomainInfo[] }) {
             return (
               <div key={d.id} className="rounded-xl border border-border bg-surface p-4">
                 <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
-                  <Link href={`/learn#${d.id}`} className="font-semibold hover:text-accent">
-                    {d.id.toUpperCase()} · {d.title}
+                  <Link href={`/cert/${cert.id}#${d.id}`} className="font-semibold hover:text-accent">
+                    {d.label} · {d.title}
                   </Link>
                   {weak && <span className="rounded-full bg-warn-soft px-2 py-0.5 text-xs font-semibold text-warn">{t("weak")}</span>}
                 </div>
@@ -111,9 +129,6 @@ export function ProgressDashboard({ domains }: { domains: DomainInfo[] }) {
                     <dd className="font-semibold tabular-nums">{examPct === null ? t("none") : `${examPct}%`}</dd>
                   </div>
                 </dl>
-                {d.planned > d.lessons.length && (
-                  <p className="mt-2 text-xs text-muted">{t("comingSoon", { n: d.planned - d.lessons.length })}</p>
-                )}
               </div>
             );
           })}

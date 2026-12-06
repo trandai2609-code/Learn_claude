@@ -10,7 +10,7 @@ Study app for *Claude Certified Architect – Foundations*. Bilingual (vi defaul
 - `npm run typecheck` · `npm run lint` · `npm run build` · `npm start`
 
 ## Layout
-- `content/exam-blueprint.json` — domains, weights, full curriculum (planned lessons show as "coming soon")
+- `content/certs.json` — the 4 certifications: domains, weights, lesson lists (lessons are shared across certs; see `docs/05-MULTI-CERT.md`)
 - `content/lessons/{vi,en}/{domain}/{id}.mdx` — one file per locale; a lesson is published only when both exist
 - `content/questions/d*.json` — bilingual question bank (`{en, vi}` in one record)
 - `content/labs/{domain}-lab.json` — Design Review findings (issues with severity/fix/lessonRef + distractors)

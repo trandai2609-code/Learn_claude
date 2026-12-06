@@ -1,0 +1,214 @@
+---
+id: dp-01-grounding-rag
+domain: dp
+title: "Grounding & RAG: trả lời dựa trên tài liệu, có trích dẫn"
+summary: "Câu trả lời sai nhưng tự tin là lỗi đắt nhất của ứng dụng tri thức. Bài này chỉ cách đưa đúng tài liệu vào ngữ cảnh (retrieval), bắt Claude trả lời kèm trích dẫn, cho phép nói 'không biết', và đánh giá riêng phần tìm kiếm với phần trả lời — ví dụ trợ lý nghiên cứu ResearchHub."
+minutes: 20
+level: professional
+project: researchhub
+sources:
+  - https://docs.claude.com/en/docs/build-with-claude/citations
+  - https://docs.claude.com/en/docs/build-with-claude/search-results
+  - https://www.anthropic.com/news/contextual-retrieval
+  - https://docs.claude.com/en/docs/test-and-evaluate/strengthen-guardrails/reduce-hallucinations
+reviewedAt: 2026-12-06
+---
+
+<Section id="tldr">
+
+<TLDR>
+
+- **Grounding** = câu trả lời chỉ dựa trên nguồn bạn cung cấp. **RAG** = tìm đoạn tài liệu liên quan rồi đưa vào prompt.
+- Chất lượng RAG phụ thuộc **retrieval** trước tiên: nếu đoạn đúng không được tìm thấy, model tốt mấy cũng không trả lời đúng. **Contextual retrieval** (thêm vài câu ngữ cảnh vào mỗi chunk trước khi index) cộng **hybrid search** (từ khoá + embedding) và **rerank** giảm mạnh số lần tìm trượt.
+- Bật **citations** (trên document block hoặc search_result block): mỗi câu khẳng định trỏ về đoạn nguồn cụ thể, người dùng kiểm tra được.
+- Cho phép và **khuyến khích "không đủ thông tin"** khi nguồn không trả lời được.
+- **Đánh giá hai tầng:** retrieval (đoạn đúng có trong top-k không?) và answer (đúng, có trích dẫn, không bịa).
+
+</TLDR>
+
+</Section>
+
+<Section id="problem">
+
+<ProjectCase>
+
+ResearchHub cho phép nhà phân tích hỏi đáp trên 8.000 báo cáo nội bộ. Sau một tháng:
+
+- Câu hỏi "doanh thu Q3 mảng B2B" trả về số liệu **Q3 của năm trước** — chunk không ghi năm vì năm nằm ở tiêu đề tài liệu.
+- Khi không tìm thấy nguồn, trợ lý vẫn trả lời bằng kiến thức chung, nghe rất thuyết phục.
+- Người dùng không biết câu nào lấy từ đâu → không dám dùng số liệu trong báo cáo.
+- Team chỉ đo "điểm hài lòng" chung, không biết lỗi nằm ở tìm kiếm hay ở câu trả lời.
+
+</ProjectCase>
+
+</Section>
+
+<Section id="model">
+
+<Flow
+  steps={[
+    { title: "Index", sub: "chunk + ngữ cảnh chunk", accent: true },
+    { title: "Retrieve", sub: "hybrid: BM25 + embedding" },
+    { title: "Rerank", sub: "giữ top-k tốt nhất" },
+    { title: "Generate", sub: "citations bật; được nói 'không biết'", accent: true },
+    { title: "Eval", sub: "recall@k + độ đúng câu trả lời" },
+  ]}
+  caption="Phần lớn lỗi RAG là lỗi tìm kiếm, không phải lỗi model"
+/>
+
+| Kỹ thuật | Giải quyết | Ví dụ ResearchHub |
+|---|---|---|
+| Contextual chunk | Chunk mất ngữ cảnh (năm, công ty, phần) | Thêm "Báo cáo Q3/2026, mảng B2B…" vào đầu chunk |
+| Hybrid search | Embedding trượt mã/số; từ khoá trượt diễn đạt | Tìm "SKU-4471" và "doanh thu bán buôn" |
+| Rerank | Top-k nhiều đoạn gần đúng | Giữ 8 đoạn tốt nhất trong 50 |
+| Citations | Không kiểm chứng được | Mỗi số liệu trỏ về đoạn trong báo cáo |
+| Cho phép "không biết" | Bịa khi thiếu nguồn | "Không tìm thấy số liệu Q3/2026 trong tài liệu" |
+
+</Section>
+
+<Section id="tradeoffs">
+
+| Quyết định | Lựa chọn | Đánh đổi |
+|---|---|---|
+| RAG hay nhét cả kho vào context (1M token) | Kho nhỏ, ổn định → đưa thẳng + caching; kho lớn/thay đổi → RAG | Context lớn đơn giản nhưng tốn token mỗi lượt; RAG phức tạp hơn nhưng mở rộng được |
+| Kích thước chunk | Vài trăm token, có overlap | Nhỏ → chính xác nhưng mất ngữ cảnh; lớn → nhiều nhiễu |
+| Contextual retrieval | Sinh ngữ cảnh chunk bằng Claude lúc index | Tốn chi phí index một lần (giảm nhờ caching tài liệu) |
+| Citations | Bật cho mọi câu trả lời có số liệu | Output dài hơn một chút; tăng độ tin cậy rất nhiều |
+| Số đoạn top-k | 5–20 sau rerank | Ít → trượt; nhiều → nhiễu và tốn token |
+
+</Section>
+
+<Section id="code">
+
+<CodeTabs labels={["TypeScript", "Python"]}>
+
+```ts
+// research/answer.ts — grounded answer with citations
+import Anthropic from "@anthropic-ai/sdk";
+
+const client = new Anthropic({ maxRetries: 3 });
+
+type Chunk = { docId: string; title: string; text: string; score: number };
+
+export async function answer(question: string) {
+  const candidates = await hybridSearch(question, { k: 50 });  // BM25 + embeddings over contextualized chunks
+  const top: Chunk[] = await rerank(question, candidates, 8);
+
+  if (top.length === 0 || top[0].score < MIN_SCORE) {
+    return { text: "Không tìm thấy tài liệu liên quan.", citations: [], grounded: false };
+  }
+
+  const res = await client.messages.create({
+    model: "claude-opus-5-5",
+    max_tokens: 2048,
+    system:
+      "Answer only from the provided documents. Cite every factual claim. " +
+      "If the documents don't contain the answer, say exactly what is missing instead of guessing.",
+    messages: [
+      {
+        role: "user",
+        content: [
+          // Each chunk becomes a document block with citations enabled
+          ...top.map((c) => ({
+            type: "document" as const,
+            source: { type: "text" as const, media_type: "text/plain" as const, data: c.text },
+            title: c.title,
+            citations: { enabled: true },
+          })),
+          { type: "text" as const, text: question },
+        ],
+      },
+    ],
+  });
+
+  // Text blocks carry a citations array pointing at the cited passages
+  const parts = res.content.filter((b): b is Anthropic.TextBlock => b.type === "text");
+  const citations = parts.flatMap((p) => p.citations ?? []);
+
+  log.info("rag_answer", {
+    requestId: res._request_id,
+    retrieved: top.map((c) => c.docId),
+    citationCount: citations.length,
+  });
+  return { text: parts.map((p) => p.text).join(""), citations, grounded: citations.length > 0 };
+}
+```
+
+```python
+# research/answer.py
+import anthropic
+
+client = anthropic.Anthropic(max_retries=3)
+
+
+def answer(question: str) -> dict:
+    top = rerank(question, hybrid_search(question, k=50), 8)
+    if not top or top[0].score < MIN_SCORE:
+        return {"text": "Không tìm thấy tài liệu liên quan.", "citations": [], "grounded": False}
+
+    res = client.messages.create(
+        model="claude-opus-5-5",
+        max_tokens=2048,
+        system=("Answer only from the provided documents. Cite every factual claim. "
+                "If the documents don't contain the answer, say exactly what is missing instead of guessing."),
+        messages=[{
+            "role": "user",
+            "content": [
+                *[{"type": "document",
+                   "source": {"type": "text", "media_type": "text/plain", "data": c.text},
+                   "title": c.title,
+                   "citations": {"enabled": True}} for c in top],
+                {"type": "text", "text": question},
+            ],
+        }],
+    )
+    parts = [b for b in res.content if b.type == "text"]
+    citations = [c for p in parts for c in (p.citations or [])]
+    return {"text": "".join(p.text for p in parts), "citations": citations, "grounded": bool(citations)}
+```
+
+</CodeTabs>
+
+**Lúc index** (contextual retrieval): với mỗi chunk, gọi Claude một lần để viết 1–2 câu "chunk này nằm ở đâu trong tài liệu", đặt tài liệu đầy đủ trong phần prefix được cache để chi phí thấp, rồi index `ngữ cảnh + chunk` cho cả BM25 và embedding.
+
+</Section>
+
+<Section id="failures">
+
+| Lỗi hay gặp | Triệu chứng | Cách phát hiện | Cách sửa |
+|---|---|---|---|
+| Chunk mất ngữ cảnh | Trả lời đúng số nhưng sai năm/sai mảng | Eval recall@k theo câu hỏi có thời gian | Contextual retrieval |
+| Chỉ dùng embedding | Trượt mã sản phẩm, số hiệu | Truy vấn chứa mã bị trượt | Hybrid + rerank |
+| Không cho nói "không biết" | Bịa khi thiếu nguồn | Bộ câu hỏi không có đáp án | Chỉ dẫn rõ + kiểm tra citations |
+| Không có citations | Người dùng không tin số liệu | Phản hồi người dùng | Bật citations |
+| Eval gộp | Không biết lỗi ở đâu | Không tách được nguyên nhân | Đo retrieval và answer riêng |
+
+</Section>
+
+<Section id="checklist">
+
+- [ ] Chunk được bổ sung ngữ cảnh trước khi index?
+- [ ] Tìm kiếm hybrid + rerank, có ngưỡng điểm tối thiểu?
+- [ ] Citations được bật và hiển thị cho người dùng?
+- [ ] Prompt cho phép và yêu cầu nói rõ khi thiếu thông tin?
+- [ ] Eval có recall@k cho retrieval và độ đúng cho câu trả lời, gồm cả câu không có đáp án?
+
+</Section>
+
+<Section id="examTips">
+
+<Callout kind="warn" title="Bẫy hay gặp">
+
+- Câu trả lời sai vì **đoạn đúng không được tìm thấy** → sửa retrieval (contextual chunk, hybrid, rerank), không phải đổi model.
+- "Người dùng cần kiểm chứng" → **citations**.
+- "Trợ lý bịa khi không có nguồn" → cho phép **"không biết"** + kiểm tra grounded trong code.
+
+</Callout>
+
+</Section>
+
+<Section id="quiz">
+
+<Quiz ids={["dp-q-0001", "dp-q-0002", "dp-q-0003", "dp-q-0004", "dp-q-0005", "dp-q-0006"]} />
+
+</Section>

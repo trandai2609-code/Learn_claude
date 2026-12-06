@@ -9,6 +9,7 @@ import { ExamSetup } from "./ExamSetup";
 import { ExamRunner } from "./ExamRunner";
 import { ExamResult } from "./ExamResult";
 import { mockSize, type ExamData, type StartOptions } from "./shared";
+import { OtherAttempt } from "./OtherAttempt";
 
 const newId = () => `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`;
 
@@ -35,7 +36,7 @@ export function ExamApp({ data }: { data: ExamData }) {
           domains: opts.domains,
         });
       if (!questionIds.length) return;
-      start({ id: newId(), mode, questionIds, startedAt: Date.now(), durationSec: mode === "mock" ? durationSec : null });
+      start({ id: newId(), certId: data.certId, mode, questionIds, startedAt: Date.now(), durationSec: mode === "mock" ? durationSec : null });
       window.scrollTo({ top: 0 });
     },
     [data, weights, start],
@@ -48,6 +49,7 @@ export function ExamApp({ data }: { data: ExamData }) {
       submit(
         {
           id: attempt.id,
+          certId: attempt.certId,
           mode: attempt.mode,
           finishedAt: Date.now(),
           scaled: r.scaled,
@@ -64,7 +66,10 @@ export function ExamApp({ data }: { data: ExamData }) {
   );
 
   if (!hydrated) return <div className="mt-6 h-40 animate-pulse rounded-xl bg-surface" aria-hidden />;
-  if (!current) return <ExamSetup data={data} onStart={startAttempt} />;
+  const otherCert = current && current.certId !== data.certId;
+  // A finished attempt of another certification doesn't block; an unfinished one must be resolved first.
+  if (!current || (otherCert && current.submittedAt)) return <ExamSetup data={data} onStart={startAttempt} />;
+  if (otherCert) return <OtherAttempt attempt={current} />;
   if (!current.submittedAt) return <ExamRunner data={data} byId={byId} attempt={current} onFinish={finish} />;
   return <ExamResult data={data} byId={byId} attempt={current} onStart={startAttempt} />;
 }

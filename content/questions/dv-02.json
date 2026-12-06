@@ -1,0 +1,425 @@
+[
+  {
+    "id": "dv-q-0007",
+    "domain": "dv",
+    "difficulty": 1,
+    "type": "single",
+    "scenario": {
+      "en": "During a sale, TechMart's chat sees bursts of HTTP 529 overloaded_error responses. Separately, a deploy introduced a malformed tools parameter that returns HTTP 400.",
+      "vi": "Trong đợt sale, chat TechMart gặp nhiều phản hồi HTTP 529 overloaded_error. Riêng một bản deploy đưa vào tham số tools sai định dạng, trả về HTTP 400."
+    },
+    "stem": {
+      "en": "How should each be handled?",
+      "vi": "Nên xử lý từng loại thế nào?"
+    },
+    "options": [
+      {
+        "id": "A",
+        "text": {
+          "en": "Retry both with backoff.",
+          "vi": "Retry cả hai có backoff."
+        }
+      },
+      {
+        "id": "B",
+        "text": {
+          "en": "Retry the 529s with backoff; don't retry the 400 — fix the request and alert the team.",
+          "vi": "Retry các lỗi 529 có backoff; không retry lỗi 400 — sửa request và báo team."
+        }
+      },
+      {
+        "id": "C",
+        "text": {
+          "en": "Retry neither; show a generic error.",
+          "vi": "Không retry lỗi nào; hiện lỗi chung."
+        }
+      },
+      {
+        "id": "D",
+        "text": {
+          "en": "Switch API keys on both errors.",
+          "vi": "Đổi API key khi gặp cả hai lỗi."
+        }
+      }
+    ],
+    "correct": [
+      "B"
+    ],
+    "explanation": {
+      "A": {
+        "en": "Retrying a 400 repeats the same failure.",
+        "vi": "Retry lỗi 400 chỉ lặp lại cùng thất bại."
+      },
+      "B": {
+        "en": "529 is transient; 400 means the request itself is wrong.",
+        "vi": "529 là tạm thời; 400 nghĩa là chính request bị sai."
+      },
+      "C": {
+        "en": "Loses requests that would succeed after a short wait.",
+        "vi": "Mất các request sẽ thành công sau một lúc chờ."
+      },
+      "D": {
+        "en": "Neither error is about the key.",
+        "vi": "Không lỗi nào liên quan tới key."
+      }
+    },
+    "lessonRef": "dv-02-streaming-errors",
+    "sources": [
+      "https://docs.claude.com/en/api/errors"
+    ],
+    "reviewedAt": "2026-12-06"
+  },
+  {
+    "id": "dv-q-0008",
+    "domain": "dv",
+    "difficulty": 2,
+    "type": "single",
+    "scenario": {
+      "en": "A developer wraps client.messages.create in a 5-attempt retry loop. The SDK client uses its default retry settings. During an overload, one user request produced 15 API calls.",
+      "vi": "Một developer bọc client.messages.create trong vòng retry 5 lần. SDK client dùng cấu hình retry mặc định. Khi quá tải, một request của người dùng sinh ra 15 lời gọi API."
+    },
+    "stem": {
+      "en": "What is the best fix?",
+      "vi": "Cách sửa tốt nhất là gì?"
+    },
+    "options": [
+      {
+        "id": "A",
+        "text": {
+          "en": "Remove the custom loop and configure the SDK's maxRetries (and timeout) as the single retry layer.",
+          "vi": "Bỏ vòng tự viết, cấu hình maxRetries (và timeout) của SDK làm tầng retry duy nhất."
+        }
+      },
+      {
+        "id": "B",
+        "text": {
+          "en": "Set the SDK's maxRetries to 0 and keep the custom loop without backoff.",
+          "vi": "Đặt maxRetries của SDK về 0 và giữ vòng tự viết không backoff."
+        }
+      },
+      {
+        "id": "C",
+        "text": {
+          "en": "Increase the custom loop to 10 attempts.",
+          "vi": "Tăng vòng tự viết lên 10 lần."
+        }
+      },
+      {
+        "id": "D",
+        "text": {
+          "en": "Catch errors and immediately call again without waiting.",
+          "vi": "Bắt lỗi và gọi lại ngay không chờ."
+        }
+      }
+    ],
+    "correct": [
+      "A"
+    ],
+    "explanation": {
+      "A": {
+        "en": "Stacked retries multiply calls; the SDK already backs off on retryable errors.",
+        "vi": "Retry chồng nhau nhân số lời gọi; SDK đã backoff cho lỗi có thể retry."
+      },
+      "B": {
+        "en": "Loses backoff and retry-after handling.",
+        "vi": "Mất backoff và xử lý retry-after."
+      },
+      "C": {
+        "en": "Makes the amplification worse.",
+        "vi": "Làm khuếch đại tệ hơn."
+      },
+      "D": {
+        "en": "Hammers an overloaded API.",
+        "vi": "Dồn thêm tải vào API đang quá tải."
+      }
+    },
+    "lessonRef": "dv-02-streaming-errors",
+    "sources": [
+      "https://docs.claude.com/en/api/client-sdks",
+      "https://docs.claude.com/en/api/errors"
+    ],
+    "reviewedAt": "2026-12-06"
+  },
+  {
+    "id": "dv-q-0009",
+    "domain": "dv",
+    "difficulty": 1,
+    "type": "single",
+    "scenario": {
+      "en": "Support answers take 10–20 seconds and customers press send again because nothing appears on screen.",
+      "vi": "Câu trả lời hỗ trợ mất 10–20 giây và khách bấm gửi lại vì không thấy gì trên màn hình."
+    },
+    "stem": {
+      "en": "What change improves the experience most directly?",
+      "vi": "Thay đổi nào cải thiện trải nghiệm trực tiếp nhất?"
+    },
+    "options": [
+      {
+        "id": "A",
+        "text": {
+          "en": "Lower max_tokens to 100.",
+          "vi": "Giảm max_tokens xuống 100."
+        }
+      },
+      {
+        "id": "B",
+        "text": {
+          "en": "Increase the SDK timeout.",
+          "vi": "Tăng timeout của SDK."
+        }
+      },
+      {
+        "id": "C",
+        "text": {
+          "en": "Show a spinner and cache every answer forever.",
+          "vi": "Hiện spinner và cache mọi câu trả lời mãi mãi."
+        }
+      },
+      {
+        "id": "D",
+        "text": {
+          "en": "Stream the response so text appears as it is generated, and disable send while a reply is in progress.",
+          "vi": "Stream response để chữ hiện ra khi đang sinh, và khóa nút gửi khi đang trả lời."
+        }
+      }
+    ],
+    "correct": [
+      "D"
+    ],
+    "explanation": {
+      "A": {
+        "en": "Truncates real answers.",
+        "vi": "Cắt cụt câu trả lời thật."
+      },
+      "B": {
+        "en": "Doesn't change what the user sees.",
+        "vi": "Không đổi điều người dùng thấy."
+      },
+      "C": {
+        "en": "Answers depend on context; a spinner still feels frozen.",
+        "vi": "Câu trả lời phụ thuộc ngữ cảnh; spinner vẫn có cảm giác treo."
+      },
+      "D": {
+        "en": "Streaming cuts time to first token; disabling send stops duplicate requests.",
+        "vi": "Streaming giảm thời gian tới token đầu; khóa nút chặn request trùng."
+      }
+    },
+    "lessonRef": "dv-02-streaming-errors",
+    "sources": [
+      "https://docs.claude.com/en/docs/build-with-claude/streaming"
+    ],
+    "reviewedAt": "2026-12-06"
+  },
+  {
+    "id": "dv-q-0010",
+    "domain": "dv",
+    "difficulty": 2,
+    "type": "single",
+    "scenario": {
+      "en": "A stream returns HTTP 200 and starts sending text, then an overloaded error event arrives halfway. The UI stays stuck showing half a sentence.",
+      "vi": "Một stream trả HTTP 200 và bắt đầu gửi chữ, rồi một sự kiện lỗi overloaded đến giữa chừng. UI kẹt ở nửa câu."
+    },
+    "stem": {
+      "en": "What should the code do?",
+      "vi": "Code nên làm gì?"
+    },
+    "options": [
+      {
+        "id": "A",
+        "text": {
+          "en": "Assume a 200 means success and ignore later events.",
+          "vi": "Coi 200 là thành công và bỏ qua sự kiện sau."
+        }
+      },
+      {
+        "id": "B",
+        "text": {
+          "en": "Catch the error raised while consuming the stream (e.g. around finalMessage()), tell the user, and resend the whole request rather than stitching partial output.",
+          "vi": "Bắt lỗi khi đọc stream (vd quanh finalMessage()), báo người dùng, và gửi lại toàn bộ request thay vì nối phần output dở."
+        }
+      },
+      {
+        "id": "C",
+        "text": {
+          "en": "Append \"continue\" as a new user message and concatenate the results.",
+          "vi": "Thêm \"tiếp tục\" như tin nhắn user mới và nối kết quả."
+        }
+      },
+      {
+        "id": "D",
+        "text": {
+          "en": "Disable streaming for all requests.",
+          "vi": "Tắt streaming cho mọi request."
+        }
+      }
+    ],
+    "correct": [
+      "B"
+    ],
+    "explanation": {
+      "A": {
+        "en": "Exactly the bug described.",
+        "vi": "Chính là bug được mô tả."
+      },
+      "B": {
+        "en": "Errors can arrive after a 200; a retry produces a fresh full reply.",
+        "vi": "Lỗi có thể đến sau 200; retry tạo câu trả lời mới đầy đủ."
+      },
+      "C": {
+        "en": "Produces a messy, unreliable reply.",
+        "vi": "Tạo ra câu trả lời lộn xộn, không tin cậy."
+      },
+      "D": {
+        "en": "Brings back the long wait and timeout risk.",
+        "vi": "Đem lại thời gian chờ lâu và rủi ro timeout."
+      }
+    },
+    "lessonRef": "dv-02-streaming-errors",
+    "sources": [
+      "https://docs.claude.com/en/docs/build-with-claude/streaming",
+      "https://docs.claude.com/en/api/errors"
+    ],
+    "reviewedAt": "2026-12-06"
+  },
+  {
+    "id": "dv-q-0011",
+    "domain": "dv",
+    "difficulty": 2,
+    "type": "single",
+    "scenario": {
+      "en": "An agent's create_ticket tool ran twice after a network retry, so a customer got two identical support tickets.",
+      "vi": "Tool create_ticket của agent chạy hai lần sau một lần retry mạng, nên khách nhận hai phiếu hỗ trợ giống nhau."
+    },
+    "stem": {
+      "en": "What is the most robust fix?",
+      "vi": "Cách sửa bền vững nhất là gì?"
+    },
+    "options": [
+      {
+        "id": "A",
+        "text": {
+          "en": "Disable all retries.",
+          "vi": "Tắt mọi retry."
+        }
+      },
+      {
+        "id": "B",
+        "text": {
+          "en": "Ask Claude in the prompt not to call the tool twice.",
+          "vi": "Yêu cầu Claude trong prompt đừng gọi tool hai lần."
+        }
+      },
+      {
+        "id": "C",
+        "text": {
+          "en": "Make the side effect idempotent with a key derived from the conversation and tool_use id, enforced by the ticket service.",
+          "vi": "Làm side effect idempotent bằng key lấy từ conversation và tool_use id, được ticket service kiểm tra."
+        }
+      },
+      {
+        "id": "D",
+        "text": {
+          "en": "Delete duplicate tickets with a nightly job.",
+          "vi": "Xoá phiếu trùng bằng job mỗi đêm."
+        }
+      }
+    ],
+    "correct": [
+      "C"
+    ],
+    "explanation": {
+      "A": {
+        "en": "Trades duplicates for lost requests.",
+        "vi": "Đổi bản trùng lấy request bị mất."
+      },
+      "B": {
+        "en": "The duplicate came from a retry, not from the model.",
+        "vi": "Bản trùng đến từ retry, không phải từ model."
+      },
+      "C": {
+        "en": "Retries become safe because a repeated key returns the existing ticket.",
+        "vi": "Retry trở nên an toàn vì key lặp lại trả về phiếu đã có."
+      },
+      "D": {
+        "en": "Customers still see duplicates and get duplicate emails.",
+        "vi": "Khách vẫn thấy phiếu trùng và nhận email trùng."
+      }
+    },
+    "lessonRef": "dv-02-streaming-errors",
+    "sources": [
+      "https://docs.claude.com/en/api/errors"
+    ],
+    "reviewedAt": "2026-12-06"
+  },
+  {
+    "id": "dv-q-0012",
+    "domain": "dv",
+    "difficulty": 1,
+    "type": "single",
+    "scenario": {
+      "en": "TechMart's batch job that tags product reviews keeps receiving 429 rate_limit_error responses with a retry-after header.",
+      "vi": "Job gắn nhãn đánh giá sản phẩm của TechMart liên tục nhận lỗi 429 rate_limit_error kèm header retry-after."
+    },
+    "stem": {
+      "en": "What is the right response?",
+      "vi": "Cách phản ứng đúng là gì?"
+    },
+    "options": [
+      {
+        "id": "A",
+        "text": {
+          "en": "Create more API keys in the same organization to multiply the limit.",
+          "vi": "Tạo thêm API key trong cùng organization để nhân giới hạn."
+        }
+      },
+      {
+        "id": "B",
+        "text": {
+          "en": "Retry immediately in a tight loop.",
+          "vi": "Retry ngay trong vòng lặp dày."
+        }
+      },
+      {
+        "id": "C",
+        "text": {
+          "en": "Treat 429 as a bad request and drop the reviews.",
+          "vi": "Coi 429 là request sai và bỏ các đánh giá."
+        }
+      },
+      {
+        "id": "D",
+        "text": {
+          "en": "Back off according to retry-after and smooth the job's request rate (or use the Message Batches API for non-urgent work).",
+          "vi": "Backoff theo retry-after và làm đều tốc độ gửi request của job (hoặc dùng Message Batches API cho việc không gấp)."
+        }
+      }
+    ],
+    "correct": [
+      "D"
+    ],
+    "explanation": {
+      "A": {
+        "en": "Rate limits apply at the organization level.",
+        "vi": "Rate limit áp dụng theo organization."
+      },
+      "B": {
+        "en": "Keeps hitting the limit.",
+        "vi": "Tiếp tục chạm giới hạn."
+      },
+      "C": {
+        "en": "Loses work that would succeed later.",
+        "vi": "Mất việc lẽ ra thành công sau đó."
+      },
+      "D": {
+        "en": "429 means you're over your limit; pacing and batches fix the cause.",
+        "vi": "429 nghĩa là vượt giới hạn; điều tiết tốc độ và batch xử lý được nguyên nhân."
+      }
+    },
+    "lessonRef": "dv-02-streaming-errors",
+    "sources": [
+      "https://docs.claude.com/en/api/rate-limits",
+      "https://docs.claude.com/en/api/errors"
+    ],
+    "reviewedAt": "2026-12-06"
+  }
+]

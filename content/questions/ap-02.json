@@ -1,0 +1,423 @@
+[
+  {
+    "id": "ap-q-0007",
+    "domain": "ap",
+    "difficulty": 2,
+    "type": "single",
+    "scenario": {
+      "en": "70% of TechMart's customer emails fall into 8 recurring types, each handled by the same steps: classify, look up order data, draft a reply.",
+      "vi": "70% email khách của TechMart thuộc 8 loại lặp lại, mỗi loại xử lý bằng cùng các bước: phân loại, tra dữ liệu đơn, soạn trả lời."
+    },
+    "stem": {
+      "en": "Which architecture fits these emails best?",
+      "vi": "Kiến trúc nào phù hợp nhất cho nhóm email này?"
+    },
+    "options": [
+      {
+        "id": "A",
+        "text": {
+          "en": "A code-driven workflow: classify, fetch data in code, then have Claude draft the reply.",
+          "vi": "Workflow do code điều khiển: phân loại, lấy dữ liệu bằng code, rồi để Claude soạn trả lời."
+        }
+      },
+      {
+        "id": "B",
+        "text": {
+          "en": "An autonomous agent with all tools.",
+          "vi": "Một agent tự trị có mọi tool."
+        }
+      },
+      {
+        "id": "C",
+        "text": {
+          "en": "A multi-agent system with one agent per step.",
+          "vi": "Hệ đa agent, mỗi bước một agent."
+        }
+      },
+      {
+        "id": "D",
+        "text": {
+          "en": "Fine-tune a model per email type.",
+          "vi": "Fine-tune một model cho mỗi loại email."
+        }
+      }
+    ],
+    "correct": [
+      "A"
+    ],
+    "explanation": {
+      "A": {
+        "en": "Fixed, known steps are cheaper and more predictable as a workflow.",
+        "vi": "Các bước cố định, biết trước thì rẻ và dễ đoán hơn khi làm workflow."
+      },
+      "B": {
+        "en": "Adds unpredictability where the steps are already known.",
+        "vi": "Thêm tính khó đoán ở nơi các bước đã biết."
+      },
+      "C": {
+        "en": "Multiplies cost and coordination for sequential work.",
+        "vi": "Nhân chi phí và điều phối cho việc tuần tự."
+      },
+      "D": {
+        "en": "Heavy and unnecessary.",
+        "vi": "Nặng nề và không cần thiết."
+      }
+    },
+    "lessonRef": "ap-02-solution-design",
+    "sources": [
+      "https://www.anthropic.com/engineering/building-effective-agents"
+    ],
+    "reviewedAt": "2026-12-06"
+  },
+  {
+    "id": "ap-q-0008",
+    "domain": "ap",
+    "difficulty": 1,
+    "type": "single",
+    "scenario": {
+      "en": "Leadership asks for \"an AI agent that answers emails\". The proposal has an architecture diagram but no success criteria.",
+      "vi": "Ban giám đốc yêu cầu \"một AI agent trả lời email\". Bản đề xuất có sơ đồ kiến trúc nhưng không có tiêu chí thành công."
+    },
+    "stem": {
+      "en": "What should the architect define first?",
+      "vi": "Kiến trúc sư nên định nghĩa gì trước?"
+    },
+    "options": [
+      {
+        "id": "A",
+        "text": {
+          "en": "The number of agents.",
+          "vi": "Số lượng agent."
+        }
+      },
+      {
+        "id": "B",
+        "text": {
+          "en": "Measurable success criteria (e.g. accuracy per email type, handling time, CSAT) with acceptance thresholds.",
+          "vi": "Tiêu chí thành công đo được (vd độ chính xác theo loại email, thời gian xử lý, CSAT) kèm ngưỡng chấp nhận."
+        }
+      },
+      {
+        "id": "C",
+        "text": {
+          "en": "The most capable model to use.",
+          "vi": "Model mạnh nhất để dùng."
+        }
+      },
+      {
+        "id": "D",
+        "text": {
+          "en": "The UI colour scheme.",
+          "vi": "Màu sắc giao diện."
+        }
+      }
+    ],
+    "correct": [
+      "B"
+    ],
+    "explanation": {
+      "A": {
+        "en": "An implementation detail, not a goal.",
+        "vi": "Là chi tiết triển khai, không phải mục tiêu."
+      },
+      "B": {
+        "en": "Criteria drive both design choices and evals.",
+        "vi": "Tiêu chí dẫn dắt cả lựa chọn thiết kế lẫn eval."
+      },
+      "C": {
+        "en": "Can't be chosen without criteria.",
+        "vi": "Không chọn được khi chưa có tiêu chí."
+      },
+      "D": {
+        "en": "Irrelevant at this stage.",
+        "vi": "Không liên quan ở giai đoạn này."
+      }
+    },
+    "lessonRef": "ap-02-solution-design",
+    "sources": [
+      "https://docs.claude.com/en/docs/test-and-evaluate/define-success"
+    ],
+    "reviewedAt": "2026-12-06"
+  },
+  {
+    "id": "ap-q-0009",
+    "domain": "ap",
+    "difficulty": 2,
+    "type": "single",
+    "scenario": {
+      "en": "For refund-related emails, a draft from Claude could promise money to the customer.",
+      "vi": "Với email liên quan hoàn tiền, bản nháp của Claude có thể hứa trả tiền cho khách."
+    },
+    "stem": {
+      "en": "Where should a human checkpoint be placed?",
+      "vi": "Nên đặt điểm duyệt của con người ở đâu?"
+    },
+    "options": [
+      {
+        "id": "A",
+        "text": {
+          "en": "Nowhere; the model is accurate enough.",
+          "vi": "Không cần; model đủ chính xác."
+        }
+      },
+      {
+        "id": "B",
+        "text": {
+          "en": "After sending, as a weekly audit.",
+          "vi": "Sau khi gửi, kiểm tra hằng tuần."
+        }
+      },
+      {
+        "id": "C",
+        "text": {
+          "en": "Before sending any refund-related reply: Claude drafts, a staff member approves or edits.",
+          "vi": "Trước khi gửi bất kỳ trả lời nào liên quan hoàn tiền: Claude soạn nháp, nhân viên duyệt hoặc sửa."
+        }
+      },
+      {
+        "id": "D",
+        "text": {
+          "en": "On every email of every type.",
+          "vi": "Trên mọi email thuộc mọi loại."
+        }
+      }
+    ],
+    "correct": [
+      "C"
+    ],
+    "explanation": {
+      "A": {
+        "en": "No evidence yet; the risk is financial.",
+        "vi": "Chưa có bằng chứng; rủi ro là tài chính."
+      },
+      "B": {
+        "en": "The promise has already been made.",
+        "vi": "Lời hứa đã được đưa ra."
+      },
+      "C": {
+        "en": "Financial commitments are high risk and hard to reverse.",
+        "vi": "Cam kết tài chính có rủi ro cao và khó đảo ngược."
+      },
+      "D": {
+        "en": "Removes the value of automating low-risk types.",
+        "vi": "Mất giá trị tự động hoá các loại rủi ro thấp."
+      }
+    },
+    "lessonRef": "ap-02-solution-design",
+    "sources": [
+      "https://www.anthropic.com/engineering/building-effective-agents"
+    ],
+    "reviewedAt": "2026-12-06"
+  },
+  {
+    "id": "ap-q-0010",
+    "domain": "ap",
+    "difficulty": 2,
+    "type": "single",
+    "scenario": {
+      "en": "Finance wants to know the monthly cost of the email assistant before approving the project.",
+      "vi": "Bộ phận tài chính muốn biết chi phí hằng tháng của trợ lý email trước khi duyệt dự án."
+    },
+    "stem": {
+      "en": "What is the most reliable estimation approach?",
+      "vi": "Cách ước tính tin cậy nhất là gì?"
+    },
+    "options": [
+      {
+        "id": "A",
+        "text": {
+          "en": "Count tokens for the real prompt on a sample of real emails, account for caching and expected output, and multiply by projected volume using official pricing.",
+          "vi": "Đếm token cho prompt thật trên mẫu email thật, tính tới caching và output dự kiến, rồi nhân với khối lượng dự kiến theo bảng giá chính thức."
+        }
+      },
+      {
+        "id": "B",
+        "text": {
+          "en": "Use a rule of thumb of 4 characters per token.",
+          "vi": "Dùng quy tắc 4 ký tự mỗi token."
+        }
+      },
+      {
+        "id": "C",
+        "text": {
+          "en": "Launch and see the first month's bill.",
+          "vi": "Triển khai rồi xem hoá đơn tháng đầu."
+        }
+      },
+      {
+        "id": "D",
+        "text": {
+          "en": "Assume the same cost as a competitor's chatbot.",
+          "vi": "Giả định chi phí bằng chatbot của đối thủ."
+        }
+      }
+    ],
+    "correct": [
+      "A"
+    ],
+    "explanation": {
+      "A": {
+        "en": "Grounds the estimate in actual token counts and prices.",
+        "vi": "Ước tính dựa trên số token và giá thật."
+      },
+      "B": {
+        "en": "Inaccurate, especially for Vietnamese.",
+        "vi": "Không chính xác, nhất là với tiếng Việt."
+      },
+      "C": {
+        "en": "Too late for an approval decision.",
+        "vi": "Quá muộn cho quyết định duyệt."
+      },
+      "D": {
+        "en": "Different prompts, volumes and models.",
+        "vi": "Prompt, khối lượng và model khác nhau."
+      }
+    },
+    "lessonRef": "ap-02-solution-design",
+    "sources": [
+      "https://docs.claude.com/en/docs/build-with-claude/token-counting",
+      "https://docs.claude.com/en/docs/about-claude/pricing"
+    ],
+    "reviewedAt": "2026-12-06"
+  },
+  {
+    "id": "ap-q-0011",
+    "domain": "ap",
+    "difficulty": 3,
+    "type": "single",
+    "scenario": {
+      "en": "A team proposes four cooperating agents (classifier, researcher, writer, reviewer) for email replies. Each email is handled sequentially, and no single-agent or workflow baseline has been measured.",
+      "vi": "Một team đề xuất bốn agent phối hợp (phân loại, tra cứu, soạn thư, kiểm duyệt) cho trả lời email. Mỗi email được xử lý tuần tự, và chưa đo baseline một agent hay workflow."
+    },
+    "stem": {
+      "en": "What should the architect recommend?",
+      "vi": "Kiến trúc sư nên khuyến nghị gì?"
+    },
+    "options": [
+      {
+        "id": "A",
+        "text": {
+          "en": "Approve it; more agents mean better quality.",
+          "vi": "Duyệt; nhiều agent hơn nghĩa là chất lượng tốt hơn."
+        }
+      },
+      {
+        "id": "B",
+        "text": {
+          "en": "Add a fifth agent to supervise the others.",
+          "vi": "Thêm agent thứ năm giám sát các agent kia."
+        }
+      },
+      {
+        "id": "C",
+        "text": {
+          "en": "Replace all agents with one large prompt that does everything.",
+          "vi": "Thay mọi agent bằng một prompt lớn làm tất cả."
+        }
+      },
+      {
+        "id": "D",
+        "text": {
+          "en": "Start with the simplest design (single calls and a workflow), measure against the success criteria, and add agentic complexity only where the baseline falls short.",
+          "vi": "Bắt đầu với thiết kế đơn giản nhất (lời gọi đơn và workflow), đo theo tiêu chí thành công, và chỉ thêm độ phức tạp agent ở nơi baseline chưa đạt."
+        }
+      }
+    ],
+    "correct": [
+      "D"
+    ],
+    "explanation": {
+      "A": {
+        "en": "No evidence; cost and failure modes multiply.",
+        "vi": "Không có bằng chứng; chi phí và kiểu lỗi nhân lên."
+      },
+      "B": {
+        "en": "Increases complexity further.",
+        "vi": "Tăng thêm độ phức tạp."
+      },
+      "C": {
+        "en": "Skips measurement; may also be wrong.",
+        "vi": "Bỏ qua đo lường; cũng có thể sai."
+      },
+      "D": {
+        "en": "Complexity must be justified by measured shortfalls.",
+        "vi": "Độ phức tạp phải được biện minh bằng thiếu hụt đo được."
+      }
+    },
+    "lessonRef": "ap-02-solution-design",
+    "sources": [
+      "https://www.anthropic.com/engineering/building-effective-agents"
+    ],
+    "reviewedAt": "2026-12-06"
+  },
+  {
+    "id": "ap-q-0012",
+    "domain": "ap",
+    "difficulty": 1,
+    "type": "single",
+    "scenario": {
+      "en": "Six months later, a new engineer asks why sensitive emails need human approval and wants to remove it.",
+      "vi": "Sáu tháng sau, một kỹ sư mới hỏi vì sao email nhạy cảm cần người duyệt và muốn bỏ bước đó."
+    },
+    "stem": {
+      "en": "Which artifact should answer this?",
+      "vi": "Tài liệu nào nên trả lời câu hỏi này?"
+    },
+    "options": [
+      {
+        "id": "A",
+        "text": {
+          "en": "The system prompt.",
+          "vi": "System prompt."
+        }
+      },
+      {
+        "id": "B",
+        "text": {
+          "en": "The git log.",
+          "vi": "Git log."
+        }
+      },
+      {
+        "id": "C",
+        "text": {
+          "en": "An ADR recording the context, decision, rejected options, consequences and the condition for revisiting it.",
+          "vi": "Một ADR ghi bối cảnh, quyết định, phương án bị loại, hệ quả và điều kiện xem lại."
+        }
+      },
+      {
+        "id": "D",
+        "text": {
+          "en": "Asking whoever is still on the team.",
+          "vi": "Hỏi người còn ở trong team."
+        }
+      }
+    ],
+    "correct": [
+      "C"
+    ],
+    "explanation": {
+      "A": {
+        "en": "Describes behaviour, not design reasoning.",
+        "vi": "Mô tả hành vi, không phải lý do thiết kế."
+      },
+      "B": {
+        "en": "Shows what changed, rarely why.",
+        "vi": "Cho thấy cái gì thay đổi, hiếm khi vì sao."
+      },
+      "C": {
+        "en": "Preserves the reasoning and when it should change.",
+        "vi": "Giữ lại lý do và khi nào nên thay đổi."
+      },
+      "D": {
+        "en": "Knowledge is lost as people leave.",
+        "vi": "Kiến thức mất khi người rời đi."
+      }
+    },
+    "lessonRef": "ap-02-solution-design",
+    "sources": [
+      "https://www.anthropic.com/engineering/building-effective-agents"
+    ],
+    "reviewedAt": "2026-12-06"
+  }
+]

@@ -1,0 +1,212 @@
+---
+id: ap-03-governance-risk
+domain: ap
+title: "Governance and risk: data, access, usage policy"
+summary: "Once Claude spreads across teams, architects must answer: which data may be sent, who holds keys, who owns the cost, and who is accountable when the AI is wrong. This lesson builds a governance framework for ResearchHub: data classification, an internal gateway, workspaces and keys per environment, audit logs, the Usage Policy, a risk register and red teaming."
+minutes: 20
+level: professional
+project: researchhub
+sources:
+  - https://www.anthropic.com/legal/aup
+  - https://docs.claude.com/en/api/administration-api
+  - https://docs.claude.com/en/docs/build-with-claude/workspaces
+  - https://privacy.anthropic.com
+  - https://www.anthropic.com/legal/commercial-terms
+reviewedAt: 2026-12-06
+---
+
+<Section id="tldr">
+
+<TLDR>
+
+- **Classify data first:** public / internal / confidential / regulated (PII, financial, health). Each class has its own rule: send as is, redact, or never send.
+- **An internal gateway** sits between teams and Claude: it applies data rules, picks keys, tags costs and writes audit logs. Teams don't hold API keys directly.
+- **Workspaces and API keys per environment/team** (dev, staging, prod), least privilege, regular rotation. The **Admin API** manages keys and members and tracks usage/cost per workspace.
+- **Data retention:** read the commercial terms and privacy policy; arrangements such as zero data retention are **by separate agreement**, not the default. Where data is processed depends on the platform and options (e.g. the cloud provider's region).
+- **Accountability:** comply with the **Usage Policy**, keep human oversight for consequential decisions, maintain a risk register, and red-team before launch.
+
+</TLDR>
+
+</Section>
+
+<Section id="problem">
+
+<ProjectCase>
+
+Six months after ResearchHub launched, 9 teams in the company call Claude on their own. An internal audit finds:
+
+- 14 API keys scattered across repos, `.env` files and a spreadsheet; 3 belong to people who have left.
+- HR sends full candidate files (national IDs, salaries) to "summarize CVs".
+- Nobody knows which team last month's cost belongs to.
+- Legal asks "where is our data stored, and for how long?" and nobody can answer.
+- One team uses Claude to **automatically reject** leave requests with no human review.
+
+</ProjectCase>
+
+</Section>
+
+<Section id="model">
+
+**Governance framework:**
+
+<Flow
+  steps={[
+    { title: "Data classification", sub: "4 classes, rules for each" },
+    { title: "Internal gateway", sub: "redact · pick key · audit", accent: true },
+    { title: "Workspaces & keys", sub: "per env/team, rotated", accent: true },
+    { title: "Monitoring", sub: "usage, cost, incidents" },
+    { title: "Accountability", sub: "Usage Policy · approvers · risk register" },
+  ]}
+  caption="Governance is shared infrastructure, not each team's side job"
+/>
+
+| Data class | Example | Rule |
+|---|---|---|
+| Public | Product pages, published reports | May be sent |
+| Internal | Internal reports, technical docs | Sent via the gateway, audited |
+| Confidential | M&A plans, unsigned contracts | Approved use cases only, dedicated workspace |
+| Regulated | National IDs, salaries, health data | Redact/remove before sending; if it must be sent → legal review first |
+
+| Risk | Control | Owner |
+|---|---|---|
+| Regulated data leaks | Gateway redacts PII, blocks by class | Platform team |
+| Leaked/misused keys | Workspace + key per team, rotation, revoke on leaving | Platform team |
+| Automated decisions affecting people | Mandatory human approval | Product owner |
+| Usage Policy violations | Use-case review before access | AI council |
+| Runaway cost | Per-workspace budgets, alerts | Each team |
+
+</Section>
+
+<Section id="tradeoffs">
+
+| Decision | Choice | Trade-off |
+|---|---|---|
+| Central gateway vs each team calling directly | Central gateway | One more component to run; in return control, audit and clear costs |
+| Redact PII in code vs asking the model to ignore it | Redact in code before sending | May lose context; the data never leaves |
+| Audit logs with content | Metadata + hash; content with limited retention and access | Harder investigations; less log-leak risk |
+| Use-case approval | Light process for public/internal, full process for confidential/regulated | Slower for sensitive cases; fast for the rest |
+| Automating decisions about people | Always a human approver | Staff time; required for accountability and fairness |
+
+</Section>
+
+<Section id="code">
+
+<CodeTabs labels={["TypeScript", "Python"]}>
+
+```ts
+// gateway/claude-gateway.ts — the only service holding Claude API keys
+import Anthropic from "@anthropic-ai/sdk";
+
+type DataClass = "public" | "internal" | "confidential" | "regulated";
+
+// One client per workspace/environment; keys come from the secret manager, rotated on a schedule
+const clients = new Map<string, Anthropic>();
+function clientFor(team: string, env: "dev" | "staging" | "prod") {
+  const key = `${team}:${env}`;
+  if (!clients.has(key)) clients.set(key, new Anthropic({ apiKey: secrets.get(`claude/${key}`), maxRetries: 3 }));
+  return clients.get(key)!;
+}
+
+export async function gatewayCall(req: {
+  team: string; env: "dev" | "staging" | "prod"; useCaseId: string;
+  dataClass: DataClass; params: Anthropic.MessageCreateParamsNonStreaming;
+}) {
+  const useCase = await registry.getApprovedUseCase(req.useCaseId); // reviewed against the Usage Policy
+  if (!useCase || useCase.team !== req.team) throw new HttpError(403, "use_case_not_approved");
+  if (!useCase.allowedClasses.includes(req.dataClass)) throw new HttpError(403, "data_class_not_allowed");
+
+  // Regulated data is redacted in code before it leaves the company
+  const params = req.dataClass === "regulated" ? redactRegulated(req.params) : req.params;
+
+  const res = await clientFor(req.team, req.env).messages.create(params);
+
+  await audit.write({
+    at: new Date().toISOString(),
+    team: req.team,
+    useCaseId: req.useCaseId,
+    dataClass: req.dataClass,
+    model: params.model,
+    requestId: res._request_id,
+    inputTokens: res.usage.input_tokens,
+    outputTokens: res.usage.output_tokens,
+    contentHash: sha256(JSON.stringify(params.messages)), // content itself kept separately, short retention
+  });
+  return res;
+}
+```
+
+```python
+# gateway/claude_gateway.py
+import anthropic
+
+_clients: dict[str, anthropic.Anthropic] = {}
+
+
+def client_for(team: str, env: str) -> anthropic.Anthropic:
+    key = f"{team}:{env}"
+    if key not in _clients:
+        _clients[key] = anthropic.Anthropic(api_key=secrets.get(f"claude/{key}"), max_retries=3)
+    return _clients[key]
+
+
+def gateway_call(team: str, env: str, use_case_id: str, data_class: str, params: dict):
+    use_case = registry.get_approved_use_case(use_case_id)
+    if use_case is None or use_case.team != team:
+        raise PermissionError("use_case_not_approved")
+    if data_class not in use_case.allowed_classes:
+        raise PermissionError("data_class_not_allowed")
+    if data_class == "regulated":
+        params = redact_regulated(params)
+
+    res = client_for(team, env).messages.create(**params)
+    audit.write(team=team, use_case_id=use_case_id, data_class=data_class, model=params["model"],
+                request_id=res._request_id, input_tokens=res.usage.input_tokens,
+                output_tokens=res.usage.output_tokens, content_hash=sha256(str(params["messages"])))
+    return res
+```
+
+</CodeTabs>
+
+The gateway answers the auditor's questions: **who** called, for **which use case**, with **which data class**, **at what cost**, and under which `request_id`.
+
+</Section>
+
+<Section id="failures">
+
+| Common bug | Symptom | How to spot it | Fix |
+|---|---|---|---|
+| Scattered, ownerless keys | Keys of former staff still work | Key inventory via the Admin API | Gateway + workspaces + rotation |
+| Sending regulated data | Regulatory violations | Scan gateway logs | Classification + redaction in code |
+| No cost allocation | Nobody owns the cost | Only a blended bill | Workspaces/tags per team |
+| Retention policy unknown | Legal blocks the project | Unanswered questions | Read the terms; separate agreement if needed |
+| Automated decisions about people | Legal risk, unfairness | Use-case review | Mandatory human approval |
+
+</Section>
+
+<Section id="checklist">
+
+- [ ] Is there a data classification table with rules per class?
+- [ ] Does every call go through the internal gateway, with no keys held by teams?
+- [ ] Are workspaces and keys per environment/team, rotated and revoked?
+- [ ] Do audit logs record team, use case, data class, `request_id` and usage?
+- [ ] Are use cases reviewed against the Usage Policy, consequential decisions human-approved, with a risk register and red teaming?
+
+</Section>
+
+<Section id="examTips">
+
+<Callout kind="warn" title="Common traps">
+
+- "Many teams, many keys, no control" → **central gateway + workspace/key per team + Admin API**.
+- Sensitive data → **redact in code before sending**, not "tell the model not to mention it".
+- Decisions affecting people's rights or benefits → **human oversight**, never fully automated.
+
+</Callout>
+
+</Section>
+
+<Section id="quiz">
+
+<Quiz ids={["ap-q-0013", "ap-q-0014", "ap-q-0015", "ap-q-0016", "ap-q-0017", "ap-q-0018"]} />
+
+</Section>

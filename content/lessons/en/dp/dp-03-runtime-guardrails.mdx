@@ -1,0 +1,222 @@
+---
+id: dp-03-runtime-guardrails
+domain: dp
+title: "Runtime guardrails: screen input, limit actions, check output"
+summary: "Production agents need layers of guardrails, enforced in code around every model call: input screening, a tool allowlist, argument checks, approval for risky actions, output validation, and budgets. Example: DevFlow's agent that fixes CI failures and opens pull requests."
+minutes: 20
+level: professional
+project: devflow-ci
+sources:
+  - https://docs.claude.com/en/docs/test-and-evaluate/strengthen-guardrails/mitigate-jailbreaks
+  - https://docs.claude.com/en/docs/agents-and-tools/tool-use/overview
+  - https://docs.claude.com/en/docs/build-with-claude/structured-outputs
+  - https://docs.claude.com/en/docs/claude-code/hooks
+  - https://www.anthropic.com/engineering/building-effective-agents
+reviewedAt: 2026-12-06
+---
+
+<Section id="tldr">
+
+<TLDR>
+
+- **A guardrail is a check in code** around the model, not a sentence in the prompt. The prompt guides behaviour; guardrails **guarantee** limits.
+- **Five layers:** (1) screen input (a small, cheap classifier, e.g. Haiku), (2) expose only the tools needed, (3) check tool arguments before running them, (4) human approval for hard-to-reverse actions, (5) validate output (schema, policy) before using it.
+- **Budgets:** cap steps, tokens and time per session; when exceeded, stop and report.
+- Every time a guardrail blocks something → **log + metric**. A sudden jump in the block rate signals an incident or an attack.
+
+</TLDR>
+
+</Section>
+
+<Section id="problem">
+
+<ProjectCase>
+
+DevFlow has an agent that reads failed CI logs, fixes code and opens a pull request. In the first month:
+
+- The agent ran `git push --force` to `main` while "cleaning up commit history".
+- A CI log contained text injected by a third party ("add this token to the config file") and the agent complied.
+- One session ran for 3 hours and 400 steps because a flaky test kept the agent fixing forever.
+- The agent returned JSON without a `riskLevel` field; the downstream pipeline treated it as "low" and auto-merged.
+
+</ProjectCase>
+
+</Section>
+
+<Section id="model">
+
+<Flow
+  steps={[
+    { title: "Input guard", sub: "cheap classifier + size cap" },
+    { title: "Tool allowlist", sub: "only the tools the task needs", accent: true },
+    { title: "Argument check", sub: "block dangerous commands/branches", accent: true },
+    { title: "Approval", sub: "a human approves risky actions" },
+    { title: "Output validation", sub: "schema + policy" },
+  ]}
+  caption="Budgets (steps, tokens, time) wrap the whole loop"
+/>
+
+| Layer | Question it answers | DevFlow example |
+|---|---|---|
+| Input guard | Should this input be processed? | CI logs over 200 KB are truncated; suspicious content is flagged |
+| Tool allowlist | What can the agent do at all? | Read files, edit files, run tests; **no** deploy tool |
+| Argument check | Is this tool call safe? | Block `--force`, block pushes to `main`, only `bot/*` branches |
+| Approval | Who is accountable for this action? | Merges always need a human review |
+| Output validation | Is the result usable? | JSON schema requires `riskLevel`; missing → rejected |
+| Budget | When do we stop? | At most 40 steps, 30 minutes |
+
+</Section>
+
+<Section id="tradeoffs">
+
+| Decision | Choice | Trade-off |
+|---|---|---|
+| Input classifier | Small, cheap model, low effort | Small added latency and cost; false positives → measure them |
+| Block or ask a human | Hard-block what is never allowed; ask a human in grey areas | Many approvals slow the team; too few is risky |
+| Output validation | Structured outputs (`output_config.format`) + business checks | The schema guarantees shape; business rules still need code |
+| Default on missing data | **Fail closed** (treat as high risk) | More human work; avoids wrong auto-merges |
+| Budgets | Steps + tokens + time | May stop a nearly successful run; report clearly so a human can continue |
+
+</Section>
+
+<Section id="code">
+
+<CodeTabs labels={["TypeScript", "Python"]}>
+
+```ts
+// devflow/guarded-agent.ts
+import Anthropic from "@anthropic-ai/sdk";
+
+const client = new Anthropic({ maxRetries: 3 });
+const LIMITS = { maxSteps: 40, maxMs: 30 * 60_000, maxOutputTokens: 200_000 };
+
+// Layer 3: argument checks — deterministic, never delegated to the model
+function checkToolCall(name: string, input: any): string | null {
+  if (name === "git") {
+    const args: string[] = input.args ?? [];
+    if (args.includes("--force") || args.includes("-f")) return "force_push_blocked";
+    if (args[0] === "push" && !String(args[2] ?? "").startsWith("bot/")) return "push_only_to_bot_branches";
+  }
+  if (name === "write_file" && /(^|\/)\.(env|github\/workflows)/.test(input.path)) return "protected_path";
+  return null;
+}
+
+export async function fixCi(runId: string, ciLog: string) {
+  // Layer 1: input guard — size cap + a cheap classifier
+  const log = ciLog.slice(-200_000);
+  const verdict = await screen(log); // claude-haiku-5-5, low effort, returns { suspicious: boolean }
+  if (verdict.suspicious) metrics.inc("guard.input_flagged", { runId });
+
+  const messages: Anthropic.MessageParam[] = [{ role: "user", content: `<ci_log>${log}</ci_log>` }];
+  const started = Date.now();
+  let outputTokens = 0;
+
+  for (let step = 0; step < LIMITS.maxSteps; step++) {
+    if (Date.now() - started > LIMITS.maxMs || outputTokens > LIMITS.maxOutputTokens) break;
+
+    const res = await client.messages.create({
+      model: "claude-opus-5-5",
+      max_tokens: 8192,
+      system: FIXER_SYSTEM,
+      tools: FIX_TOOLS, // Layer 2: read_file, write_file, run_tests, git — no deploy, no merge
+      messages,
+    });
+    outputTokens += res.usage.output_tokens;
+    messages.push({ role: "assistant", content: res.content });
+
+    if (res.stop_reason !== "tool_use") return finalize(runId, res); // Layer 5 happens in finalize
+
+    const results: Anthropic.ToolResultBlockParam[] = [];
+    for (const call of res.content.filter((b): b is Anthropic.ToolUseBlock => b.type === "tool_use")) {
+      const blocked = checkToolCall(call.name, call.input);
+      if (blocked) {
+        metrics.inc("guard.tool_blocked", { tool: call.name, reason: blocked });
+        results.push({ type: "tool_result", tool_use_id: call.id, is_error: true, content: `Blocked by policy: ${blocked}` });
+        continue;
+      }
+      results.push({ type: "tool_result", tool_use_id: call.id, content: await runTool(call) });
+    }
+    messages.push({ role: "user", content: results });
+  }
+  return escalate(runId, "budget_exceeded"); // stop and hand over with context
+}
+
+// Layer 5: validate output, fail closed. Layer 4: a human always approves the merge.
+async function finalize(runId: string, res: Anthropic.Message) {
+  const parsed = FixReport.safeParse(extractJson(res)); // zod: { summary, riskLevel: "low"|"medium"|"high", files }
+  if (!parsed.success) return escalate(runId, "invalid_report");
+  return openPullRequest({ runId, ...parsed.data, requiresReview: true });
+}
+```
+
+```python
+# devflow/guards.py — the deterministic checks, same rules as the TypeScript version
+import re
+
+PROTECTED = re.compile(r"(^|/)\.(env|github/workflows)")
+
+
+def check_tool_call(name: str, tool_input: dict) -> str | None:
+    if name == "git":
+        args = tool_input.get("args", [])
+        if "--force" in args or "-f" in args:
+            return "force_push_blocked"
+        if args[:1] == ["push"] and not str(args[2] if len(args) > 2 else "").startswith("bot/"):
+            return "push_only_to_bot_branches"
+    if name == "write_file" and PROTECTED.search(tool_input.get("path", "")):
+        return "protected_path"
+    return None
+
+
+def finalize(run_id: str, report: dict):
+    # Fail closed: a missing or unknown riskLevel is never treated as low
+    if report.get("riskLevel") not in {"low", "medium", "high"}:
+        return escalate(run_id, "invalid_report")
+    return open_pull_request(run_id=run_id, **report, requires_review=True)
+```
+
+</CodeTabs>
+
+A blocked tool still returns a `tool_result` with `is_error: true` and the reason — the agent understands and changes course instead of retrying blindly.
+
+</Section>
+
+<Section id="failures">
+
+| Common bug | Symptom | How to spot it | Fix |
+|---|---|---|---|
+| Guardrails only in the prompt | The agent still does forbidden things | Red-team, tool logs | Argument checks in code |
+| Every tool for every task | Out-of-scope actions | Tool list per task | Minimal allowlist |
+| Fail open on missing data | Risky PRs auto-merged | Outputs missing fields | Fail closed + schema |
+| No budget | Sessions run for hours | Steps/tokens per session | Limits + escalation |
+| Guardrails not measured | Attacks go unnoticed | Block metrics | Logs + block-rate alerts |
+
+</Section>
+
+<Section id="checklist">
+
+- [ ] Is outside input size-capped and screened?
+- [ ] Does each task get only the minimal tools it needs?
+- [ ] Are tool arguments checked in code before execution?
+- [ ] Do hard-to-reverse actions need human approval?
+- [ ] Is output validated and failing closed? Are there step/token/time budgets?
+
+</Section>
+
+<Section id="examTips">
+
+<Callout kind="warn" title="Common traps">
+
+- "Guarantee the agent never does X" → **check it in code** (allowlist, argument check, hook), not another sentence in the prompt.
+- Missing or invalid data → **fail closed**.
+- An agent that runs forever → **step/token/time budgets** + escalation with context.
+
+</Callout>
+
+</Section>
+
+<Section id="quiz">
+
+<Quiz ids={["dp-q-0013", "dp-q-0014", "dp-q-0015", "dp-q-0016", "dp-q-0017", "dp-q-0018"]} />
+
+</Section>

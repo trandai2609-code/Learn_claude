@@ -1,75 +1,129 @@
 import fs from "node:fs";
 import path from "node:path";
 import matter from "gray-matter";
-import blueprintJson from "../../../content/exam-blueprint.json";
+import certsJson from "../../../content/certs.json";
 import {
-  ExamBlueprint,
+  CertsFile,
   Glossary,
   Lab,
   LessonFrontmatter,
   QuestionBank,
-  type DomainId,
+  groupOf,
+  lessonKind,
+  type Cert,
+  type CertId,
+  type GroupId,
   type Question,
 } from "./schemas";
 import type { Locale } from "@/i18n/routing";
 
 const CONTENT_DIR = path.join(process.cwd(), "content");
 
-export const blueprint: ExamBlueprint = ExamBlueprint.parse(blueprintJson);
+export const catalog: CertsFile = CertsFile.parse(certsJson);
+export const certs: Cert[] = catalog.certs;
+export const projects = catalog.projects;
 
-export function lessonPath(locale: Locale, domain: DomainId, id: string) {
-  return path.join(CONTENT_DIR, "lessons", locale, domain, `${id}.mdx`);
+export function getCert(id: string): Cert | undefined {
+  return certs.find((c) => c.id === id);
+}
+
+/** Domain ids are generated per certification: "ccdv-f-d3", shown as "D3". */
+export const certDomainId = (certId: string, index: number) => `${certId}-d${index + 1}`;
+
+export function lessonPath(locale: Locale, group: GroupId, id: string) {
+  return path.join(CONTENT_DIR, "lessons", locale, group, `${id}.mdx`);
 }
 
 export type LessonSource = { frontmatter: LessonFrontmatter; body: string };
 
-export function readLesson(locale: Locale, domain: DomainId, id: string): LessonSource | null {
-  const file = lessonPath(locale, domain, id);
+export function readLesson(locale: Locale, group: GroupId, id: string): LessonSource | null {
+  const file = lessonPath(locale, group, id);
   if (!fs.existsSync(file)) return null;
   const { data, content } = matter(fs.readFileSync(file, "utf8"));
   const frontmatter = LessonFrontmatter.parse(data);
-  if (frontmatter.id !== id || frontmatter.domain !== domain) {
+  if (frontmatter.id !== id || frontmatter.domain !== group) {
     throw new Error(`Lesson ${file}: frontmatter id/domain do not match its path`);
   }
   return { frontmatter, body: content };
 }
 
 /** A lesson is "published" only when both locales exist. */
-export function isPublished(domain: DomainId, id: string) {
-  return (["vi", "en"] as const).every((l) => fs.existsSync(lessonPath(l, domain, id)));
+export function isPublished(id: string) {
+  const group = groupOf(id);
+  return (["vi", "en"] as const).every((l) => fs.existsSync(lessonPath(l, group, id)));
 }
 
 export type RoadmapItem = {
   id: string;
-  domain: DomainId;
+  /** Content group (URL segment), not the certification domain. */
+  domain: GroupId;
   kind: "lesson" | "lab";
   title: string;
   published: boolean;
   minutes?: number;
 };
 
-export function getRoadmap(locale: Locale) {
-  return blueprint.domains.map((d) => ({
-    id: d.id,
+function lessonMeta(locale: Locale, id: string): RoadmapItem {
+  const group = groupOf(id);
+  const published = isPublished(id);
+  const src = published ? readLesson(locale, group, id) : null;
+  return { id, domain: group, kind: lessonKind(id), title: src?.frontmatter.title ?? id, published, minutes: src?.frontmatter.minutes };
+}
+
+export type CertDomain = { id: string; label: string; weight: number; title: string; items: RoadmapItem[] };
+
+export function getCertRoadmap(locale: Locale, certId: string): CertDomain[] {
+  const cert = getCert(certId);
+  if (!cert) throw new Error(`Unknown certification ${certId}`);
+  return cert.domains.map((d, i) => ({
+    id: certDomainId(cert.id, i),
+    label: `D${i + 1}`,
     weight: d.weight,
     title: d.title[locale],
-    items: d.lessons.map<RoadmapItem>((l) => {
-      const published = isPublished(d.id, l.id);
-      const src = published ? readLesson(locale, d.id, l.id) : null;
-      return {
-        id: l.id,
-        domain: d.id,
-        kind: l.kind,
-        title: src?.frontmatter.title ?? l.title[locale],
-        published,
-        minutes: src?.frontmatter.minutes,
-      };
-    }),
+    items: d.lessons.map((l) => lessonMeta(locale, l)),
   }));
 }
 
-export function getPublishedLessons(locale: Locale) {
-  return getRoadmap(locale).flatMap((d) => d.items.filter((i) => i.published));
+/** Every distinct lesson across all certifications, in certification order. */
+export function allLessonIds(): string[] {
+  return [...new Set(certs.flatMap((c) => c.domains.flatMap((d) => d.lessons)))];
+}
+
+export function getPublishedLessons(locale: Locale): RoadmapItem[] {
+  return allLessonIds()
+    .map((id) => lessonMeta(locale, id))
+    .filter((l) => l.published);
+}
+
+export function certsOfLesson(id: string): CertId[] {
+  return certs.filter((c) => c.domains.some((d) => d.lessons.includes(id))).map((c) => c.id);
+}
+
+/** Small per-certification summary for client components (navigation, progress). */
+export type CertSummary = {
+  id: CertId;
+  code: string;
+  role: "developer" | "architect";
+  level: "foundations" | "professional";
+  title: string;
+  domains: { id: string; label: string; title: string; weight: number; lessons: { id: string; domain: string; title: string; kind: "lesson" | "lab" }[] }[];
+};
+
+export function getCertSummaries(locale: Locale): CertSummary[] {
+  return certs.map((c) => ({
+    id: c.id,
+    code: c.code,
+    role: c.role,
+    level: c.level,
+    title: c.title[locale],
+    domains: getCertRoadmap(locale, c.id).map((d) => ({
+      id: d.id,
+      label: d.label,
+      title: d.title,
+      weight: d.weight,
+      lessons: d.items.filter((i) => i.published).map((i) => ({ id: i.id, domain: i.domain, title: i.title, kind: i.kind })),
+    })),
+  }));
 }
 
 let questionCache: Map<string, Question> | null = null;
@@ -90,7 +144,8 @@ export function getQuestionBank(): Map<string, Question> {
 /** Question shape sent to the client: one language only, answers included (quiz is self-checked). */
 export type ClientQuestion = {
   id: string;
-  domain: DomainId;
+  /** Certification domain id in exams (e.g. "ccdv-f-d3"); content group in lesson quizzes. */
+  domain: string;
   lessonRef: string;
   scenario: string;
   stem: string;
@@ -121,9 +176,14 @@ export function getClientQuestions(ids: string[], locale: Locale): ClientQuestio
   });
 }
 
-export function kindOf(id: string): "lesson" | "lab" {
-  for (const d of blueprint.domains) for (const l of d.lessons) if (l.id === id) return l.kind;
-  throw new Error(`Unknown lesson id ${id}`);
+/** The certification's question bank: questions of its published lessons, domain remapped to the cert's domains. */
+export function getCertQuestions(certId: string, locale: Locale): ClientQuestion[] {
+  const cert = getCert(certId);
+  if (!cert) throw new Error(`Unknown certification ${certId}`);
+  const domainOf = new Map<string, string>();
+  cert.domains.forEach((d, i) => d.lessons.forEach((l) => isPublished(l) && domainOf.set(l, certDomainId(cert.id, i))));
+  const ids = [...getQuestionBank().values()].filter((q) => domainOf.has(q.lessonRef)).map((q) => q.id);
+  return getClientQuestions(ids, locale).map((q) => ({ ...q, domain: domainOf.get(q.lessonRef)! }));
 }
 
 export function readLab(id: string): Lab {
@@ -164,7 +224,7 @@ export function getClientLab(id: string, locale: Locale): { id: string; findings
 
 export type ClientGlossaryEntry = {
   term: string;
-  domain: DomainId;
+  domain: GroupId;
   def: string;
   lesson?: { id: string; domain: string; title: string };
 };

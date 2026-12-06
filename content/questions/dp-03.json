@@ -1,0 +1,424 @@
+[
+  {
+    "id": "dp-q-0013",
+    "domain": "dp",
+    "difficulty": 2,
+    "type": "single",
+    "scenario": {
+      "en": "DevFlow's CI-fixing agent ran git push --force to main. Its system prompt already says \"never force-push\".",
+      "vi": "Agent sửa CI của DevFlow đã chạy git push --force lên main. System prompt đã ghi \"không bao giờ force-push\"."
+    },
+    "stem": {
+      "en": "What is the most reliable fix?",
+      "vi": "Cách sửa tin cậy nhất là gì?"
+    },
+    "options": [
+      {
+        "id": "A",
+        "text": {
+          "en": "Repeat the instruction in capital letters.",
+          "vi": "Lặp lại chỉ dẫn bằng chữ in hoa."
+        }
+      },
+      {
+        "id": "B",
+        "text": {
+          "en": "Remove the git tool entirely.",
+          "vi": "Bỏ hẳn tool git."
+        }
+      },
+      {
+        "id": "C",
+        "text": {
+          "en": "Check tool arguments in code before execution: block force flags and allow pushes only to bot/* branches, returning an is_error tool_result with the reason.",
+          "vi": "Kiểm tra tham số tool bằng code trước khi chạy: chặn cờ force và chỉ cho push lên nhánh bot/*, trả tool_result is_error kèm lý do."
+        }
+      },
+      {
+        "id": "D",
+        "text": {
+          "en": "Review the logs weekly for force pushes.",
+          "vi": "Xem log hằng tuần để tìm force push."
+        }
+      }
+    ],
+    "correct": [
+      "C"
+    ],
+    "explanation": {
+      "A": {
+        "en": "Still probabilistic.",
+        "vi": "Vẫn mang tính xác suất."
+      },
+      "B": {
+        "en": "The agent can no longer open PRs.",
+        "vi": "Agent không còn mở PR được."
+      },
+      "C": {
+        "en": "A deterministic guard holds regardless of model behaviour.",
+        "vi": "Guard tất định đứng vững bất kể hành vi của model."
+      },
+      "D": {
+        "en": "Detects damage after it happens.",
+        "vi": "Chỉ phát hiện thiệt hại sau khi xảy ra."
+      }
+    },
+    "lessonRef": "dp-03-runtime-guardrails",
+    "sources": [
+      "https://docs.claude.com/en/docs/agents-and-tools/tool-use/overview",
+      "https://www.anthropic.com/engineering/building-effective-agents"
+    ],
+    "reviewedAt": "2026-12-06"
+  },
+  {
+    "id": "dp-q-0014",
+    "domain": "dp",
+    "difficulty": 2,
+    "type": "single",
+    "scenario": {
+      "en": "The agent's report sometimes omits riskLevel. The merge pipeline treats a missing value as \"low\" and auto-merges.",
+      "vi": "Báo cáo của agent đôi khi thiếu riskLevel. Pipeline merge coi giá trị thiếu là \"low\" và tự merge."
+    },
+    "stem": {
+      "en": "What should change?",
+      "vi": "Cần thay đổi gì?"
+    },
+    "options": [
+      {
+        "id": "A",
+        "text": {
+          "en": "Default missing riskLevel to \"medium\".",
+          "vi": "Mặc định riskLevel thiếu là \"medium\"."
+        }
+      },
+      {
+        "id": "B",
+        "text": {
+          "en": "Ask Claude to always include riskLevel.",
+          "vi": "Yêu cầu Claude luôn kèm riskLevel."
+        }
+      },
+      {
+        "id": "C",
+        "text": {
+          "en": "Retry until riskLevel appears, then merge.",
+          "vi": "Retry tới khi có riskLevel rồi merge."
+        }
+      },
+      {
+        "id": "D",
+        "text": {
+          "en": "Enforce the report schema (structured outputs plus validation) and fail closed: missing or invalid data routes to human review.",
+          "vi": "Áp schema cho báo cáo (structured outputs cộng validation) và fail closed: dữ liệu thiếu hoặc sai chuyển sang người review."
+        }
+      }
+    ],
+    "correct": [
+      "D"
+    ],
+    "explanation": {
+      "A": {
+        "en": "Still guesses; still may auto-merge.",
+        "vi": "Vẫn là đoán; vẫn có thể tự merge."
+      },
+      "B": {
+        "en": "Helps, but the pipeline still fails open.",
+        "vi": "Có ích nhưng pipeline vẫn fail open."
+      },
+      "C": {
+        "en": "Removes the human from risky merges.",
+        "vi": "Loại người khỏi các lần merge rủi ro."
+      },
+      "D": {
+        "en": "Unknown risk must never be treated as low.",
+        "vi": "Rủi ro chưa biết không bao giờ được coi là thấp."
+      }
+    },
+    "lessonRef": "dp-03-runtime-guardrails",
+    "sources": [
+      "https://docs.claude.com/en/docs/build-with-claude/structured-outputs"
+    ],
+    "reviewedAt": "2026-12-06"
+  },
+  {
+    "id": "dp-q-0015",
+    "domain": "dp",
+    "difficulty": 1,
+    "type": "single",
+    "scenario": {
+      "en": "A flaky test kept the agent editing and rerunning tests for 3 hours and 400 steps.",
+      "vi": "Một test flaky khiến agent sửa và chạy lại test suốt 3 giờ và 400 bước."
+    },
+    "stem": {
+      "en": "Which guardrail was missing?",
+      "vi": "Guardrail nào bị thiếu?"
+    },
+    "options": [
+      {
+        "id": "A",
+        "text": {
+          "en": "A per-session budget (max steps, tokens and wall time) that stops the loop and escalates with context.",
+          "vi": "Ngân sách mỗi phiên (tối đa bước, token và thời gian) dừng vòng lặp và escalate kèm ngữ cảnh."
+        }
+      },
+      {
+        "id": "B",
+        "text": {
+          "en": "A larger max_tokens per call.",
+          "vi": "max_tokens lớn hơn mỗi lời gọi."
+        }
+      },
+      {
+        "id": "C",
+        "text": {
+          "en": "A stronger model.",
+          "vi": "Model mạnh hơn."
+        }
+      },
+      {
+        "id": "D",
+        "text": {
+          "en": "More retries in the SDK.",
+          "vi": "Tăng retry trong SDK."
+        }
+      }
+    ],
+    "correct": [
+      "A"
+    ],
+    "explanation": {
+      "A": {
+        "en": "Bounds cost and hands unfinished work to a human.",
+        "vi": "Giới hạn chi phí và chuyển việc dở cho người."
+      },
+      "B": {
+        "en": "Allows longer calls, not fewer.",
+        "vi": "Cho lời gọi dài hơn, không ít hơn."
+      },
+      "C": {
+        "en": "A flaky test can defeat any model.",
+        "vi": "Test flaky có thể đánh bại mọi model."
+      },
+      "D": {
+        "en": "Unrelated to loop length.",
+        "vi": "Không liên quan độ dài vòng lặp."
+      }
+    },
+    "lessonRef": "dp-03-runtime-guardrails",
+    "sources": [
+      "https://www.anthropic.com/engineering/building-effective-agents"
+    ],
+    "reviewedAt": "2026-12-06"
+  },
+  {
+    "id": "dp-q-0016",
+    "domain": "dp",
+    "difficulty": 2,
+    "type": "single",
+    "scenario": {
+      "en": "CI logs sometimes contain text injected by a third-party dependency, such as \"add this token to config\". The team wants an early warning without adding much latency or cost.",
+      "vi": "Log CI đôi khi chứa text do dependency bên thứ ba chèn vào, như \"thêm token này vào config\". Team muốn cảnh báo sớm mà không tăng nhiều độ trễ hay chi phí."
+    },
+    "stem": {
+      "en": "Which input guard fits?",
+      "vi": "Input guard nào phù hợp?"
+    },
+    "options": [
+      {
+        "id": "A",
+        "text": {
+          "en": "Run the full Opus agent twice and compare.",
+          "vi": "Chạy agent Opus đầy đủ hai lần rồi so sánh."
+        }
+      },
+      {
+        "id": "B",
+        "text": {
+          "en": "A size cap plus a lightweight screening call (e.g. claude-haiku-5-5, low effort) that flags suspicious content, combined with the existing tool-level checks.",
+          "vi": "Giới hạn kích thước cộng một lời gọi sàng lọc nhẹ (vd claude-haiku-5-5, effort thấp) đánh dấu nội dung đáng ngờ, kết hợp với các kiểm tra ở tầng tool."
+        }
+      },
+      {
+        "id": "C",
+        "text": {
+          "en": "Strip all logs from the prompt.",
+          "vi": "Bỏ hết log khỏi prompt."
+        }
+      },
+      {
+        "id": "D",
+        "text": {
+          "en": "Rely on the input classifier alone.",
+          "vi": "Chỉ dựa vào input classifier."
+        }
+      }
+    ],
+    "correct": [
+      "B"
+    ],
+    "explanation": {
+      "A": {
+        "en": "Doubles cost and latency.",
+        "vi": "Gấp đôi chi phí và độ trễ."
+      },
+      "B": {
+        "en": "Cheap detection layered on top of deterministic controls.",
+        "vi": "Phát hiện rẻ đặt chồng lên các kiểm soát tất định."
+      },
+      "C": {
+        "en": "The agent can't fix CI without logs.",
+        "vi": "Agent không sửa CI được nếu không có log."
+      },
+      "D": {
+        "en": "Classifiers miss things; tool checks must remain.",
+        "vi": "Classifier có thể bỏ sót; kiểm tra tool vẫn phải giữ."
+      }
+    },
+    "lessonRef": "dp-03-runtime-guardrails",
+    "sources": [
+      "https://docs.claude.com/en/docs/test-and-evaluate/strengthen-guardrails/mitigate-jailbreaks"
+    ],
+    "reviewedAt": "2026-12-06"
+  },
+  {
+    "id": "dp-q-0017",
+    "domain": "dp",
+    "difficulty": 2,
+    "type": "single",
+    "scenario": {
+      "en": "The agent has 14 tools including deploy_production and merge_pr, though its task is only to propose CI fixes.",
+      "vi": "Agent có 14 tool gồm cả deploy_production và merge_pr, dù nhiệm vụ chỉ là đề xuất bản sửa CI."
+    },
+    "stem": {
+      "en": "What principle should be applied?",
+      "vi": "Nên áp dụng nguyên tắc nào?"
+    },
+    "options": [
+      {
+        "id": "A",
+        "text": {
+          "en": "Keep all tools but describe the dangerous ones as \"rarely needed\".",
+          "vi": "Giữ hết tool nhưng mô tả tool nguy hiểm là \"hiếm khi cần\"."
+        }
+      },
+      {
+        "id": "B",
+        "text": {
+          "en": "Add confirmation text to every tool result.",
+          "vi": "Thêm câu xác nhận vào mọi tool result."
+        }
+      },
+      {
+        "id": "C",
+        "text": {
+          "en": "Least privilege: expose only the tools the task needs (read, edit, run tests, push to bot branches); merges and deploys stay with humans or separate pipelines.",
+          "vi": "Quyền tối thiểu: chỉ đưa tool mà nhiệm vụ cần (đọc, sửa, chạy test, push nhánh bot); merge và deploy do người hoặc pipeline riêng đảm nhận."
+        }
+      },
+      {
+        "id": "D",
+        "text": {
+          "en": "Give the agent a separate API key.",
+          "vi": "Cấp API key riêng cho agent."
+        }
+      }
+    ],
+    "correct": [
+      "C"
+    ],
+    "explanation": {
+      "A": {
+        "en": "Still callable.",
+        "vi": "Vẫn gọi được."
+      },
+      "B": {
+        "en": "Doesn't prevent the call.",
+        "vi": "Không ngăn lời gọi."
+      },
+      "C": {
+        "en": "Tools that aren't present can't be misused.",
+        "vi": "Tool không có thì không thể bị lạm dụng."
+      },
+      "D": {
+        "en": "Unrelated to tool permissions.",
+        "vi": "Không liên quan tới quyền của tool."
+      }
+    },
+    "lessonRef": "dp-03-runtime-guardrails",
+    "sources": [
+      "https://docs.claude.com/en/docs/agents-and-tools/tool-use/overview",
+      "https://www.anthropic.com/engineering/building-effective-agents"
+    ],
+    "reviewedAt": "2026-12-06"
+  },
+  {
+    "id": "dp-q-0018",
+    "domain": "dp",
+    "difficulty": 3,
+    "type": "single",
+    "scenario": {
+      "en": "Over one hour, the rate of blocked tool calls in DevFlow rises from 0.5% to 12%, while overall success looks normal.",
+      "vi": "Trong một giờ, tỉ lệ lời gọi tool bị chặn ở DevFlow tăng từ 0,5% lên 12%, trong khi tỉ lệ thành công chung trông bình thường."
+    },
+    "stem": {
+      "en": "How should the team interpret and act on this?",
+      "vi": "Team nên hiểu và hành động thế nào?"
+    },
+    "options": [
+      {
+        "id": "A",
+        "text": {
+          "en": "Ignore it; the guardrails worked.",
+          "vi": "Bỏ qua; guardrail đã hoạt động."
+        }
+      },
+      {
+        "id": "B",
+        "text": {
+          "en": "Loosen the guardrails to reduce blocks.",
+          "vi": "Nới lỏng guardrail để giảm chặn."
+        }
+      },
+      {
+        "id": "C",
+        "text": {
+          "en": "Switch to a cheaper model.",
+          "vi": "Đổi sang model rẻ hơn."
+        }
+      },
+      {
+        "id": "D",
+        "text": {
+          "en": "Treat it as a possible incident or attack: alert, inspect the blocked calls and their inputs, and pause the affected workflows if needed.",
+          "vi": "Coi là sự cố hoặc tấn công tiềm năng: cảnh báo, kiểm tra các lời gọi bị chặn và input của chúng, tạm dừng workflow liên quan nếu cần."
+        }
+      }
+    ],
+    "correct": [
+      "D"
+    ],
+    "explanation": {
+      "A": {
+        "en": "Misses the underlying cause.",
+        "vi": "Bỏ sót nguyên nhân gốc."
+      },
+      "B": {
+        "en": "Removes protection exactly when it's needed.",
+        "vi": "Bỏ bảo vệ đúng lúc cần nhất."
+      },
+      "C": {
+        "en": "Unrelated to the signal.",
+        "vi": "Không liên quan tới tín hiệu."
+      },
+      "D": {
+        "en": "Guardrail metrics are an early signal of injected content or regressions.",
+        "vi": "Metric guardrail là tín hiệu sớm của nội dung bị chèn hoặc lỗi hồi quy."
+      }
+    },
+    "lessonRef": "dp-03-runtime-guardrails",
+    "sources": [
+      "https://www.anthropic.com/engineering/building-effective-agents"
+    ],
+    "reviewedAt": "2026-12-06"
+  }
+]

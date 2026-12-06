@@ -1,0 +1,424 @@
+[
+  {
+    "id": "dp-q-0001",
+    "domain": "dp",
+    "difficulty": 2,
+    "type": "single",
+    "scenario": {
+      "en": "ResearchHub answers \"Q3 B2B revenue\" with last year's figure. Investigation shows the right chunk exists, but chunks don't mention the year, which appears only in each report's title.",
+      "vi": "ResearchHub trả lời \"doanh thu B2B Q3\" bằng số liệu năm trước. Điều tra cho thấy chunk đúng có tồn tại, nhưng chunk không ghi năm — năm chỉ nằm ở tiêu đề báo cáo."
+    },
+    "stem": {
+      "en": "What is the most effective fix?",
+      "vi": "Cách sửa hiệu quả nhất là gì?"
+    },
+    "options": [
+      {
+        "id": "A",
+        "text": {
+          "en": "Switch to a stronger generation model.",
+          "vi": "Đổi sang model sinh câu trả lời mạnh hơn."
+        }
+      },
+      {
+        "id": "B",
+        "text": {
+          "en": "Contextual retrieval: prepend a short, generated description of each chunk's place in its document (report, period, section) before indexing.",
+          "vi": "Contextual retrieval: thêm mô tả ngắn (do model sinh) về vị trí của chunk trong tài liệu (báo cáo, kỳ, mục) trước khi index."
+        }
+      },
+      {
+        "id": "C",
+        "text": {
+          "en": "Increase top-k from 8 to 100.",
+          "vi": "Tăng top-k từ 8 lên 100."
+        }
+      },
+      {
+        "id": "D",
+        "text": {
+          "en": "Tell Claude to prefer the most recent year.",
+          "vi": "Bảo Claude ưu tiên năm gần nhất."
+        }
+      }
+    ],
+    "correct": [
+      "B"
+    ],
+    "explanation": {
+      "A": {
+        "en": "The model never received the right passage.",
+        "vi": "Model chưa bao giờ nhận được đoạn đúng."
+      },
+      "B": {
+        "en": "Restores the context lost by chunking so retrieval can match the year.",
+        "vi": "Khôi phục ngữ cảnh bị mất khi chia chunk để tìm kiếm khớp được năm."
+      },
+      "C": {
+        "en": "Adds noise; still can't distinguish years.",
+        "vi": "Thêm nhiễu; vẫn không phân biệt được năm."
+      },
+      "D": {
+        "en": "Claude can't see which chunk belongs to which year.",
+        "vi": "Claude không thấy chunk nào thuộc năm nào."
+      }
+    },
+    "lessonRef": "dp-01-grounding-rag",
+    "sources": [
+      "https://www.anthropic.com/news/contextual-retrieval"
+    ],
+    "reviewedAt": "2026-12-06"
+  },
+  {
+    "id": "dp-q-0002",
+    "domain": "dp",
+    "difficulty": 1,
+    "type": "single",
+    "scenario": {
+      "en": "Analysts won't reuse figures from ResearchHub because they can't tell which source each sentence came from.",
+      "vi": "Nhà phân tích không dám dùng số liệu từ ResearchHub vì không biết mỗi câu lấy từ nguồn nào."
+    },
+    "stem": {
+      "en": "Which feature addresses this directly?",
+      "vi": "Tính năng nào giải quyết trực tiếp vấn đề này?"
+    },
+    "options": [
+      {
+        "id": "A",
+        "text": {
+          "en": "Enable citations on the document (or search_result) blocks and show the cited passages in the UI.",
+          "vi": "Bật citations trên document (hoặc search_result) block và hiển thị đoạn được trích trong UI."
+        }
+      },
+      {
+        "id": "B",
+        "text": {
+          "en": "Ask Claude to add \"(source: documents)\" at the end.",
+          "vi": "Yêu cầu Claude thêm \"(nguồn: tài liệu)\" ở cuối."
+        }
+      },
+      {
+        "id": "C",
+        "text": {
+          "en": "List all retrieved document titles under the answer.",
+          "vi": "Liệt kê mọi tiêu đề tài liệu đã tìm dưới câu trả lời."
+        }
+      },
+      {
+        "id": "D",
+        "text": {
+          "en": "Lower the temperature.",
+          "vi": "Giảm temperature."
+        }
+      }
+    ],
+    "correct": [
+      "A"
+    ],
+    "explanation": {
+      "A": {
+        "en": "Each claim links to the exact supporting passage.",
+        "vi": "Mỗi khẳng định trỏ tới đoạn nguồn cụ thể."
+      },
+      "B": {
+        "en": "Not verifiable or specific.",
+        "vi": "Không cụ thể và không kiểm chứng được."
+      },
+      "C": {
+        "en": "Doesn't map claims to passages.",
+        "vi": "Không gắn từng khẳng định với đoạn nguồn."
+      },
+      "D": {
+        "en": "Doesn't provide provenance.",
+        "vi": "Không cung cấp nguồn gốc."
+      }
+    },
+    "lessonRef": "dp-01-grounding-rag",
+    "sources": [
+      "https://docs.claude.com/en/docs/build-with-claude/citations"
+    ],
+    "reviewedAt": "2026-12-06"
+  },
+  {
+    "id": "dp-q-0003",
+    "domain": "dp",
+    "difficulty": 2,
+    "type": "single",
+    "scenario": {
+      "en": "When retrieval finds nothing relevant, the assistant still answers from general knowledge, and the answers sound authoritative.",
+      "vi": "Khi tìm kiếm không thấy gì liên quan, trợ lý vẫn trả lời bằng kiến thức chung và nghe rất có thẩm quyền."
+    },
+    "stem": {
+      "en": "What combination best prevents this?",
+      "vi": "Kết hợp nào ngăn điều này tốt nhất?"
+    },
+    "options": [
+      {
+        "id": "A",
+        "text": {
+          "en": "Raise max_tokens so Claude can explain its uncertainty.",
+          "vi": "Tăng max_tokens để Claude giải thích sự không chắc chắn."
+        }
+      },
+      {
+        "id": "B",
+        "text": {
+          "en": "Always retrieve 50 chunks so there is always something.",
+          "vi": "Luôn lấy 50 chunk để luôn có gì đó."
+        }
+      },
+      {
+        "id": "C",
+        "text": {
+          "en": "Fine-tune on the corpus.",
+          "vi": "Fine-tune trên kho tài liệu."
+        }
+      },
+      {
+        "id": "D",
+        "text": {
+          "en": "Explicitly allow and require \"not enough information\" in the prompt, short-circuit in code when retrieval scores are below a threshold, and flag answers without citations.",
+          "vi": "Cho phép và yêu cầu rõ \"không đủ thông tin\" trong prompt, dừng sớm bằng code khi điểm tìm kiếm dưới ngưỡng, và đánh dấu câu trả lời không có citation."
+        }
+      }
+    ],
+    "correct": [
+      "D"
+    ],
+    "explanation": {
+      "A": {
+        "en": "Doesn't stop invention.",
+        "vi": "Không ngăn bịa."
+      },
+      "B": {
+        "en": "Irrelevant chunks encourage forced answers.",
+        "vi": "Chunk không liên quan khuyến khích trả lời gượng ép."
+      },
+      "C": {
+        "en": "Removes verifiability and still allows invention.",
+        "vi": "Mất khả năng kiểm chứng mà vẫn có thể bịa."
+      },
+      "D": {
+        "en": "Combines model guidance with deterministic checks.",
+        "vi": "Kết hợp hướng dẫn model với kiểm tra tất định."
+      }
+    },
+    "lessonRef": "dp-01-grounding-rag",
+    "sources": [
+      "https://docs.claude.com/en/docs/test-and-evaluate/strengthen-guardrails/reduce-hallucinations",
+      "https://docs.claude.com/en/docs/build-with-claude/citations"
+    ],
+    "reviewedAt": "2026-12-06"
+  },
+  {
+    "id": "dp-q-0004",
+    "domain": "dp",
+    "difficulty": 2,
+    "type": "single",
+    "scenario": {
+      "en": "Queries containing product codes like \"SKU-4471\" often miss the right passage, while natural-language questions work well. Search uses embeddings only.",
+      "vi": "Truy vấn chứa mã sản phẩm như \"SKU-4471\" thường trượt đoạn đúng, trong khi câu hỏi bằng ngôn ngữ tự nhiên thì tốt. Tìm kiếm chỉ dùng embedding."
+    },
+    "stem": {
+      "en": "What should the team add?",
+      "vi": "Team nên bổ sung gì?"
+    },
+    "options": [
+      {
+        "id": "A",
+        "text": {
+          "en": "A bigger embedding dimension.",
+          "vi": "Embedding có số chiều lớn hơn."
+        }
+      },
+      {
+        "id": "B",
+        "text": {
+          "en": "Ask users not to use codes.",
+          "vi": "Yêu cầu người dùng đừng dùng mã."
+        }
+      },
+      {
+        "id": "C",
+        "text": {
+          "en": "Hybrid search (BM25 keyword + embeddings) followed by reranking.",
+          "vi": "Tìm kiếm hybrid (từ khoá BM25 + embedding) rồi rerank."
+        }
+      },
+      {
+        "id": "D",
+        "text": {
+          "en": "Put all 8,000 reports in every request.",
+          "vi": "Đưa cả 8.000 báo cáo vào mọi request."
+        }
+      }
+    ],
+    "correct": [
+      "C"
+    ],
+    "explanation": {
+      "A": {
+        "en": "Embeddings still blur exact identifiers.",
+        "vi": "Embedding vẫn làm mờ định danh chính xác."
+      },
+      "B": {
+        "en": "Codes are how analysts search.",
+        "vi": "Mã là cách nhà phân tích tìm kiếm."
+      },
+      "C": {
+        "en": "Keyword matching catches exact codes; reranking orders the merged results.",
+        "vi": "So khớp từ khoá bắt mã chính xác; rerank sắp xếp kết quả gộp."
+      },
+      "D": {
+        "en": "Far beyond practical context and cost.",
+        "vi": "Vượt xa ngữ cảnh và chi phí thực tế."
+      }
+    },
+    "lessonRef": "dp-01-grounding-rag",
+    "sources": [
+      "https://www.anthropic.com/news/contextual-retrieval"
+    ],
+    "reviewedAt": "2026-12-06"
+  },
+  {
+    "id": "dp-q-0005",
+    "domain": "dp",
+    "difficulty": 3,
+    "type": "single",
+    "scenario": {
+      "en": "ResearchHub's only quality metric is a weekly user satisfaction score, which dropped from 4.4 to 3.9. The team can't tell what broke.",
+      "vi": "Chỉ số chất lượng duy nhất của ResearchHub là điểm hài lòng hằng tuần, giảm từ 4,4 xuống 3,9. Team không biết cái gì hỏng."
+    },
+    "stem": {
+      "en": "What evaluation setup should they build?",
+      "vi": "Họ nên dựng hệ thống đánh giá nào?"
+    },
+    "options": [
+      {
+        "id": "A",
+        "text": {
+          "en": "Track satisfaction daily instead of weekly.",
+          "vi": "Theo dõi hài lòng theo ngày thay vì tuần."
+        }
+      },
+      {
+        "id": "B",
+        "text": {
+          "en": "Separate evals: retrieval recall@k against labelled relevant passages, and answer correctness/groundedness (including unanswerable questions), run on every change.",
+          "vi": "Eval tách biệt: recall@k của retrieval so với đoạn liên quan đã gán nhãn, và độ đúng/grounded của câu trả lời (gồm câu không có đáp án), chạy mỗi lần thay đổi."
+        }
+      },
+      {
+        "id": "C",
+        "text": {
+          "en": "Ask an LLM judge for a single 1–10 score.",
+          "vi": "Nhờ LLM judge chấm một điểm 1–10."
+        }
+      },
+      {
+        "id": "D",
+        "text": {
+          "en": "Roll back the last model upgrade.",
+          "vi": "Hoàn tác lần nâng cấp model gần nhất."
+        }
+      }
+    ],
+    "correct": [
+      "B"
+    ],
+    "explanation": {
+      "A": {
+        "en": "More frequent, still not diagnostic.",
+        "vi": "Thường xuyên hơn nhưng vẫn không chẩn đoán được."
+      },
+      "B": {
+        "en": "Localizes failures to search or generation.",
+        "vi": "Khoanh vùng lỗi ở tìm kiếm hay ở sinh câu trả lời."
+      },
+      "C": {
+        "en": "Still blends retrieval and answer quality.",
+        "vi": "Vẫn trộn chất lượng tìm kiếm và câu trả lời."
+      },
+      "D": {
+        "en": "A guess without evidence.",
+        "vi": "Một phỏng đoán không có bằng chứng."
+      }
+    },
+    "lessonRef": "dp-01-grounding-rag",
+    "sources": [
+      "https://www.anthropic.com/news/contextual-retrieval",
+      "https://docs.claude.com/en/docs/test-and-evaluate/strengthen-guardrails/reduce-hallucinations"
+    ],
+    "reviewedAt": "2026-12-06"
+  },
+  {
+    "id": "dp-q-0006",
+    "domain": "dp",
+    "difficulty": 2,
+    "type": "single",
+    "scenario": {
+      "en": "TechMart's returns policy is 30 pages, changes monthly, and every support conversation needs it.",
+      "vi": "Chính sách đổi trả của TechMart dài 30 trang, thay đổi hằng tháng, và mọi hội thoại hỗ trợ đều cần."
+    },
+    "stem": {
+      "en": "What is the simplest sound approach?",
+      "vi": "Cách đơn giản và đúng nhất là gì?"
+    },
+    "options": [
+      {
+        "id": "A",
+        "text": {
+          "en": "Include the full policy in a stable, cached system prompt prefix instead of building a retrieval pipeline.",
+          "vi": "Đưa toàn bộ chính sách vào phần prefix ổn định của system prompt có cache, thay vì dựng pipeline retrieval."
+        }
+      },
+      {
+        "id": "B",
+        "text": {
+          "en": "Build a vector database with chunking and reranking.",
+          "vi": "Dựng vector database với chunking và rerank."
+        }
+      },
+      {
+        "id": "C",
+        "text": {
+          "en": "Fine-tune a model monthly.",
+          "vi": "Fine-tune model hằng tháng."
+        }
+      },
+      {
+        "id": "D",
+        "text": {
+          "en": "Let Claude answer from general knowledge of return policies.",
+          "vi": "Để Claude trả lời từ hiểu biết chung về chính sách đổi trả."
+        }
+      }
+    ],
+    "correct": [
+      "A"
+    ],
+    "explanation": {
+      "A": {
+        "en": "A small corpus fits comfortably in context; caching keeps it cheap.",
+        "vi": "Kho nhỏ vừa thoải mái trong context; caching giữ chi phí thấp."
+      },
+      "B": {
+        "en": "Adds complexity and miss risk for a small document.",
+        "vi": "Thêm phức tạp và rủi ro tìm trượt cho một tài liệu nhỏ."
+      },
+      "C": {
+        "en": "Slow, costly, and unverifiable.",
+        "vi": "Chậm, tốn kém và không kiểm chứng được."
+      },
+      "D": {
+        "en": "Not grounded in TechMart's actual policy.",
+        "vi": "Không dựa trên chính sách thật của TechMart."
+      }
+    },
+    "lessonRef": "dp-01-grounding-rag",
+    "sources": [
+      "https://www.anthropic.com/news/contextual-retrieval"
+    ],
+    "reviewedAt": "2026-12-06"
+  }
+]

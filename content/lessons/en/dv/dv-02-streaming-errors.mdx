@@ -1,0 +1,213 @@
+---
+id: dv-02-streaming-errors
+domain: dv
+title: "Streaming, errors and retries: a chat that never hangs or charges twice"
+summary: "Users waiting for a long answer think the app is frozen; one unhandled 529 breaks the whole chat. This lesson shows how to stream replies, classify API errors, let the SDK retry in the right places, and keep side effects idempotent — using TechMart's support chat."
+minutes: 15
+level: foundations
+project: techmart-support
+sources:
+  - https://docs.claude.com/en/docs/build-with-claude/streaming
+  - https://docs.claude.com/en/api/errors
+  - https://docs.claude.com/en/api/client-sdks
+  - https://docs.claude.com/en/api/rate-limits
+reviewedAt: 2026-12-06
+---
+
+<Section id="tldr">
+
+<TLDR>
+
+- **Stream** when replies can be long: users see the first words after a few hundred ms instead of waiting for the whole reply, and long requests avoid timeouts. Use `client.messages.stream(...)` and `finalMessage()` to get the complete message.
+- **Classify errors:** 4xx errors are about your request (400 bad parameters, 401 bad key, 413 too large) → **don't retry**, fix the code. Transient errors (429 rate limit, 500, 529 overloaded) → **retry with backoff**. The SDK already retries these (2 times by default).
+- Errors can arrive **mid-stream** (after a 200). Your code must handle a half-shown reply.
+- Retries are only safe when **side effects are idempotent**: creating tickets or refunds needs an idempotency key you generate.
+
+</TLDR>
+
+</Section>
+
+<Section id="problem">
+
+<ProjectCase>
+
+TechMart's support chat after its first week:
+
+- Long answers take 15 seconds to appear → customers press send again, creating 2–3 duplicate requests.
+- At peak time there are `529 overloaded_error` responses; the code catches every error and shows "System error", including 400s caused by the team's own bugs.
+- A developer wrote a 5-attempt retry loop **on top of** the SDK's retries → one request becomes up to 15 calls.
+- The `create_ticket` tool runs again after a retry → the customer gets two identical tickets.
+
+</ProjectCase>
+
+</Section>
+
+<Section id="model">
+
+**Error groups and what to do:**
+
+| HTTP | `error.type` | Meaning | Handling |
+|---|---|---|---|
+| 400 | `invalid_request_error` | Bad request (parameters, format) | Don't retry; fix the code |
+| 401 / 403 | `authentication_error` / `permission_error` | Bad key or no permission | Don't retry; alert |
+| 413 | `request_too_large` | Request over the size limit | Don't retry; trim the input |
+| 429 | `rate_limit_error` | Over the rate limit | Retry, honour the `retry-after` header |
+| 500 | `api_error` | Error on Anthropic's side | Retry with backoff |
+| 529 | `overloaded_error` | The API is overloaded | Retry with backoff; consider a fallback |
+
+<Flow
+  steps={[
+    { title: "Send request", sub: "stream" },
+    { title: "Transient error?", sub: "429 · 5xx · 529", accent: true },
+    { title: "SDK retries", sub: "backoff, up to maxRetries" },
+    { title: "Still failing", sub: "friendly message + log request_id" },
+  ]}
+  caption="4xx errors go straight to the log, no retry"
+/>
+
+**After the stream finishes**, still check `stop_reason`: `max_tokens` means the reply was cut off and `refusal` means Claude declined — both need different UI from `end_turn`.
+
+</Section>
+
+<Section id="tradeoffs">
+
+| Decision | Choice | Trade-off |
+|---|---|---|
+| Stream or not | Stream for chat and long replies | More complex UI (half-finished state); short background jobs don't need it |
+| Who retries | Only the SDK (`maxRetries`) | No stacked retry loops; for more resilience raise `maxRetries`, don't add another loop |
+| Timeout | Set `timeout` to the experience you want | Too short cancels valid requests; too long makes users wait |
+| Long 529 episodes | Fall back to another model or queue | Quality may differ; the fallback model needs its own eval |
+| Retry after a partial stream | Show "retrying", resend the whole request | The user sees the reply replaced; never stitch two halves |
+
+</Section>
+
+<Section id="code">
+
+<CodeTabs labels={["TypeScript", "Python"]}>
+
+```ts
+// server/chat-stream.ts
+import Anthropic from "@anthropic-ai/sdk";
+
+// One place controls retries: the SDK. 3 retries with exponential backoff, 60 s per attempt.
+const client = new Anthropic({ maxRetries: 3, timeout: 60_000 });
+
+export async function streamReply(
+  messages: Anthropic.MessageParam[],
+  send: (event: { type: "delta"; text: string } | { type: "done"; stop: string } | { type: "error"; retryable: boolean }) => void,
+) {
+  try {
+    const stream = client.messages.stream({
+      model: "claude-opus-5-5",
+      max_tokens: 2048,
+      system: SYSTEM,
+      messages,
+    });
+
+    stream.on("text", (text) => send({ type: "delta", text })); // first words appear fast
+
+    const final = await stream.finalMessage(); // also throws if an error arrives mid-stream
+    log.info("chat_done", { requestId: final._request_id, stop: final.stop_reason, usage: final.usage });
+    send({ type: "done", stop: final.stop_reason ?? "end_turn" }); // UI handles max_tokens / refusal
+    return final;
+  } catch (err) {
+    if (err instanceof Anthropic.APIError) {
+      // Reaching here means the SDK already retried what was retryable
+      const retryable = err.status === 429 || err.status === 529 || (err.status ?? 0) >= 500;
+      log.error("chat_failed", { status: err.status, requestId: err.requestID, retryable });
+      send({ type: "error", retryable }); // "Busy, try again" vs. an alert for our own bug
+      return null;
+    }
+    throw err; // not an API error: a bug in our code
+  }
+}
+
+// Side effects must be idempotent: the same key never creates two tickets
+export async function createTicket(conversationId: string, toolUseId: string, body: TicketInput) {
+  return tickets.create({ ...body, idempotencyKey: `${conversationId}:${toolUseId}` });
+}
+```
+
+```python
+# server/chat_stream.py
+import logging
+
+import anthropic
+
+log = logging.getLogger("chat")
+client = anthropic.Anthropic(max_retries=3, timeout=60.0)  # the SDK is the only retry layer
+
+
+def stream_reply(messages: list[dict], send) -> anthropic.types.Message | None:
+    try:
+        with client.messages.stream(
+            model="claude-opus-5-5", max_tokens=2048, system=SYSTEM, messages=messages
+        ) as stream:
+            for text in stream.text_stream:
+                send({"type": "delta", "text": text})
+            final = stream.get_final_message()
+        log.info("chat_done request_id=%s stop=%s", final._request_id, final.stop_reason)
+        send({"type": "done", "stop": final.stop_reason})
+        return final
+    except anthropic.APIStatusError as err:
+        retryable = err.status_code in (429, 529) or err.status_code >= 500
+        log.error("chat_failed status=%s request_id=%s", err.status_code, err.request_id)
+        send({"type": "error", "retryable": retryable})
+        return None
+    except anthropic.APIConnectionError:
+        log.error("chat_failed network/timeout")
+        send({"type": "error", "retryable": True})
+        return None
+
+
+def create_ticket(conversation_id: str, tool_use_id: str, body: dict):
+    return tickets.create(**body, idempotency_key=f"{conversation_id}:{tool_use_id}")
+```
+
+</CodeTabs>
+
+- **A single retry layer** (the SDK). For more resilience, raise `maxRetries`.
+- **Separate errors the user can retry** from errors caused by your bugs.
+- **An idempotency key** tied to `tool_use.id` → a rerun never creates a second ticket.
+
+</Section>
+
+<Section id="failures">
+
+| Common bug | Symptom | How to spot it | Fix |
+|---|---|---|---|
+| Long replies not streamed | Users resend, duplicate requests | Duplicates in logs | Stream + disable send while replying |
+| Retrying every error | 400s repeat pointlessly, cost money | Retries on 4xx codes | Retry only 429/5xx/529 |
+| Stacked retry loops | Call count multiplies under load | Calls per request | One layer: the SDK's `maxRetries` |
+| Ignoring mid-stream errors | UI stuck on half a sentence | Errors after a 200 | Catch around `finalMessage()` |
+| Non-idempotent side effects | Duplicate tickets/refunds | Duplicate records | Idempotency keys |
+
+</Section>
+
+<Section id="checklist">
+
+- [ ] Are long replies streamed, with `finalMessage()` for the final result?
+- [ ] Are only transient errors (429, 5xx, 529) retried, in a single retry layer?
+- [ ] Are mid-stream errors caught, with a clear UI state?
+- [ ] Is `stop_reason` handled after the stream ends?
+- [ ] Does every side effect have an idempotency key?
+
+</Section>
+
+<Section id="examTips">
+
+<Callout kind="warn" title="Common traps">
+
+- **529 / 429 / 500** → retry with backoff. **400 / 401 / 413** → fix the request; retrying is pointless.
+- "Long requests time out" → **stream**, not more retries.
+- "Retries create duplicate records" → **idempotency keys**, not zero retries.
+
+</Callout>
+
+</Section>
+
+<Section id="quiz">
+
+<Quiz ids={["dv-q-0007", "dv-q-0008", "dv-q-0009", "dv-q-0010", "dv-q-0011", "dv-q-0012"]} />
+
+</Section>

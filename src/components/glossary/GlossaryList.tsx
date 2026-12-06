@@ -8,9 +8,10 @@ import type { ClientGlossaryEntry } from "@/lib/content/loaders";
 /** Accent-insensitive match so "tac vu" finds "tác vụ". */
 const norm = (s: string) => s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/đ/gi, "d").toLowerCase();
 
-const DOMAINS = ["d1", "d2", "d3", "d4", "d5"] as const;
-
-export function GlossaryList({ entries }: { entries: ClientGlossaryEntry[] }) {
+export function GlossaryList({ entries, groups }: { entries: ClientGlossaryEntry[]; groups: { id: string; title: string }[] }) {
+  // Only content groups that actually have terms get a filter chip.
+  const DOMAINS = groups.filter((g) => entries.some((e) => e.domain === g.id)).map((g) => g.id);
+  const titleOf = (id: string) => groups.find((g) => g.id === id)?.title;
   const t = useTranslations("glossary");
   const [q, setQ] = useState("");
   const [domain, setDomain] = useState<string | null>(null);
@@ -34,6 +35,7 @@ export function GlossaryList({ entries }: { entries: ClientGlossaryEntry[] }) {
             key={d ?? "all"}
             aria-pressed={domain === d}
             onClick={() => setDomain(d)}
+            title={d ? titleOf(d) : undefined}
             className={`rounded-md border px-2.5 py-1 ${domain === d ? "border-accent bg-accent-soft font-semibold" : "border-border text-muted hover:text-fg"}`}
           >
             {d ? d.toUpperCase() : t("all")}

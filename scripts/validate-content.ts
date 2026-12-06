@@ -1,29 +1,32 @@
 /**
  * Content gate run in CI and before build:
- *  - blueprint, lesson frontmatter and question bank match their schemas
- *  - every lesson exists in BOTH locales (or neither)
+ *  - certs.json, lesson frontmatter and question bank match their schemas
+ *  - every lesson exists in BOTH locales (or neither, then it is reported as planned)
  *  - every lesson contains all 9 template sections, in order (labs: the 4 lab sections)
  *  - every lab has a valid content/labs/{id}.json and renders <DesignReview />
  *  - every <Quiz ids=[...]> refers to existing questions; same quiz in both locales
- *  - every question's lessonRef is in the blueprint
+ *  - every question's lessonRef belongs to at least one certification
+ *  - every certification has at least `exam.questionCount` questions from published lessons
  */
 import fs from "node:fs";
 import path from "node:path";
 import matter from "gray-matter";
-import blueprintJson from "../content/exam-blueprint.json";
-import { ExamBlueprint, Glossary, Lab, LessonFrontmatter, QuestionBank, LOCALES, sectionsFor } from "../src/lib/content/schemas";
+import certsJson from "../content/certs.json";
+import { CertsFile, Glossary, Lab, LessonFrontmatter, QuestionBank, LOCALES, groupOf, lessonKind, sectionsFor } from "../src/lib/content/schemas";
 
 const root = path.join(__dirname, "..", "content");
 const errors: string[] = [];
+const warnings: string[] = [];
 const fail = (m: string) => errors.push(m);
 
-const bp = ExamBlueprint.safeParse(blueprintJson);
-if (!bp.success) {
-  console.error(bp.error.format());
+const cf = CertsFile.safeParse(certsJson);
+if (!cf.success) {
+  console.error(cf.error.issues.map((i) => `${i.path.join(".")} ${i.message}`).join("\n"));
   process.exit(1);
 }
-const blueprint = bp.data;
-const planned = new Set(blueprint.domains.flatMap((d) => d.lessons.map((l) => l.id)));
+const catalog = cf.data;
+const planned = new Set(catalog.certs.flatMap((c) => c.domains.flatMap((d) => d.lessons)));
+const questionsByLesson = new Map<string, number>();
 
 // Questions
 const questionIds = new Set<string>();
@@ -38,7 +41,8 @@ for (const f of fs.readdirSync(qDir).filter((f) => f.endsWith(".json"))) {
   for (const q of parsed.data) {
     if (questionIds.has(q.id)) fail(`duplicate question id ${q.id}`);
     questionIds.add(q.id);
-    if (!planned.has(q.lessonRef)) fail(`${q.id}: lessonRef ${q.lessonRef} is not in the blueprint`);
+    if (!planned.has(q.lessonRef)) fail(`${q.id}: lessonRef ${q.lessonRef} is not in any certification`);
+    questionsByLesson.set(q.lessonRef, (questionsByLesson.get(q.lessonRef) ?? 0) + 1);
     if (q.correct.length === 1) correctPositions.set(q.correct[0], (correctPositions.get(q.correct[0]) ?? 0) + 1);
   }
 }
@@ -50,17 +54,24 @@ for (const [letter, n] of correctPositions) {
 
 // Lessons
 let published = 0;
+const publishedIds = new Set<string>();
 const mdxFiles: string[] = [];
-for (const d of blueprint.domains) {
-  for (const l of d.lessons) {
+for (const id of planned) {
+  const l = { id, kind: lessonKind(id) };
+  const d = { id: groupOf(id) };
+  {
     const files = LOCALES.map((loc) => path.join(root, "lessons", loc, d.id, `${l.id}.mdx`));
     const exists = files.map((f) => fs.existsSync(f));
-    if (exists.every((e) => !e)) continue;
+    if (exists.every((e) => !e)) {
+      warnings.push(`${l.id}: planned, not written yet`);
+      continue;
+    }
     if (!exists.every(Boolean)) {
       fail(`${l.id}: missing locale ${LOCALES.filter((_, i) => !exists[i]).join(", ")}`);
       continue;
     }
     published++;
+    publishedIds.add(l.id);
     const quizzes: string[] = [];
     files.forEach((file, i) => {
       const { data, content } = matter(fs.readFileSync(file, "utf8"));
@@ -97,7 +108,7 @@ for (const d of blueprint.domains) {
         else {
           if (lab.data.id !== l.id || lab.data.domain !== d.id) fail(`${labFile}: id/domain mismatch`);
           for (const f of lab.data.findings)
-            if (f.lessonRef && !planned.has(f.lessonRef)) fail(`${labFile}: ${f.id} lessonRef ${f.lessonRef} not in blueprint`);
+            if (f.lessonRef && !planned.has(f.lessonRef)) fail(`${labFile}: ${f.id} lessonRef ${f.lessonRef} not in any certification`);
         }
       }
     }
@@ -114,8 +125,15 @@ else {
     const k = e.term.toLowerCase();
     if (terms.has(k)) fail(`glossary: duplicate term ${e.term}`);
     terms.add(k);
-    if (e.lessonRef && !planned.has(e.lessonRef)) fail(`glossary: ${e.term} lessonRef ${e.lessonRef} not in blueprint`);
+    if (e.lessonRef && !planned.has(e.lessonRef)) fail(`glossary: ${e.term} lessonRef ${e.lessonRef} not in any certification`);
   }
+}
+
+// Each certification needs enough questions (from published lessons) for a full mock exam
+for (const c of catalog.certs) {
+  const ids = c.domains.flatMap((d) => d.lessons).filter((l) => publishedIds.has(l));
+  const n = ids.reduce((s, l) => s + (questionsByLesson.get(l) ?? 0), 0);
+  if (n < c.exam.questionCount) fail(`${c.id}: only ${n} questions from published lessons, a mock exam needs ${c.exam.questionCount}`);
 }
 
 (async () => {
@@ -134,5 +152,8 @@ else {
     console.error(`✗ Content validation failed (${errors.length}):\n- ` + errors.join("\n- "));
     process.exit(1);
   }
-  console.log(`✓ Content OK — ${published} published lessons, ${questionIds.size} questions, ${gl.success ? gl.data.length : 0} glossary terms, ${planned.size} planned items.`);
+  if (warnings.length) console.warn(`! ${warnings.length} warning(s):\n- ` + warnings.join("\n- "));
+  console.log(
+    `✓ Content OK — ${catalog.certs.length} certifications, ${published}/${planned.size} lessons published, ${questionIds.size} questions, ${gl.success ? gl.data.length : 0} glossary terms.`,
+  );
 })();

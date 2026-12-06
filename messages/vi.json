@@ -1,7 +1,7 @@
 {
   "meta": {
-    "title": "ClaudeCert Prep — Ôn thi Claude Certified Architect",
-    "description": "Học trước, thi sau: lộ trình ôn thi Claude Certified Architect – Foundations cho senior developer, song ngữ Việt – Anh."
+    "title": "ClaudeCert Prep — Ôn thi chứng chỉ Claude cho developer & architect",
+    "description": "Học trước, thi sau: lộ trình học và thi thử 4 chứng chỉ Claude (Developer, Architect – Foundations & Professional), song ngữ Việt – Anh."
   },
   "nav": {
     "home": "Trang chủ",
@@ -13,32 +13,36 @@
     "glossary": "Thuật ngữ"
   },
   "home": {
-    "eyebrow": "Claude Certified Architect – Foundations",
-    "title": "Học như một senior. Thi khi đã sẵn sàng.",
-    "subtitle": "30 bài single page xoay quanh 4 hệ thống production: quyết định thiết kế, trade-off, failure mode và code chạy được. Song ngữ Việt – Anh.",
+    "eyebrow": "Chứng chỉ Claude cho developer & architect",
+    "title": "Chọn chứng chỉ. Học dễ hiểu. Thi khi đã sẵn sàng.",
+    "subtitle": "Lộ trình học và thi thử cho 4 chứng chỉ Claude, bám tài liệu chính thức. Mỗi bài giải thích bằng lời đơn giản, có ví dụ từ dự án thật và code chạy được. Song ngữ Việt – Anh.",
     "start": "Bắt đầu học",
     "continue": "Tiếp tục: {title}",
     "pathTitle": "Lộ trình: học trước, thi sau",
     "step1": "Học bài single page",
-    "step1Body": "Mỗi bài 15–25 phút, 9 phần cố định từ bài toán production đến checklist review.",
+    "step1Body": "Mỗi bài 15–25 phút: giải thích đơn giản, ví dụ dự án thật, code, lỗi hay gặp, mẹo thi.",
     "step2": "Quiz & Design Review Lab",
     "step2Body": "Câu hỏi tình huống ngay cuối bài; lab tìm lỗi thiết kế cuối mỗi domain.",
     "step3": "Thi thử",
-    "step3Body": "Mở khi bạn hoàn thành 80% bài học. 60 câu, thang 100–1000, đậu 720.",
+    "step3Body": "Mở khi bạn hoàn thành 80% lộ trình của chứng chỉ. 60 câu, thang 100–1000, đạt từ 720.",
     "domainsTitle": "5 domain của kỳ thi",
     "progress": "Đã học {done}/{total} bài",
     "installTitle": "Dùng trên điện thoại",
-    "installBody": "Trên iPhone: mở bằng Safari → Chia sẻ → “Thêm vào MH chính”. Trên Android: Chrome → menu ⋮ → “Cài đặt ứng dụng”."
+    "installBody": "Trên iPhone: mở bằng Safari → Chia sẻ → “Thêm vào MH chính”. Trên Android: Chrome → menu ⋮ → “Cài đặt ứng dụng”.",
+    "pickTitle": "Chọn chứng chỉ",
+    "pickHint": "Mỗi chứng chỉ có lộ trình và đề thi thử riêng. Bài học dùng chung được tính tiến độ cho mọi chứng chỉ.",
+    "officialNote": "Ôn tập không chính thức. Trọng số domain theo exam guide có hiệu lực từ 7/12/2026 (tổng hợp từ nguồn công khai)."
   },
   "learn": {
-    "title": "Lộ trình học",
+    "title": "Học",
     "subtitle": "Học tuần tự theo domain: đọc từng bài, tự kiểm tra bằng quiz, kết thúc domain bằng lab Design Review — rồi mới thi thử.",
     "weight": "Trọng số {weight}%",
     "minutes": "{minutes} phút",
     "comingSoon": "Sắp ra mắt",
     "done": "Đã học",
     "lab": "Lab",
-    "lessonsCount": "{count} bài"
+    "lessonsCount": "{count} bài",
+    "pickIntro": "Chọn chứng chỉ để xem lộ trình học."
   },
   "lesson": {
     "sections": {
@@ -65,7 +69,13 @@
     "sources": "Nguồn tham khảo",
     "reviewed": "Rà soát lần cuối: {date}",
     "project": "Dự án",
-    "level": "Mức độ: Senior"
+    "level": "Mức độ: Senior",
+    "levels": {
+      "senior": "Mức độ: Senior",
+      "foundations": "Mức độ: Foundations",
+      "professional": "Mức độ: Professional"
+    },
+    "inCerts": "Thuộc chứng chỉ"
   },
   "quiz": {
     "question": "Câu {n}/{total}",
@@ -87,7 +97,7 @@
     "unlockAnyway": "Tôi đã có kinh nghiệm — mở thi ngay",
     "unlockWarning": "Bạn sẽ bỏ qua lộ trình học. Kết quả thi sẽ phản ánh kinh nghiệm hiện có, không phải nội dung đã học.",
     "unlocked": "Đã mở khóa",
-    "goLearn": "Quay lại học",
+    "goLearn": "Học lộ trình {code}",
     "setupIntro": "Hai chế độ: thi thử mô phỏng đề thật, và luyện tập theo domain với giải thích ngay sau mỗi câu.",
     "mockTitle": "Thi thử",
     "mockBody": "{count} câu · {minutes} phút · thang điểm {min}–{max}, đạt từ {pass}. Chỉ xem đáp án sau khi nộp bài.",
@@ -143,7 +153,12 @@
     "retryWrong": "Luyện lại câu sai ({n})",
     "newAttempt": "Làm lượt mới",
     "scoreDisclaimer": "Điểm quy đổi tuyến tính chỉ để tham khảo; đề thật có cách quy đổi riêng.",
-    "allCorrect": "Không có câu sai. Tuyệt vời!"
+    "allCorrect": "Không có câu sai. Tuyệt vời!",
+    "pickIntro": "Chọn chứng chỉ để luyện tập hoặc thi thử. Mỗi chứng chỉ mở thi khi bạn học xong 80% lộ trình của nó.",
+    "titleFor": "Thi thử {code}",
+    "otherAttempt": "Bạn đang có một lượt {mode} dở của {code}.",
+    "continueOther": "Tiếp tục lượt đó",
+    "discardOther": "Huỷ lượt đó và bắt đầu ở đây"
   },
   "footer": {
     "disclaimer": "Tài liệu ôn tập không chính thức, không liên kết với Anthropic. Câu hỏi do dự án tự biên soạn.",
@@ -206,6 +221,33 @@
     "resetConfirm": "Xoá tiến độ học và lịch sử thi trên thiết bị này? Không thể hoàn tác.",
     "resetYes": "Xoá",
     "cancel": "Huỷ",
-    "comingSoon": "{n} bài sắp ra mắt"
+    "comingSoon": "{n} bài sắp ra mắt",
+    "certLabel": "Chứng chỉ"
+  },
+  "cert": {
+    "role": {
+      "developer": "Developer",
+      "architect": "Architect"
+    },
+    "level": {
+      "foundations": "Foundations",
+      "professional": "Professional"
+    },
+    "audience": "Dành cho",
+    "experience": "Kinh nghiệm gợi ý",
+    "examInfo": "Đề thi thử",
+    "examFormat": "{count} câu · {minutes} phút · đạt {pass}/{max}",
+    "lessons": "{count} bài học",
+    "domains": "{count} domain",
+    "open": "Xem lộ trình",
+    "learnPath": "Lộ trình học",
+    "takeExam": "Thi thử {code}",
+    "pathIntro": "Học theo thứ tự domain. Bài có nhãn “Dùng chung” cũng thuộc chứng chỉ khác — học một lần là đủ.",
+    "shared": "Dùng chung",
+    "current": "Đang học",
+    "switch": "Đổi chứng chỉ",
+    "official": "Trang chứng chỉ chính thức",
+    "weightsNote": "Trọng số theo exam guide có hiệu lực từ 7/12/2026, tổng hợp từ nguồn công khai; exam guide chính thức chỉ phát cho thành viên Claude Partner Network.",
+    "progress": "Đã học {done}/{total} bài"
   }
 }

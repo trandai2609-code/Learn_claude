@@ -1,0 +1,214 @@
+---
+id: dp-01-grounding-rag
+domain: dp
+title: "Grounding & RAG: answers based on documents, with citations"
+summary: "A confident wrong answer is the most expensive failure of a knowledge app. This lesson shows how to put the right documents into context (retrieval), make Claude answer with citations, allow 'I don't know', and evaluate retrieval separately from answering — using the ResearchHub research assistant."
+minutes: 20
+level: professional
+project: researchhub
+sources:
+  - https://docs.claude.com/en/docs/build-with-claude/citations
+  - https://docs.claude.com/en/docs/build-with-claude/search-results
+  - https://www.anthropic.com/news/contextual-retrieval
+  - https://docs.claude.com/en/docs/test-and-evaluate/strengthen-guardrails/reduce-hallucinations
+reviewedAt: 2026-12-06
+---
+
+<Section id="tldr">
+
+<TLDR>
+
+- **Grounding** = the answer relies only on sources you provide. **RAG** = find the relevant document passages and put them in the prompt.
+- RAG quality depends on **retrieval** first: if the right passage isn't found, no model can answer correctly. **Contextual retrieval** (adding a sentence or two of context to each chunk before indexing) plus **hybrid search** (keywords + embeddings) and **reranking** sharply reduces missed retrievals.
+- Turn on **citations** (on document blocks or search_result blocks): every claim points to a specific source passage the user can check.
+- Allow and **encourage "not enough information"** when the sources don't answer the question.
+- **Evaluate two layers:** retrieval (is the right passage in the top-k?) and answer (correct, cited, nothing invented).
+
+</TLDR>
+
+</Section>
+
+<Section id="problem">
+
+<ProjectCase>
+
+ResearchHub lets analysts ask questions over 8,000 internal reports. After a month:
+
+- "Q3 B2B revenue" returns **last year's Q3** figure — the chunk doesn't mention the year because the year is in the document title.
+- When no source is found, the assistant answers from general knowledge, very convincingly.
+- Users can't tell which sentence came from where → they won't use the numbers in their reports.
+- The team only measures overall satisfaction and can't tell whether failures come from search or from answering.
+
+</ProjectCase>
+
+</Section>
+
+<Section id="model">
+
+<Flow
+  steps={[
+    { title: "Index", sub: "chunk + chunk context", accent: true },
+    { title: "Retrieve", sub: "hybrid: BM25 + embeddings" },
+    { title: "Rerank", sub: "keep the best top-k" },
+    { title: "Generate", sub: "citations on; 'I don't know' allowed", accent: true },
+    { title: "Eval", sub: "recall@k + answer correctness" },
+  ]}
+  caption="Most RAG failures are search failures, not model failures"
+/>
+
+| Technique | Solves | ResearchHub example |
+|---|---|---|
+| Contextual chunks | Chunks lose context (year, company, section) | Prefix "Q3/2026 report, B2B segment…" to the chunk |
+| Hybrid search | Embeddings miss codes/numbers; keywords miss phrasing | Find "SKU-4471" and "wholesale revenue" |
+| Rerank | Top-k full of near-misses | Keep the best 8 of 50 |
+| Citations | Nothing can be verified | Every figure points to a passage in a report |
+| Allow "I don't know" | Invention when sources are missing | "No Q3/2026 figure found in the documents" |
+
+</Section>
+
+<Section id="tradeoffs">
+
+| Decision | Choice | Trade-off |
+|---|---|---|
+| RAG vs putting the whole corpus in context (1M tokens) | Small, stable corpus → include it + caching; large/changing → RAG | Big context is simple but costs tokens every turn; RAG is more complex but scales |
+| Chunk size | A few hundred tokens with overlap | Small → precise but loses context; large → more noise |
+| Contextual retrieval | Generate chunk context with Claude at index time | One-off indexing cost (reduced by caching the document) |
+| Citations | On for every answer with figures | Slightly longer output; much more trust |
+| top-k | 5–20 after rerank | Too few → misses; too many → noise and tokens |
+
+</Section>
+
+<Section id="code">
+
+<CodeTabs labels={["TypeScript", "Python"]}>
+
+```ts
+// research/answer.ts — grounded answer with citations
+import Anthropic from "@anthropic-ai/sdk";
+
+const client = new Anthropic({ maxRetries: 3 });
+
+type Chunk = { docId: string; title: string; text: string; score: number };
+
+export async function answer(question: string) {
+  const candidates = await hybridSearch(question, { k: 50 });  // BM25 + embeddings over contextualized chunks
+  const top: Chunk[] = await rerank(question, candidates, 8);
+
+  if (top.length === 0 || top[0].score < MIN_SCORE) {
+    return { text: "No relevant documents found.", citations: [], grounded: false };
+  }
+
+  const res = await client.messages.create({
+    model: "claude-opus-5-5",
+    max_tokens: 2048,
+    system:
+      "Answer only from the provided documents. Cite every factual claim. " +
+      "If the documents don't contain the answer, say exactly what is missing instead of guessing.",
+    messages: [
+      {
+        role: "user",
+        content: [
+          // Each chunk becomes a document block with citations enabled
+          ...top.map((c) => ({
+            type: "document" as const,
+            source: { type: "text" as const, media_type: "text/plain" as const, data: c.text },
+            title: c.title,
+            citations: { enabled: true },
+          })),
+          { type: "text" as const, text: question },
+        ],
+      },
+    ],
+  });
+
+  // Text blocks carry a citations array pointing at the cited passages
+  const parts = res.content.filter((b): b is Anthropic.TextBlock => b.type === "text");
+  const citations = parts.flatMap((p) => p.citations ?? []);
+
+  log.info("rag_answer", {
+    requestId: res._request_id,
+    retrieved: top.map((c) => c.docId),
+    citationCount: citations.length,
+  });
+  return { text: parts.map((p) => p.text).join(""), citations, grounded: citations.length > 0 };
+}
+```
+
+```python
+# research/answer.py
+import anthropic
+
+client = anthropic.Anthropic(max_retries=3)
+
+
+def answer(question: str) -> dict:
+    top = rerank(question, hybrid_search(question, k=50), 8)
+    if not top or top[0].score < MIN_SCORE:
+        return {"text": "No relevant documents found.", "citations": [], "grounded": False}
+
+    res = client.messages.create(
+        model="claude-opus-5-5",
+        max_tokens=2048,
+        system=("Answer only from the provided documents. Cite every factual claim. "
+                "If the documents don't contain the answer, say exactly what is missing instead of guessing."),
+        messages=[{
+            "role": "user",
+            "content": [
+                *[{"type": "document",
+                   "source": {"type": "text", "media_type": "text/plain", "data": c.text},
+                   "title": c.title,
+                   "citations": {"enabled": True}} for c in top],
+                {"type": "text", "text": question},
+            ],
+        }],
+    )
+    parts = [b for b in res.content if b.type == "text"]
+    citations = [c for p in parts for c in (p.citations or [])]
+    return {"text": "".join(p.text for p in parts), "citations": citations, "grounded": bool(citations)}
+```
+
+</CodeTabs>
+
+**At index time** (contextual retrieval): for each chunk, call Claude once to write 1–2 sentences on "where this chunk sits in the document", keeping the full document in a cached prefix to keep cost low, then index `context + chunk` for both BM25 and embeddings.
+
+</Section>
+
+<Section id="failures">
+
+| Common bug | Symptom | How to spot it | Fix |
+|---|---|---|---|
+| Chunks without context | Right number, wrong year/segment | recall@k on time-bound questions | Contextual retrieval |
+| Embeddings only | Misses product codes, IDs | Queries with codes fail | Hybrid + rerank |
+| No "I don't know" allowed | Invention when sources are missing | Unanswerable test questions | Clear instruction + citation check |
+| No citations | Users don't trust figures | User feedback | Enable citations |
+| One blended eval | Can't tell where it fails | Causes can't be separated | Measure retrieval and answers separately |
+
+</Section>
+
+<Section id="checklist">
+
+- [ ] Are chunks enriched with context before indexing?
+- [ ] Is search hybrid + reranked, with a minimum score threshold?
+- [ ] Are citations enabled and shown to users?
+- [ ] Does the prompt allow, and require, saying what's missing?
+- [ ] Does the eval include recall@k for retrieval and correctness for answers, including unanswerable questions?
+
+</Section>
+
+<Section id="examTips">
+
+<Callout kind="warn" title="Common traps">
+
+- Wrong answer because **the right passage wasn't retrieved** → fix retrieval (contextual chunks, hybrid, rerank), not the model.
+- "Users need to verify" → **citations**.
+- "The assistant invents answers without sources" → allow **"I don't know"** + check groundedness in code.
+
+</Callout>
+
+</Section>
+
+<Section id="quiz">
+
+<Quiz ids={["dp-q-0001", "dp-q-0002", "dp-q-0003", "dp-q-0004", "dp-q-0005", "dp-q-0006"]} />
+
+</Section>

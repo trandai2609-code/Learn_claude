@@ -76,3 +76,19 @@ Thứ tự: D1 → D2 → D3 → D4 → D5 (mỗi domain: bài học → quiz �
 1. **Stack**: Next.js + TypeScript (đề xuất)?
 2. **Exam mở khóa mềm ≥ 80%** (có nút bỏ qua) — hay khóa cứng?
 3. **AI Tutor** ở P4: có làm không?
+
+---
+
+## P5 — v2: theo từng chứng chỉ (2026-12-06)
+
+Thiết kế: [05-MULTI-CERT.md](05-MULTI-CERT.md)
+
+- [x] Nút **Trang chủ** trên header và thanh điều hướng mobile
+- [x] `content/certs.json` + schema + loader; bỏ `exam-blueprint.json`
+- [x] Route `/cert/{id}`, `/cert/{id}/exam`; `/learn`, `/exam`, trang chủ thành bộ chọn chứng chỉ
+- [x] Store v2: `activeCert`, `unlockedCerts`, `certId` trong lượt thi (có migrate)
+- [x] Tiến độ theo từng chứng chỉ; breadcrumb + bài trước/sau theo chứng chỉ đang học
+- [x] Validator v2 (trọng số, bài đã xuất bản, ≥ 60 câu / chứng chỉ)
+- [x] 12 bài mới (dv-01..04, dp-01..04, ap-01..04) × 2 ngôn ngữ + 72 câu hỏi
+- [x] Build, kiểm tra mobile, commit + push GitHub
+

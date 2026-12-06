@@ -1,0 +1,222 @@
+---
+id: dp-04-cost-latency
+domain: dp
+title: "Cost and latency: measure first, then tune"
+summary: "Cost and latency come from input tokens, output tokens and how you send requests. This lesson walks through the levers in 'free first, trade-offs later' order: prompt caching, trimming input, Message Batches for non-urgent work, streaming, effort, model routing and fast mode — with InvoiceExtract as the example."
+minutes: 20
+level: professional
+project: invoice-extract
+sources:
+  - https://docs.claude.com/en/docs/build-with-claude/prompt-caching
+  - https://docs.claude.com/en/docs/build-with-claude/batch-processing
+  - https://docs.claude.com/en/docs/about-claude/pricing
+  - https://docs.claude.com/en/docs/build-with-claude/effort
+  - https://docs.claude.com/en/docs/build-with-claude/token-counting
+reviewedAt: 2026-12-06
+---
+
+<Section id="tldr">
+
+<TLDR>
+
+- **Measure first:** log `usage` (input, output, cache read/write) per step and per feature. Without it you don't know where the money goes.
+- **"Free" levers (no quality loss):** prompt caching for repeated prefixes; trimming unneeded input (tool payloads, old history); the **Message Batches API** for non-urgent work — 50% off, results within 24 hours (available on the Claude API and Claude Platform on AWS).
+- **Levers with trade-offs (need evals):** lower effort, route to a smaller model, cap output.
+- **Latency:** streaming cuts time to first token; lower effort and smaller models cut total time; **fast mode** (Opus 5.5 on the Claude API) gives faster output at a higher price.
+
+</TLDR>
+
+</Section>
+
+<Section id="problem">
+
+<ProjectCase>
+
+InvoiceExtract's API bill doubled in two months. Analysing `usage` shows:
+
+- A 12,000-token system prompt (instructions + 40 examples) is resent with every request; `cache_read_input_tokens` is always 0 because the prompt starts with **the current time**.
+- Month-end reconciliation (300,000 invoices) runs through the synchronous API overnight, though nobody needs the results before the next morning.
+- The classification step uses Opus at high effort.
+- The "upload invoice" screen waits 9 seconds before showing the first result.
+
+</ProjectCase>
+
+</Section>
+
+<Section id="model">
+
+**Order of levers:**
+
+| # | Lever | Reduces | Trade-off | InvoiceExtract example |
+|---|---|---|---|---|
+| 1 | Prompt caching | Repeated input cost, latency | Prefix must be byte-for-byte stable | Move the timestamp out of the prefix, put `cache_control` after the examples |
+| 2 | Trim input | Input tokens | Must pick the right fields | Send OCR text instead of all metadata |
+| 3 | Message Batches | 50% of the price | Asynchronous, up to 24 hours | Month-end reconciliation |
+| 4 | Streaming | Time to first token | More complex UI | The upload screen |
+| 5 | Lower effort | Output tokens, time | May reduce thoroughness → eval | Classification: low effort |
+| 6 | Smaller model | Price per token | Quality → eval | Classification: Haiku |
+| 7 | Fast mode | Output generation time | Higher price | Only for interactive paths that need speed |
+
+<Flow
+  steps={[
+    { title: "Measure usage", sub: "per step, per feature" },
+    { title: "Free levers", sub: "cache · trim input · batch", accent: true },
+    { title: "Trade-off levers", sub: "effort · model · output", accent: true },
+    { title: "Eval", sub: "confirm quality held" },
+  ]}
+  caption="Every change with a trade-off goes through an eval"
+/>
+
+</Section>
+
+<Section id="tradeoffs">
+
+| Decision | Choice | Trade-off |
+|---|---|---|
+| Where dynamic content goes | After the cache breakpoint (end of the prompt) | Needs a clearly structured prompt |
+| Batch or synchronous | Batch for anything that can wait a few hours | Asynchronous result handling and per-item errors |
+| `max_tokens` | Set to real needs | A high cap costs nothing; only actual output costs |
+| Fast mode | Only interactive paths that need speed | Much higher price; never for background jobs |
+| Counting tokens | Token counting endpoint before big requests | One extra call; avoids 413s and estimates cost |
+
+</Section>
+
+<Section id="code">
+
+<CodeTabs labels={["TypeScript", "Python"]}>
+
+```ts
+// invoices/cost.ts
+import Anthropic from "@anthropic-ai/sdk";
+
+const client = new Anthropic({ maxRetries: 3 });
+
+// 1) Stable, cacheable prefix: instructions + examples. Nothing dynamic before the breakpoint.
+const SYSTEM: Anthropic.TextBlockParam[] = [
+  { type: "text", text: EXTRACTION_INSTRUCTIONS },
+  { type: "text", text: FORTY_EXAMPLES, cache_control: { type: "ephemeral" } },
+];
+
+export async function extractInteractive(ocrText: string, onText: (t: string) => void) {
+  // 4) Streaming for the upload screen: first fields show up quickly
+  const stream = client.messages.stream({
+    model: "claude-sonnet-5-5",
+    max_tokens: 4096,
+    output_config: { effort: "medium" },
+    system: SYSTEM,
+    // Dynamic data goes after the cached prefix (today's date included, if needed)
+    messages: [{ role: "user", content: `<invoice>${ocrText}</invoice>` }],
+  });
+  stream.on("text", onText);
+  const msg = await stream.finalMessage();
+  recordUsage("extract_interactive", msg.usage); // input, output, cache_read_input_tokens, cache_creation_input_tokens
+  return msg;
+}
+
+// 3) Month-end reconciliation: Message Batches, 50% cheaper, results within 24 h
+export async function submitMonthEnd(invoices: { id: string; ocrText: string }[]) {
+  const batch = await client.messages.batches.create({
+    requests: invoices.map((inv) => ({
+      custom_id: inv.id, // used to match results back; must be unique
+      params: {
+        model: "claude-sonnet-5-5",
+        max_tokens: 4096,
+        system: SYSTEM,
+        messages: [{ role: "user", content: `<invoice>${inv.ocrText}</invoice>` }],
+      },
+    })),
+  });
+  await jobs.save({ batchId: batch.id, kind: "month_end" });
+  return batch.id;
+}
+
+export async function collectMonthEnd(batchId: string) {
+  const status = await client.messages.batches.retrieve(batchId);
+  if (status.processing_status !== "ended") return { done: false };
+  for await (const item of await client.messages.batches.results(batchId)) {
+    if (item.result.type === "succeeded") await saveExtraction(item.custom_id, item.result.message);
+    else await retryQueue.push(item.custom_id, item.result.type); // errored / expired / canceled
+  }
+  return { done: true };
+}
+```
+
+```python
+# invoices/cost.py
+import anthropic
+
+client = anthropic.Anthropic(max_retries=3)
+
+SYSTEM = [
+    {"type": "text", "text": EXTRACTION_INSTRUCTIONS},
+    {"type": "text", "text": FORTY_EXAMPLES, "cache_control": {"type": "ephemeral"}},
+]
+
+
+def submit_month_end(invoices: list[dict]) -> str:
+    batch = client.messages.batches.create(requests=[
+        {"custom_id": inv["id"],
+         "params": {"model": "claude-sonnet-5-5", "max_tokens": 4096, "system": SYSTEM,
+                    "messages": [{"role": "user", "content": f"<invoice>{inv['ocr_text']}</invoice>"}]}}
+        for inv in invoices
+    ])
+    jobs.save(batch_id=batch.id, kind="month_end")
+    return batch.id
+
+
+def collect_month_end(batch_id: str) -> bool:
+    if client.messages.batches.retrieve(batch_id).processing_status != "ended":
+        return False
+    for item in client.messages.batches.results(batch_id):
+        if item.result.type == "succeeded":
+            save_extraction(item.custom_id, item.result.message)
+        else:
+            retry_queue.push(item.custom_id, item.result.type)
+    return True
+```
+
+</CodeTabs>
+
+Check that caching works: from the second request on, `usage.cache_read_input_tokens` must be above 0. If it is always 0, something in the prefix keeps changing.
+
+</Section>
+
+<Section id="failures">
+
+| Common bug | Symptom | How to spot it | Fix |
+|---|---|---|---|
+| Dynamic content in the prefix | `cache_read_input_tokens` always 0 | Watch cache fields in `usage` | Move dynamic content after the breakpoint |
+| Background jobs run synchronously | Full price for non-urgent work | Cost per job type | Message Batches |
+| High effort/model for easy work | Large output token counts | Tokens per step | Lower effort / route, with evals |
+| No streaming | Long waits on screen | Time to first token | Streaming |
+| Optimizing without evals | Silent quality drops | User feedback | Eval before every trade-off change |
+
+</Section>
+
+<Section id="checklist">
+
+- [ ] Is `usage` (including cache fields) logged per step?
+- [ ] Is the prompt prefix stable, with cache reads above 0 after the first request?
+- [ ] Does non-urgent work go through Message Batches?
+- [ ] Do interactive paths stream?
+- [ ] Has every effort/model change passed the eval?
+
+</Section>
+
+<Section id="examTips">
+
+<Callout kind="warn" title="Common traps">
+
+- Cache never hits → look for **something changing in the prefix** (timestamps, IDs, tool order).
+- "Large volume, not needed right away" → **Message Batches** (50% off).
+- "Users find it slow" → **streaming** first; lower effort/model after evals.
+
+</Callout>
+
+</Section>
+
+<Section id="quiz">
+
+<Quiz ids={["dp-q-0019", "dp-q-0020", "dp-q-0021", "dp-q-0022", "dp-q-0023", "dp-q-0024"]} />
+
+</Section>

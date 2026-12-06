@@ -1,0 +1,208 @@
+---
+id: ap-02-solution-design
+domain: ap
+title: "Solution design: from business problem to the simplest architecture"
+summary: "Architects don't start with 'which agent' but with the problem, success metrics and non-functional constraints. This lesson walks the complexity ladder (single call → workflow → agent), estimating cost before building, placing human checkpoints, and recording decisions as ADRs — using TechMart's email-reply assistant."
+minutes: 20
+level: professional
+project: techmart-support
+sources:
+  - https://www.anthropic.com/engineering/building-effective-agents
+  - https://docs.claude.com/en/docs/test-and-evaluate/define-success
+  - https://docs.claude.com/en/docs/build-with-claude/token-counting
+  - https://docs.claude.com/en/docs/about-claude/pricing
+reviewedAt: 2026-12-06
+---
+
+<Section id="tldr">
+
+<TLDR>
+
+- **Start from the business outcome:** what problem, which metrics define success (handling time, accuracy, CSAT), and what threshold is "good enough".
+- **The complexity ladder:** single call → fixed workflow (chained steps, routing, parallel) → agent (the model decides the next step). **Climb only when the lower rung misses the metrics.**
+- **Non-functional requirements** shape the architecture as much as features: latency, cost per transaction, volume, data region, risk of the actions.
+- **Estimate cost before building** with token counting on real sample data.
+- **Place human checkpoints** by risk, and **write an ADR** for every major decision.
+
+</TLDR>
+
+</Section>
+
+<Section id="problem">
+
+<ProjectCase>
+
+TechMart receives 6,000 customer emails a day. Leadership's request: "Build an AI agent that answers emails."
+
+The first proposal: a multi-agent system (classifier agent, lookup agent, writer agent, reviewer agent) that sends emails on its own. There are no success metrics, no cost estimate, and nobody can answer "what happens when the AI promises a wrong refund?".
+
+A second look shows 70% of emails fall into 8 recurring types (order status, address change, return instructions…); the rest are varied and sensitive.
+
+</ProjectCase>
+
+</Section>
+
+<Section id="model">
+
+**The complexity ladder:**
+
+<Flow
+  steps={[
+    { title: "Single call", sub: "classify, summarize, extract" },
+    { title: "Workflow", sub: "fixed steps driven by code", accent: true },
+    { title: "Agent", sub: "the model chooses steps and tools" },
+    { title: "Multi-agent", sub: "only when work parallelizes" },
+  ]}
+  caption="Climb only when the lower rung misses the agreed metrics"
+/>
+
+**Applied to TechMart:**
+
+| Component | Design | Why |
+|---|---|---|
+| Email classification | Single call (Haiku, low effort) | Simple, high volume |
+| 8 recurring types | Workflow: code fetches data → Claude drafts → auto-send if the type is low risk | Fixed steps, easy to control and evaluate |
+| Sensitive types (refunds, complaints) | Claude drafts → **a staff member approves** | Financial action, reputational risk |
+| Remaining varied emails | Agent with lookup tools, drafts only | Needs flexible exploration but never sends by itself |
+
+**Non-functional requirements (NFRs):**
+
+| NFR | Target | Design impact |
+|---|---|---|
+| Latency | Reply within 15 minutes | No streaming needed; queueing is fine |
+| Cost | Under 1,000 VND per email | Model routing, cached policy |
+| Risk | No wrong refund promises | Human approval for financial types |
+| Data | No card numbers or national IDs sent | Redact before calling the model |
+
+</Section>
+
+<Section id="tradeoffs">
+
+| Decision | Choice | Trade-off |
+|---|---|---|
+| Workflow or agent | Workflow for known types; agent for the long tail | Workflows are predictable and cheap; agents are flexible but harder to evaluate and costlier |
+| Auto-send or review | Auto-send for low-risk types that passed evals | Review is slower; automation needs quality evidence |
+| Multi-agent | Not in the first version | Less parallelism; avoids multiplied cost and complexity |
+| First-version scope | The 8 recurring types first | Value arrives early; the rest waits for real data |
+| Cost estimate | Count tokens on 200 sample emails | A little effort; no surprises in production |
+
+</Section>
+
+<Section id="code">
+
+**Estimate cost before building** — token counting on real sample emails:
+
+<CodeTabs labels={["TypeScript", "Python"]}>
+
+```ts
+// design/estimate.ts — run once during design, not in production
+import Anthropic from "@anthropic-ai/sdk";
+
+const client = new Anthropic({ maxRetries: 3 });
+
+// Prices per million tokens for the chosen model: read from the official pricing page and keep in config
+const PRICE = PRICING_CONFIG["claude-sonnet-5-5"]; // { inputPerMTok, outputPerMTok, cacheReadPerMTok }
+
+export async function estimateMonthly(samples: string[], emailsPerDay: number, expectedOutputTokens: number) {
+  let totalInput = 0;
+  for (const email of samples) {
+    const { input_tokens } = await client.messages.countTokens({
+      model: "claude-sonnet-5-5",
+      system: DRAFT_SYSTEM, // the real prompt, including the policy block
+      messages: [{ role: "user", content: `<email>${email}</email>` }],
+    });
+    totalInput += input_tokens;
+  }
+  const avgInput = totalInput / samples.length;
+  const policyTokens = POLICY_TOKENS; // cacheable part, billed at the cache-read rate after the first call
+
+  const perEmail =
+    ((avgInput - policyTokens) * PRICE.inputPerMTok +
+      policyTokens * PRICE.cacheReadPerMTok +
+      expectedOutputTokens * PRICE.outputPerMTok) / 1_000_000;
+
+  return {
+    avgInputTokens: Math.round(avgInput),
+    costPerEmailUsd: perEmail,
+    monthlyUsd: perEmail * emailsPerDay * 30,
+  };
+}
+```
+
+```python
+# design/estimate.py
+import anthropic
+
+client = anthropic.Anthropic(max_retries=3)
+PRICE = PRICING_CONFIG["claude-sonnet-5-5"]
+
+
+def estimate_monthly(samples: list[str], emails_per_day: int, expected_output_tokens: int) -> dict:
+    total = 0
+    for email in samples:
+        res = client.messages.count_tokens(
+            model="claude-sonnet-5-5",
+            system=DRAFT_SYSTEM,
+            messages=[{"role": "user", "content": f"<email>{email}</email>"}],
+        )
+        total += res.input_tokens
+    avg = total / len(samples)
+    per_email = ((avg - POLICY_TOKENS) * PRICE["input"] + POLICY_TOKENS * PRICE["cache_read"]
+                 + expected_output_tokens * PRICE["output"]) / 1_000_000
+    return {"avg_input_tokens": round(avg), "cost_per_email_usd": per_email,
+            "monthly_usd": per_email * emails_per_day * 30}
+```
+
+</CodeTabs>
+
+**A short ADR template:**
+
+| Section | Content |
+|---|---|
+| Context | 6,000 emails/day; 70% fall into 8 recurring types |
+| Decision | Workflow for the 8 types; an agent only drafts the rest; human approval for financial types |
+| Rejected option | Self-sending multi-agent system — costly, hard to evaluate, financial risk |
+| Consequences | An eval set per type; a review UI for staff |
+| Review trigger | When the unedited-approval rate exceeds 95% for 4 weeks, consider auto-sending more types |
+
+</Section>
+
+<Section id="failures">
+
+| Common bug | Symptom | How to spot it | Fix |
+|---|---|---|---|
+| Starting from technology | "Build an agent" with no metrics | Nobody can say what success is | Define metrics first |
+| Jumping to multi-agent | Cost and hard-to-trace failures | High cost per transaction | Climb the ladder from the bottom |
+| Ignoring NFRs | Misses latency/cost in production | Measured on real data too late | NFRs in the design doc |
+| No human checkpoint | Risky actions automated | Financial incidents | Approval by risk level |
+| No ADR | Decisions get re-litigated | Design changes without reasons | ADRs with review triggers |
+
+</Section>
+
+<Section id="checklist">
+
+- [ ] Does each component have success metrics and an acceptance threshold?
+- [ ] Is each component on the lowest rung that meets its metrics?
+- [ ] Are NFRs (latency, cost, risk, data) written down and reflected in the design?
+- [ ] Is cost estimated on real sample data?
+- [ ] Are human checkpoints placed by risk, and decisions recorded in ADRs?
+
+</Section>
+
+<Section id="examTips">
+
+<Callout kind="warn" title="Common traps">
+
+- The scenario has **fixed, known steps** → a **workflow**, not an autonomous agent.
+- "Multi-agent" is usually wrong when the work **doesn't parallelize** or there's no evidence the lower rung failed.
+- Financial or irreversible actions → **human approval**, at least until quality is proven.
+
+</Callout>
+
+</Section>
+
+<Section id="quiz">
+
+<Quiz ids={["ap-q-0007", "ap-q-0008", "ap-q-0009", "ap-q-0010", "ap-q-0011", "ap-q-0012"]} />
+
+</Section>

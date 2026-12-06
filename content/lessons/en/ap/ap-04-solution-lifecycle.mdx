@@ -1,0 +1,224 @@
+---
+id: ap-04-solution-lifecycle
+domain: ap
+title: "Solution lifecycle and stakeholders: pilot, launch, model upgrades"
+summary: "A Claude solution doesn't end at deploy. This lesson follows InvoiceExtract's lifecycle: agreeing metrics with stakeholders, running shadow mode and a pilot, presenting eval results in business terms, rolling out in stages, and upgrading when an old model is deprecated — with a migration eval and a canary."
+minutes: 20
+level: professional
+project: invoice-extract
+sources:
+  - https://docs.claude.com/en/docs/about-claude/model-deprecations
+  - https://docs.claude.com/en/docs/about-claude/models/overview
+  - https://docs.claude.com/en/docs/test-and-evaluate/define-success
+  - https://docs.claude.com/en/docs/test-and-evaluate/develop-tests
+reviewedAt: 2026-12-06
+---
+
+<Section id="tldr">
+
+<TLDR>
+
+- **Agree metrics with stakeholders before building:** accounting cares about "how many invoices need manual fixes", finance about "cost per invoice", legal about "where the data goes".
+- **Launch in stages:** shadow (runs in parallel, affects nobody) → pilot (a small group, with checks) → gradual expansion → everyone. Each stage has clear **exit criteria**.
+- **Present evals in business terms:** "12 errors per 1,000 invoices, 70% less data-entry time" instead of "F1 = 0.94".
+- **Models have a lifecycle:** pin model IDs, watch the deprecations page, and when upgrading run a **migration eval** (old vs new model on the same data) and then a **canary** before switching everything.
+- **Prompts are releases too:** versioned, evaluated, and possible to roll back.
+
+</TLDR>
+
+</Section>
+
+<Section id="problem">
+
+<ProjectCase>
+
+InvoiceExtract was handed to the accounting department after 3 weeks of development. Two months later:
+
+- The chief accountant says "the AI makes too many mistakes" — the engineering team shows "96% accuracy" and neither side understands the other.
+- There was no pilot: all 40 accountants used it at once, and the first error affected the monthly tax report.
+- A deprecation notice for the model in use went to the email of an engineer who had left. The team found out with 2 weeks to go.
+- There was no eval set to compare a new model — "switch and hope".
+
+</ProjectCase>
+
+</Section>
+
+<Section id="model">
+
+**The lifecycle:**
+
+<Flow
+  steps={[
+    { title: "Discovery", sub: "problem, metrics, stakeholders" },
+    { title: "Shadow", sub: "run in parallel, compare to humans", accent: true },
+    { title: "Pilot", sub: "5 accountants, with checks" },
+    { title: "Expand", sub: "in stages, with criteria" },
+    { title: "Operate", sub: "monitor, upgrade, migration evals", accent: true },
+  ]}
+  caption="Every arrow is a decision gate with criteria"
+/>
+
+**Stakeholders and the metrics they need:**
+
+| Stakeholder | Their question | Metric to present |
+|---|---|---|
+| Chief accountant | How many invoices need fixing? Does it affect tax reports? | Errors per 1,000 invoices, by field (tax ID, total) |
+| Finance | What does it cost, what does it save? | Cost per invoice; data-entry hours saved |
+| Legal / security | Where does data go, who can access it? | Data flow, processing location, audit logs |
+| Engineering | Is it stable, how do we upgrade? | API error rate, latency, eval results per version |
+
+**Exit criteria (example):**
+
+| Stage | Condition to move on |
+|---|---|
+| Shadow → Pilot | Under 15 errors per 1,000 invoices on tax ID and total, over 2 weeks of data |
+| Pilot → Expand | Pilot accountants fix under 3% of invoices; no error reaches a tax report |
+| Model upgrade | Migration eval no worse on critical fields; 10% canary stable for 1 week |
+
+</Section>
+
+<Section id="tradeoffs">
+
+| Decision | Choice | Trade-off |
+|---|---|---|
+| Shadow before pilot | Yes, on real data | Value arrives a few weeks later; evidence before anyone is affected |
+| Technical or business metrics | Business for reports, technical for the team | Needs translation; avoids misunderstandings |
+| When to upgrade models | Proactively, when a worthwhile model ships or a deprecation is announced | Eval effort; avoids forced rushed upgrades |
+| Canary for upgrades | 10% of traffic, compared head-to-head | Two configs in parallel; limits risk |
+| Receiving notices | A team address, not a person | Costs nothing; notices survive people leaving |
+
+</Section>
+
+<Section id="code">
+
+**Migration eval before switching models** — same data, same prompt, compared on each critical field:
+
+<CodeTabs labels={["TypeScript", "Python"]}>
+
+```ts
+// lifecycle/migration-eval.ts — gate a model upgrade on business-critical fields
+import Anthropic from "@anthropic-ai/sdk";
+
+const client = new Anthropic({ maxRetries: 3 });
+const CRITICAL = ["taxId", "total", "invoiceDate"] as const;
+
+type Gold = { id: string; ocrText: string; expected: Record<string, string> };
+
+async function extractWith(model: string, item: Gold) {
+  const res = await client.messages.create({
+    model,
+    max_tokens: 4096,
+    system: EXTRACTION_SYSTEM, // same prompt version for both runs
+    output_config: { format: { type: "json_schema", schema: INVOICE_SCHEMA } },
+    messages: [{ role: "user", content: `<invoice>${item.ocrText}</invoice>` }],
+  });
+  const text = res.content.find((b): b is Anthropic.TextBlock => b.type === "text")?.text ?? "{}";
+  return { fields: JSON.parse(text) as Record<string, string>, usage: res.usage };
+}
+
+export async function migrationEval(gold: Gold[], current: string, candidate: string) {
+  const errors = { [current]: 0, [candidate]: 0 } as Record<string, number>;
+  const regressions: string[] = [];
+
+  for (const item of gold) {
+    const [a, b] = await Promise.all([extractWith(current, item), extractWith(candidate, item)]);
+    const wrongA = CRITICAL.filter((f) => a.fields[f] !== item.expected[f]);
+    const wrongB = CRITICAL.filter((f) => b.fields[f] !== item.expected[f]);
+    errors[current] += wrongA.length;
+    errors[candidate] += wrongB.length;
+    if (wrongB.length > wrongA.length) regressions.push(item.id); // review these by hand
+  }
+
+  const per1000 = (n: number) => (n / gold.length) * 1000;
+  const report = {
+    currentErrorsPer1000: per1000(errors[current]),
+    candidateErrorsPer1000: per1000(errors[candidate]),
+    regressions,
+    pass: errors[candidate] <= errors[current], // the gate agreed with stakeholders
+  };
+  await reports.save("migration-eval", { current, candidate, ...report });
+  return report;
+}
+```
+
+```python
+# lifecycle/migration_eval.py
+import json
+
+import anthropic
+
+client = anthropic.Anthropic(max_retries=3)
+CRITICAL = ("taxId", "total", "invoiceDate")
+
+
+def extract_with(model: str, item: dict) -> dict:
+    res = client.messages.create(
+        model=model, max_tokens=4096, system=EXTRACTION_SYSTEM,
+        output_config={"format": {"type": "json_schema", "schema": INVOICE_SCHEMA}},
+        messages=[{"role": "user", "content": f"<invoice>{item['ocr_text']}</invoice>"}],
+    )
+    text = next((b.text for b in res.content if b.type == "text"), "{}")
+    return json.loads(text)
+
+
+def migration_eval(gold: list[dict], current: str, candidate: str) -> dict:
+    err = {current: 0, candidate: 0}
+    regressions = []
+    for item in gold:
+        a, b = extract_with(current, item), extract_with(candidate, item)
+        wa = sum(a.get(f) != item["expected"][f] for f in CRITICAL)
+        wb = sum(b.get(f) != item["expected"][f] for f in CRITICAL)
+        err[current] += wa
+        err[candidate] += wb
+        if wb > wa:
+            regressions.append(item["id"])
+    per_1000 = lambda n: n / len(gold) * 1000
+    return {"current_per_1000": per_1000(err[current]), "candidate_per_1000": per_1000(err[candidate]),
+            "regressions": regressions, "pass": err[candidate] <= err[current]}
+```
+
+</CodeTabs>
+
+Results are reported as **"errors per 1,000 invoices"** for the chief accountant, with the list of regressed invoices for manual review. Only after this gate does the 10% canary start.
+
+</Section>
+
+<Section id="failures">
+
+| Common bug | Symptom | How to spot it | Fix |
+|---|---|---|---|
+| Metrics in different languages | Sides argue "good or bad" | Meetings without conclusions | Business metrics agreed up front |
+| Full launch at once | The first error hits everyone | Big early incidents | Shadow → pilot → expand |
+| Deprecation notices to a person | Late discovery, rushed upgrade | Missed notices | Team address + watch schedule |
+| Switching models without evals | Silent quality change | Complaints after the switch | Migration eval + canary |
+| Unversioned prompts | Can't tell which change broke things | No rollback | Versions + evals for prompts |
+
+</Section>
+
+<Section id="checklist">
+
+- [ ] Are success metrics agreed with stakeholders, in business terms?
+- [ ] Are there shadow and pilot stages with clear exit criteria?
+- [ ] Are model IDs pinned, with deprecation notices going to a team address?
+- [ ] Is there a migration eval on critical fields and a canary process?
+- [ ] Are prompts versioned, evaluated and rollback-ready?
+
+</Section>
+
+<Section id="examTips">
+
+<Callout kind="warn" title="Common traps">
+
+- Stakeholders don't trust results → present **business metrics** they agreed to, not ML jargon.
+- A model is being deprecated → **migration eval on a golden set + canary**, not "change the ID and watch".
+- Launching a risky new product → **shadow/pilot with criteria**, not a full launch on day one.
+
+</Callout>
+
+</Section>
+
+<Section id="quiz">
+
+<Quiz ids={["ap-q-0019", "ap-q-0020", "ap-q-0021", "ap-q-0022", "ap-q-0023", "ap-q-0024"]} />
+
+</Section>

@@ -1,0 +1,423 @@
+[
+  {
+    "id": "dp-q-0019",
+    "domain": "dp",
+    "difficulty": 2,
+    "type": "single",
+    "scenario": {
+      "en": "InvoiceExtract's 12,000-token system prompt has cache_control set, yet usage.cache_read_input_tokens is always 0. The prompt begins with \"Current time: <ISO timestamp>\".",
+      "vi": "System prompt 12.000 token của InvoiceExtract đã đặt cache_control, nhưng usage.cache_read_input_tokens luôn bằng 0. Prompt bắt đầu bằng \"Current time: <ISO timestamp>\"."
+    },
+    "stem": {
+      "en": "What is the fix?",
+      "vi": "Cách sửa là gì?"
+    },
+    "options": [
+      {
+        "id": "A",
+        "text": {
+          "en": "Move the timestamp (and any other dynamic content) after the cache breakpoint so the prefix is identical across requests.",
+          "vi": "Chuyển timestamp (và mọi nội dung động khác) ra sau breakpoint cache để prefix giống hệt nhau giữa các request."
+        }
+      },
+      {
+        "id": "B",
+        "text": {
+          "en": "Add more cache_control breakpoints.",
+          "vi": "Thêm nhiều breakpoint cache_control."
+        }
+      },
+      {
+        "id": "C",
+        "text": {
+          "en": "Increase the cache TTL.",
+          "vi": "Tăng TTL của cache."
+        }
+      },
+      {
+        "id": "D",
+        "text": {
+          "en": "Switch to a model with a larger context window.",
+          "vi": "Đổi sang model có context lớn hơn."
+        }
+      }
+    ],
+    "correct": [
+      "A"
+    ],
+    "explanation": {
+      "A": {
+        "en": "Caching matches exact prefixes; a changing first line invalidates everything after it.",
+        "vi": "Caching so khớp prefix chính xác; dòng đầu thay đổi làm mất hiệu lực mọi thứ phía sau."
+      },
+      "B": {
+        "en": "Every breakpoint sits after the changing timestamp.",
+        "vi": "Mọi breakpoint đều nằm sau timestamp đang thay đổi."
+      },
+      "C": {
+        "en": "Nothing is ever cached to begin with.",
+        "vi": "Ngay từ đầu chẳng có gì được cache."
+      },
+      "D": {
+        "en": "Unrelated to cache hits.",
+        "vi": "Không liên quan tới cache hit."
+      }
+    },
+    "lessonRef": "dp-04-cost-latency",
+    "sources": [
+      "https://docs.claude.com/en/docs/build-with-claude/prompt-caching"
+    ],
+    "reviewedAt": "2026-12-06"
+  },
+  {
+    "id": "dp-q-0020",
+    "domain": "dp",
+    "difficulty": 1,
+    "type": "single",
+    "scenario": {
+      "en": "Month-end reconciliation of 300,000 invoices runs overnight through synchronous API calls. Results are needed by the next business day.",
+      "vi": "Đối soát cuối tháng 300.000 hoá đơn chạy qua đêm bằng lời gọi API đồng bộ. Kết quả cần có trước ngày làm việc kế tiếp."
+    },
+    "stem": {
+      "en": "What change cuts cost the most without hurting quality?",
+      "vi": "Thay đổi nào giảm chi phí nhiều nhất mà không ảnh hưởng chất lượng?"
+    },
+    "options": [
+      {
+        "id": "A",
+        "text": {
+          "en": "Submit the work through the Message Batches API, which is priced 50% lower and returns results within 24 hours.",
+          "vi": "Gửi qua Message Batches API, giá thấp hơn 50% và trả kết quả trong vòng 24 giờ."
+        }
+      },
+      {
+        "id": "B",
+        "text": {
+          "en": "Switch to the cheapest model without testing.",
+          "vi": "Đổi sang model rẻ nhất mà không thử."
+        }
+      },
+      {
+        "id": "C",
+        "text": {
+          "en": "Use fast mode to finish sooner.",
+          "vi": "Dùng fast mode để xong sớm hơn."
+        }
+      },
+      {
+        "id": "D",
+        "text": {
+          "en": "Run more requests in parallel.",
+          "vi": "Chạy nhiều request song song hơn."
+        }
+      }
+    ],
+    "correct": [
+      "A"
+    ],
+    "explanation": {
+      "A": {
+        "en": "Same model and prompt, half the price, fits the deadline.",
+        "vi": "Cùng model và prompt, nửa giá, vừa hạn chót."
+      },
+      "B": {
+        "en": "Risks quality; not needed to save money here.",
+        "vi": "Rủi ro chất lượng; không cần để tiết kiệm ở đây."
+      },
+      "C": {
+        "en": "Costs more, and speed isn't needed.",
+        "vi": "Tốn hơn, và không cần tốc độ."
+      },
+      "D": {
+        "en": "Same price per token; more rate-limit pressure.",
+        "vi": "Cùng giá mỗi token; tăng áp lực rate limit."
+      }
+    },
+    "lessonRef": "dp-04-cost-latency",
+    "sources": [
+      "https://docs.claude.com/en/docs/build-with-claude/batch-processing"
+    ],
+    "reviewedAt": "2026-12-06"
+  },
+  {
+    "id": "dp-q-0021",
+    "domain": "dp",
+    "difficulty": 1,
+    "type": "single",
+    "scenario": {
+      "en": "The invoice upload screen shows nothing for 9 seconds, then the full extraction appears at once. Users think the app is frozen.",
+      "vi": "Màn hình tải hoá đơn không hiện gì trong 9 giây rồi toàn bộ kết quả hiện ra một lúc. Người dùng tưởng app bị treo."
+    },
+    "stem": {
+      "en": "What should be done first?",
+      "vi": "Nên làm gì trước?"
+    },
+    "options": [
+      {
+        "id": "A",
+        "text": {
+          "en": "Use the Message Batches API.",
+          "vi": "Dùng Message Batches API."
+        }
+      },
+      {
+        "id": "B",
+        "text": {
+          "en": "Lower max_tokens to 256.",
+          "vi": "Giảm max_tokens xuống 256."
+        }
+      },
+      {
+        "id": "C",
+        "text": {
+          "en": "Add a progress bar with a fixed 9-second animation.",
+          "vi": "Thêm thanh tiến trình chạy cố định 9 giây."
+        }
+      },
+      {
+        "id": "D",
+        "text": {
+          "en": "Stream the response so fields appear as they are generated.",
+          "vi": "Stream response để các trường hiện ra khi đang sinh."
+        }
+      }
+    ],
+    "correct": [
+      "D"
+    ],
+    "explanation": {
+      "A": {
+        "en": "Asynchronous; makes interactive latency far worse.",
+        "vi": "Bất đồng bộ; làm độ trễ tương tác tệ hơn nhiều."
+      },
+      "B": {
+        "en": "Truncates extractions.",
+        "vi": "Cắt cụt kết quả trích xuất."
+      },
+      "C": {
+        "en": "Cosmetic; real latency is unchanged.",
+        "vi": "Chỉ là bề ngoài; độ trễ thật không đổi."
+      },
+      "D": {
+        "en": "Cuts time to first token without changing quality.",
+        "vi": "Giảm thời gian tới token đầu mà không đổi chất lượng."
+      }
+    },
+    "lessonRef": "dp-04-cost-latency",
+    "sources": [
+      "https://docs.claude.com/en/docs/build-with-claude/streaming"
+    ],
+    "reviewedAt": "2026-12-06"
+  },
+  {
+    "id": "dp-q-0022",
+    "domain": "dp",
+    "difficulty": 2,
+    "type": "single",
+    "scenario": {
+      "en": "The classification step runs on Opus at high effort and makes up 40% of the bill. The eval shows Haiku at low effort scores the same on this step.",
+      "vi": "Bước phân loại chạy Opus với effort high và chiếm 40% hoá đơn. Eval cho thấy Haiku với effort low đạt điểm tương đương ở bước này."
+    },
+    "stem": {
+      "en": "What should the team do?",
+      "vi": "Team nên làm gì?"
+    },
+    "options": [
+      {
+        "id": "A",
+        "text": {
+          "en": "Keep Opus; it's safer.",
+          "vi": "Giữ Opus; an toàn hơn."
+        }
+      },
+      {
+        "id": "B",
+        "text": {
+          "en": "Switch every step to Haiku.",
+          "vi": "Đổi mọi bước sang Haiku."
+        }
+      },
+      {
+        "id": "C",
+        "text": {
+          "en": "Route classification to claude-haiku-5-5 at low effort, keep the eval in CI, and monitor accuracy in production.",
+          "vi": "Route bước phân loại sang claude-haiku-5-5 với effort low, giữ eval trong CI, và theo dõi độ chính xác trên production."
+        }
+      },
+      {
+        "id": "D",
+        "text": {
+          "en": "Lower max_tokens on Opus.",
+          "vi": "Giảm max_tokens trên Opus."
+        }
+      }
+    ],
+    "correct": [
+      "C"
+    ],
+    "explanation": {
+      "A": {
+        "en": "Pays for quality the eval shows isn't needed.",
+        "vi": "Trả tiền cho chất lượng mà eval cho thấy không cần."
+      },
+      "B": {
+        "en": "The eval only covered classification.",
+        "vi": "Eval chỉ phủ bước phân loại."
+      },
+      "C": {
+        "en": "Evidence-backed downgrade with ongoing monitoring.",
+        "vi": "Hạ cấp có bằng chứng kèm theo dõi liên tục."
+      },
+      "D": {
+        "en": "Doesn't change the price per token or reasoning.",
+        "vi": "Không đổi giá mỗi token hay lượng suy luận."
+      }
+    },
+    "lessonRef": "dp-04-cost-latency",
+    "sources": [
+      "https://docs.claude.com/en/docs/build-with-claude/effort",
+      "https://docs.claude.com/en/docs/about-claude/pricing"
+    ],
+    "reviewedAt": "2026-12-06"
+  },
+  {
+    "id": "dp-q-0023",
+    "domain": "dp",
+    "difficulty": 2,
+    "type": "single",
+    "scenario": {
+      "en": "A team considers turning on fast mode (Opus 5.5 on the Claude API) for all traffic, including nightly batch jobs, to \"make everything faster\".",
+      "vi": "Một team cân nhắc bật fast mode (Opus 5.5 trên Claude API) cho mọi lưu lượng, kể cả job đêm, để \"mọi thứ nhanh hơn\"."
+    },
+    "stem": {
+      "en": "What is the right guidance?",
+      "vi": "Hướng dẫn đúng là gì?"
+    },
+    "options": [
+      {
+        "id": "A",
+        "text": {
+          "en": "Enable it everywhere; faster is always better.",
+          "vi": "Bật ở mọi nơi; nhanh hơn luôn tốt hơn."
+        }
+      },
+      {
+        "id": "B",
+        "text": {
+          "en": "Use fast mode only on interactive paths where faster output matters enough to justify its higher price; background work should use batches instead.",
+          "vi": "Chỉ dùng fast mode cho luồng tương tác mà tốc độ output đủ quan trọng để bù giá cao hơn; việc nền nên dùng batch."
+        }
+      },
+      {
+        "id": "C",
+        "text": {
+          "en": "Fast mode reduces cost, so enable it for batch jobs.",
+          "vi": "Fast mode giảm chi phí, nên bật cho job batch."
+        }
+      },
+      {
+        "id": "D",
+        "text": {
+          "en": "Fast mode replaces streaming.",
+          "vi": "Fast mode thay thế streaming."
+        }
+      }
+    ],
+    "correct": [
+      "B"
+    ],
+    "explanation": {
+      "A": {
+        "en": "Raises cost where speed brings no value.",
+        "vi": "Tăng chi phí ở nơi tốc độ không mang lại giá trị."
+      },
+      "B": {
+        "en": "Fast mode trades price for speed; background jobs don't need speed.",
+        "vi": "Fast mode đổi giá lấy tốc độ; job nền không cần tốc độ."
+      },
+      "C": {
+        "en": "It costs more, not less.",
+        "vi": "Nó tốn hơn, không rẻ hơn."
+      },
+      "D": {
+        "en": "They solve different problems and can be combined.",
+        "vi": "Chúng giải quyết vấn đề khác nhau và có thể kết hợp."
+      }
+    },
+    "lessonRef": "dp-04-cost-latency",
+    "sources": [
+      "https://docs.claude.com/en/docs/about-claude/pricing"
+    ],
+    "reviewedAt": "2026-12-06"
+  },
+  {
+    "id": "dp-q-0024",
+    "domain": "dp",
+    "difficulty": 2,
+    "type": "single",
+    "scenario": {
+      "en": "Some requests fail with 413 request_too_large when users upload very long contracts, and finance wants to estimate cost before processing.",
+      "vi": "Một số request lỗi 413 request_too_large khi người dùng tải hợp đồng rất dài, và bộ phận tài chính muốn ước tính chi phí trước khi xử lý."
+    },
+    "stem": {
+      "en": "What should the developer add?",
+      "vi": "Developer nên bổ sung gì?"
+    },
+    "options": [
+      {
+        "id": "A",
+        "text": {
+          "en": "Call the token counting endpoint before large requests to check size and estimate cost, then split or reject oversize inputs.",
+          "vi": "Gọi token counting endpoint trước request lớn để kiểm tra kích thước và ước tính chi phí, rồi chia nhỏ hoặc từ chối input quá lớn."
+        }
+      },
+      {
+        "id": "B",
+        "text": {
+          "en": "Estimate tokens as characters divided by 4.",
+          "vi": "Ước tính token bằng số ký tự chia 4."
+        }
+      },
+      {
+        "id": "C",
+        "text": {
+          "en": "Retry 413 errors with backoff.",
+          "vi": "Retry lỗi 413 có backoff."
+        }
+      },
+      {
+        "id": "D",
+        "text": {
+          "en": "Raise max_tokens.",
+          "vi": "Tăng max_tokens."
+        }
+      }
+    ],
+    "correct": [
+      "A"
+    ],
+    "explanation": {
+      "A": {
+        "en": "Counts tokens accurately without running the model.",
+        "vi": "Đếm token chính xác mà không chạy model."
+      },
+      "B": {
+        "en": "Rough, and wrong for Vietnamese text and images.",
+        "vi": "Thô, và sai với tiếng Việt và hình ảnh."
+      },
+      "C": {
+        "en": "The same request will always be too large.",
+        "vi": "Cùng request sẽ luôn quá lớn."
+      },
+      "D": {
+        "en": "Controls output, not request size.",
+        "vi": "Điều khiển output, không phải kích thước request."
+      }
+    },
+    "lessonRef": "dp-04-cost-latency",
+    "sources": [
+      "https://docs.claude.com/en/docs/build-with-claude/token-counting"
+    ],
+    "reviewedAt": "2026-12-06"
+  }
+]

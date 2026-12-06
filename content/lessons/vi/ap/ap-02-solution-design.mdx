@@ -1,0 +1,208 @@
+---
+id: ap-02-solution-design
+domain: ap
+title: "Thiết kế giải pháp: từ bài toán nghiệp vụ tới kiến trúc đơn giản nhất"
+summary: "Kiến trúc sư không bắt đầu bằng 'dùng agent nào' mà bằng bài toán, chỉ số thành công và ràng buộc phi chức năng. Bài này đi qua bậc thang độ phức tạp (một lời gọi → workflow → agent), cách ước tính chi phí trước khi xây, đặt điểm con người tham gia, và ghi quyết định thành ADR — ví dụ trợ lý trả lời email của TechMart."
+minutes: 20
+level: professional
+project: techmart-support
+sources:
+  - https://www.anthropic.com/engineering/building-effective-agents
+  - https://docs.claude.com/en/docs/test-and-evaluate/define-success
+  - https://docs.claude.com/en/docs/build-with-claude/token-counting
+  - https://docs.claude.com/en/docs/about-claude/pricing
+reviewedAt: 2026-12-06
+---
+
+<Section id="tldr">
+
+<TLDR>
+
+- **Bắt đầu từ kết quả nghiệp vụ:** bài toán gì, đo thành công bằng chỉ số nào (thời gian xử lý, tỉ lệ đúng, CSAT), và ngưỡng nào là "đủ tốt".
+- **Bậc thang độ phức tạp:** một lời gọi → workflow cố định (chuỗi bước, routing, song song) → agent (model tự quyết bước tiếp theo). **Chỉ leo bậc khi bậc dưới không đạt chỉ số.**
+- **Yêu cầu phi chức năng** quyết định kiến trúc nhiều như chức năng: độ trễ, chi phí mỗi giao dịch, khối lượng, vùng dữ liệu, mức độ rủi ro của hành động.
+- **Ước tính chi phí trước khi xây** bằng token counting trên dữ liệu mẫu thật.
+- **Đặt điểm con người tham gia** theo mức rủi ro, và **ghi ADR** cho mỗi quyết định lớn.
+
+</TLDR>
+
+</Section>
+
+<Section id="problem">
+
+<ProjectCase>
+
+TechMart nhận 6.000 email khách mỗi ngày. Yêu cầu từ ban giám đốc: "Làm một AI agent trả lời email."
+
+Bản đề xuất đầu tiên: hệ thống đa agent (agent phân loại, agent tra cứu, agent soạn thư, agent kiểm duyệt) tự gửi email. Không có chỉ số thành công, không có ước tính chi phí, và không ai trả lời được câu "khi AI hứa hoàn tiền sai thì sao?".
+
+Phân tích lại cho thấy: 70% email thuộc 8 loại lặp lại (tình trạng đơn, đổi địa chỉ, hướng dẫn đổi trả…), phần còn lại đa dạng và nhạy cảm.
+
+</ProjectCase>
+
+</Section>
+
+<Section id="model">
+
+**Bậc thang độ phức tạp:**
+
+<Flow
+  steps={[
+    { title: "Một lời gọi", sub: "phân loại, tóm tắt, trích xuất" },
+    { title: "Workflow", sub: "bước cố định do code điều khiển", accent: true },
+    { title: "Agent", sub: "model tự chọn bước và tool" },
+    { title: "Đa agent", sub: "chỉ khi việc song song hoá được" },
+  ]}
+  caption="Leo bậc chỉ khi bậc dưới không đạt chỉ số đã định"
+/>
+
+**Áp dụng cho TechMart:**
+
+| Thành phần | Thiết kế | Vì sao |
+|---|---|---|
+| Phân loại email | Một lời gọi (Haiku, effort thấp) | Việc đơn giản, khối lượng lớn |
+| 8 loại lặp lại | Workflow: tra dữ liệu bằng code → Claude soạn nháp → gửi tự động nếu loại rủi ro thấp | Bước cố định, dễ kiểm soát và eval |
+| Loại nhạy cảm (hoàn tiền, khiếu nại) | Claude soạn nháp → **nhân viên duyệt** | Hành động tài chính, rủi ro uy tín |
+| Email đa dạng còn lại | Agent có tool tra cứu, chỉ soạn nháp | Cần khám phá linh hoạt, nhưng không tự gửi |
+
+**Yêu cầu phi chức năng (NFR):**
+
+| NFR | Mục tiêu | Ảnh hưởng tới thiết kế |
+|---|---|---|
+| Độ trễ | Phản hồi trong 15 phút | Không cần streaming; có thể xếp hàng |
+| Chi phí | Dưới 1.000 đồng mỗi email | Routing model, caching chính sách |
+| Rủi ro | Không hứa hoàn tiền sai | Người duyệt cho loại tài chính |
+| Dữ liệu | Không gửi số thẻ, CCCD | Che dữ liệu trước khi gọi model |
+
+</Section>
+
+<Section id="tradeoffs">
+
+| Quyết định | Lựa chọn | Đánh đổi |
+|---|---|---|
+| Workflow hay agent | Workflow cho loại đã biết; agent cho phần dài đuôi | Workflow dễ đoán và rẻ; agent linh hoạt nhưng khó eval và tốn hơn |
+| Tự động gửi hay duyệt | Tự động cho loại rủi ro thấp đã qua eval | Duyệt làm chậm; tự động cần bằng chứng chất lượng |
+| Đa agent | Không dùng ở phiên bản đầu | Bớt khả năng song song; tránh chi phí và độ phức tạp nhân lên |
+| Phạm vi phiên bản đầu | 8 loại lặp lại trước | Giá trị đến sớm; phần còn lại đợi dữ liệu thật |
+| Ước tính chi phí | Đếm token trên 200 email mẫu | Tốn chút công; tránh bất ngờ khi lên production |
+
+</Section>
+
+<Section id="code">
+
+**Ước tính chi phí trước khi xây** — dùng token counting trên email mẫu thật:
+
+<CodeTabs labels={["TypeScript", "Python"]}>
+
+```ts
+// design/estimate.ts — run once during design, not in production
+import Anthropic from "@anthropic-ai/sdk";
+
+const client = new Anthropic({ maxRetries: 3 });
+
+// Prices per million tokens for the chosen model: read from the official pricing page and keep in config
+const PRICE = PRICING_CONFIG["claude-sonnet-5-5"]; // { inputPerMTok, outputPerMTok, cacheReadPerMTok }
+
+export async function estimateMonthly(samples: string[], emailsPerDay: number, expectedOutputTokens: number) {
+  let totalInput = 0;
+  for (const email of samples) {
+    const { input_tokens } = await client.messages.countTokens({
+      model: "claude-sonnet-5-5",
+      system: DRAFT_SYSTEM, // the real prompt, including the policy block
+      messages: [{ role: "user", content: `<email>${email}</email>` }],
+    });
+    totalInput += input_tokens;
+  }
+  const avgInput = totalInput / samples.length;
+  const policyTokens = POLICY_TOKENS; // cacheable part, billed at the cache-read rate after the first call
+
+  const perEmail =
+    ((avgInput - policyTokens) * PRICE.inputPerMTok +
+      policyTokens * PRICE.cacheReadPerMTok +
+      expectedOutputTokens * PRICE.outputPerMTok) / 1_000_000;
+
+  return {
+    avgInputTokens: Math.round(avgInput),
+    costPerEmailUsd: perEmail,
+    monthlyUsd: perEmail * emailsPerDay * 30,
+  };
+}
+```
+
+```python
+# design/estimate.py
+import anthropic
+
+client = anthropic.Anthropic(max_retries=3)
+PRICE = PRICING_CONFIG["claude-sonnet-5-5"]
+
+
+def estimate_monthly(samples: list[str], emails_per_day: int, expected_output_tokens: int) -> dict:
+    total = 0
+    for email in samples:
+        res = client.messages.count_tokens(
+            model="claude-sonnet-5-5",
+            system=DRAFT_SYSTEM,
+            messages=[{"role": "user", "content": f"<email>{email}</email>"}],
+        )
+        total += res.input_tokens
+    avg = total / len(samples)
+    per_email = ((avg - POLICY_TOKENS) * PRICE["input"] + POLICY_TOKENS * PRICE["cache_read"]
+                 + expected_output_tokens * PRICE["output"]) / 1_000_000
+    return {"avg_input_tokens": round(avg), "cost_per_email_usd": per_email,
+            "monthly_usd": per_email * emails_per_day * 30}
+```
+
+</CodeTabs>
+
+**Mẫu ADR ngắn:**
+
+| Mục | Nội dung |
+|---|---|
+| Bối cảnh | 6.000 email/ngày; 70% thuộc 8 loại lặp lại |
+| Quyết định | Workflow cho 8 loại; agent chỉ soạn nháp cho phần còn lại; người duyệt cho loại tài chính |
+| Phương án bị loại | Hệ thống đa agent tự gửi — chi phí cao, khó eval, rủi ro tài chính |
+| Hệ quả | Cần bộ eval cho từng loại; cần giao diện duyệt cho nhân viên |
+| Điều kiện xem lại | Khi tỉ lệ duyệt không sửa vượt 95% trong 4 tuần, cân nhắc tự gửi thêm loại |
+
+</Section>
+
+<Section id="failures">
+
+| Lỗi hay gặp | Triệu chứng | Cách phát hiện | Cách sửa |
+|---|---|---|---|
+| Bắt đầu từ công nghệ | "Làm agent" mà không có chỉ số | Không trả lời được "thành công là gì" | Định nghĩa chỉ số trước |
+| Nhảy thẳng lên đa agent | Chi phí và lỗi khó truy vết | Chi phí mỗi giao dịch cao | Leo bậc thang từ dưới |
+| Bỏ qua NFR | Không đạt độ trễ/chi phí khi lên production | Đo trên dữ liệu thật quá muộn | NFR trong tài liệu thiết kế |
+| Không đặt người duyệt | Hành động rủi ro tự động | Sự cố tài chính | Duyệt theo mức rủi ro |
+| Không có ADR | Quyết định bị tranh luận lại | Thay đổi thiết kế không lý do | ADR có điều kiện xem lại |
+
+</Section>
+
+<Section id="checklist">
+
+- [ ] Có chỉ số thành công và ngưỡng chấp nhận cho từng thành phần?
+- [ ] Mỗi thành phần ở bậc thấp nhất đạt chỉ số?
+- [ ] NFR (độ trễ, chi phí, rủi ro, dữ liệu) được ghi và ảnh hưởng tới thiết kế?
+- [ ] Chi phí được ước tính trên dữ liệu mẫu thật?
+- [ ] Điểm duyệt của con người đặt theo mức rủi ro; quyết định có ADR?
+
+</Section>
+
+<Section id="examTips">
+
+<Callout kind="warn" title="Bẫy hay gặp">
+
+- Đề bài có các bước **cố định, biết trước** → **workflow**, không phải agent tự trị.
+- Đáp án "đa agent" thường sai khi việc **không song song hoá được** hoặc chưa có bằng chứng bậc dưới thất bại.
+- Hành động tài chính/không đảo ngược → **người duyệt**, ít nhất cho tới khi có bằng chứng chất lượng.
+
+</Callout>
+
+</Section>
+
+<Section id="quiz">
+
+<Quiz ids={["ap-q-0007", "ap-q-0008", "ap-q-0009", "ap-q-0010", "ap-q-0011", "ap-q-0012"]} />
+
+</Section>

@@ -1,7 +1,7 @@
 {
   "meta": {
-    "title": "ClaudeCert Prep — Claude Certified Architect study",
-    "description": "Learn first, test later: a Claude Certified Architect – Foundations study path for senior developers, in English and Vietnamese."
+    "title": "ClaudeCert Prep — Claude certification prep for developers & architects",
+    "description": "Learn first, test later: study paths and mock exams for 4 Claude certifications (Developer and Architect, Foundations and Professional), in Vietnamese and English."
   },
   "nav": {
     "home": "Home",
@@ -13,32 +13,36 @@
     "glossary": "Glossary"
   },
   "home": {
-    "eyebrow": "Claude Certified Architect – Foundations",
-    "title": "Learn like a senior. Test when you're ready.",
-    "subtitle": "30 single-page lessons built around 4 production systems: design decisions, trade-offs, failure modes and runnable code. English and Vietnamese.",
+    "eyebrow": "Claude certifications for developers & architects",
+    "title": "Pick a certification. Learn it clearly. Test when you're ready.",
+    "subtitle": "Study paths and mock exams for 4 Claude certifications, grounded in the official docs. Every lesson explains things simply, with examples from real projects and working code. Vietnamese and English.",
     "start": "Start learning",
     "continue": "Continue: {title}",
     "pathTitle": "The path: learn first, test later",
     "step1": "Single-page lessons",
-    "step1Body": "15–25 minutes each, 9 fixed sections from the production problem to a review checklist.",
+    "step1Body": "15–25 minutes each: a plain explanation, a real-project example, code, common mistakes, exam tips.",
     "step2": "Quizzes & Design Review Labs",
     "step2Body": "Scenario questions at the end of every lesson; a find-the-flaws lab after each domain.",
     "step3": "Mock exam",
-    "step3Body": "Unlocks at 80% of lessons completed. 60 questions, scaled 100–1000, pass at 720.",
+    "step3Body": "Unlocks at 80% of the certification's path. 60 questions, 100–1000 scale, pass at 720.",
     "domainsTitle": "The 5 exam domains",
     "progress": "{done}/{total} lessons done",
     "installTitle": "Use it on your phone",
-    "installBody": "iPhone: open in Safari → Share → “Add to Home Screen”. Android: Chrome → ⋮ menu → “Install app”."
+    "installBody": "iPhone: open in Safari → Share → “Add to Home Screen”. Android: Chrome → ⋮ menu → “Install app”.",
+    "pickTitle": "Choose a certification",
+    "pickHint": "Each certification has its own path and mock exam. Shared lessons count toward every certification that includes them.",
+    "officialNote": "Unofficial study material. Domain weights follow the exam guides effective 2026-12-07 (from public summaries)."
   },
   "learn": {
-    "title": "Learning path",
+    "title": "Learn",
     "subtitle": "Work through the domains in order: read each lesson, check yourself with its quiz, finish the domain with a Design Review lab — then take the mock exam.",
     "weight": "{weight}% of exam",
     "minutes": "{minutes} min",
     "comingSoon": "Coming soon",
     "done": "Done",
     "lab": "Lab",
-    "lessonsCount": "{count} lessons"
+    "lessonsCount": "{count} lessons",
+    "pickIntro": "Choose a certification to see its study path."
   },
   "lesson": {
     "sections": {
@@ -61,11 +65,17 @@
     "marked": "Done ✓",
     "prev": "Previous",
     "next": "Next",
-    "back": "Learning path",
+    "back": "Study path",
     "sources": "Sources",
     "reviewed": "Last reviewed: {date}",
     "project": "Project",
-    "level": "Level: Senior"
+    "level": "Level: Senior",
+    "levels": {
+      "senior": "Level: Senior",
+      "foundations": "Level: Foundations",
+      "professional": "Level: Professional"
+    },
+    "inCerts": "Part of"
   },
   "quiz": {
     "question": "Question {n}/{total}",
@@ -87,7 +97,7 @@
     "unlockAnyway": "I'm experienced — unlock now",
     "unlockWarning": "You'll skip the learning path. Your score will reflect existing experience, not what the lessons cover.",
     "unlocked": "Unlocked",
-    "goLearn": "Back to learning",
+    "goLearn": "Study the {code} path",
     "setupIntro": "Two modes: a mock exam that simulates the real one, and per-domain practice with explanations after every question.",
     "mockTitle": "Mock exam",
     "mockBody": "{count} questions · {minutes} minutes · scored {min}–{max}, pass at {pass}. Answers are shown only after you submit.",
@@ -143,7 +153,12 @@
     "retryWrong": "Practice wrong answers ({n})",
     "newAttempt": "New attempt",
     "scoreDisclaimer": "The linear scaled score is indicative only; the real exam uses its own scaling.",
-    "allCorrect": "No wrong answers. Excellent!"
+    "allCorrect": "No wrong answers. Excellent!",
+    "pickIntro": "Choose a certification to practice or take a mock exam. Each one unlocks once you've finished 80% of its path.",
+    "titleFor": "{code} mock exam",
+    "otherAttempt": "You have an unfinished {mode} attempt for {code}.",
+    "continueOther": "Continue that attempt",
+    "discardOther": "Discard it and start here"
   },
   "footer": {
     "disclaimer": "Unofficial study material, not affiliated with Anthropic. All questions are written by this project.",
@@ -206,6 +221,33 @@
     "resetConfirm": "Delete learning progress and exam history on this device? This cannot be undone.",
     "resetYes": "Delete",
     "cancel": "Cancel",
-    "comingSoon": "{n} lessons coming soon"
+    "comingSoon": "{n} lessons coming soon",
+    "certLabel": "Certification"
+  },
+  "cert": {
+    "role": {
+      "developer": "Developer",
+      "architect": "Architect"
+    },
+    "level": {
+      "foundations": "Foundations",
+      "professional": "Professional"
+    },
+    "audience": "Who it's for",
+    "experience": "Suggested experience",
+    "examInfo": "Mock exam",
+    "examFormat": "{count} questions · {minutes} min · pass {pass}/{max}",
+    "lessons": "{count} lessons",
+    "domains": "{count} domains",
+    "open": "View path",
+    "learnPath": "Study path",
+    "takeExam": "{code} mock exam",
+    "pathIntro": "Work through the domains in order. Lessons marked “Shared” also belong to other certifications — learn them once.",
+    "shared": "Shared",
+    "current": "Current",
+    "switch": "Switch certification",
+    "official": "Official certification page",
+    "weightsNote": "Weights follow the exam guides effective 2026-12-07, summarized from public sources; official guides are distributed to Claude Partner Network members.",
+    "progress": "{done}/{total} lessons done"
   }
 }

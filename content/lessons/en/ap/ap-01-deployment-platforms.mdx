@@ -1,0 +1,191 @@
+---
+id: ap-01-deployment-platforms
+domain: ap
+title: "Deployment platforms and agent runtimes: where and how to run Claude"
+summary: "Claude is available on the Claude API, Claude Platform on AWS, Amazon Bedrock, Google Vertex AI and Microsoft Foundry — but not every feature is everywhere. Agents can run on a hand-written Messages API loop, the SDK tool runner, the Claude Agent SDK or Managed Agents. This lesson helps architects choose the right combination for TechMart."
+minutes: 20
+level: professional
+project: techmart-support
+sources:
+  - https://docs.claude.com/en/api/overview
+  - https://docs.claude.com/en/docs/build-with-claude/overview
+  - https://docs.claude.com/en/api/claude-on-amazon-bedrock
+  - https://docs.claude.com/en/api/claude-on-vertex-ai
+  - https://docs.claude.com/en/docs/agent-sdk/overview
+  - https://www.anthropic.com/engineering/building-effective-agents
+reviewedAt: 2026-12-06
+---
+
+<Section id="tldr">
+
+<TLDR>
+
+- **Platforms:** the Claude API (Anthropic's own), **Claude Platform on AWS**, **Amazon Bedrock**, **Google Vertex AI**, **Microsoft Foundry**. The usual reasons to choose are existing cloud contracts, data location, internal IAM/networking, and **the features you need**.
+- **Not every feature is everywhere.** Messages, streaming, tool use, caching, citations and structured outputs are on every platform. But **Message Batches** and **Managed Agents** are only on the Claude API and Claude Platform on AWS, and the **Files API** isn't on Bedrock or Vertex. Check the availability table **before** you commit to an architecture.
+- **Agent runtimes (from simple to "managed"):** a hand-written Messages API loop → the SDK **tool runner** (beta) → the **Claude Agent SDK** (Claude Code's harness, with file/shell tools) → **Managed Agents** (beta: Anthropic hosts the agent and sandbox).
+- Choose the **simplest level** that meets the requirements; the least code you have to operate usually wins.
+
+</TLDR>
+
+</Section>
+
+<Section id="problem">
+
+<ProjectCase>
+
+TechMart runs on AWS and must decide the architecture for three systems:
+
+1. **Support chat** (interactive, needs an order-lookup tool).
+2. **Tagging 2 million product reviews** a month (not urgent).
+3. **A data-analysis agent** for the BI team: runs Python on CSV files and produces charts.
+
+The first design picked Bedrock for everything "because we're on AWS", then found that Message Batches — the 50% cost lever for system 2 — isn't available there. The team also planned to build its own code-execution sandbox for system 3.
+
+</ProjectCase>
+
+</Section>
+
+<Section id="model">
+
+**Feature availability (summary — always check the latest docs page):**
+
+| Feature | Claude API | Claude Platform on AWS | Bedrock | Vertex AI | Foundry |
+|---|---|---|---|---|---|
+| Messages, streaming, tools, caching, citations, structured outputs | Yes | Yes | Yes | Yes | Yes |
+| Message Batches | Yes | Yes | No | No | No |
+| Files API | Yes | Yes | No | No | Yes |
+| Managed Agents (beta) | Yes | Yes | No | No | No |
+
+**Four ways to run an agent:**
+
+| Runtime | You own | Fits when |
+|---|---|---|
+| Hand-written Messages API loop | Everything: loop, tools, state | You need full control and the flow is simple |
+| Tool runner (SDK, beta) | Tools and config; the SDK runs the loop | The agent uses your tools and you want less loop code |
+| Claude Agent SDK | Runtime infrastructure and permissions; the harness brings file, shell and subagent tools | Agents working on files/code in an environment you control |
+| Managed Agents (beta) | Agent definition, tools, credentials | You don't want to host the harness, sandbox or state |
+
+<Flow
+  steps={[
+    { title: "Requirements", sub: "features · data · contracts" },
+    { title: "Availability table", sub: "drop platforms missing features", accent: true },
+    { title: "Runtime", sub: "simplest that suffices", accent: true },
+    { title: "ADR", sub: "record reasons + review triggers" },
+  ]}
+  caption="Each system can make a different choice"
+/>
+
+</Section>
+
+<Section id="tradeoffs">
+
+| Decision | Choice | Trade-off |
+|---|---|---|
+| One platform for everything | Only if every system has its features there | Simpler contracts; may lose cost or feature levers |
+| Claude Platform on AWS vs Bedrock | Claude Platform on AWS when you need features like Batches or Managed Agents inside the AWS ecosystem | Check procurement, IAM and data-region requirements for each |
+| Hand-written loop vs SDK runtime | Hand-write short flows that need control; use a runtime for open-ended agents | Hand-written = more code to operate; runtime = less fine-grained control |
+| Own sandbox vs Managed Agents | Managed Agents unless self-hosting is mandatory | Depends on a beta and supported platforms; saves sandbox operations |
+| Beta features in production | With a plan to track changes | APIs may change; pin SDK versions and test |
+
+</Section>
+
+<Section id="code">
+
+**A condensed ADR for TechMart** — decisions recorded with their reasons:
+
+| System | Platform | Runtime | Main reason |
+|---|---|---|---|
+| Support chat | Bedrock (existing AWS contract) | Hand-written Messages API loop | Needs only Messages + tools + caching, available everywhere; short flow, needs control |
+| Review tagging | Claude Platform on AWS | Message Batches | Needs Batches (50% off) while staying in the AWS ecosystem |
+| Data-analysis agent | Claude Platform on AWS | Managed Agents (beta) | Needs a code sandbox; no wish to self-host |
+
+<CodeTabs labels={["TypeScript", "Python"]}>
+
+```ts
+// platform/clients.ts — one interface, platform chosen per system by config
+import Anthropic from "@anthropic-ai/sdk";
+import { AnthropicBedrock } from "@anthropic-ai/bedrock-sdk";
+
+type System = "support" | "review_tagging";
+
+const FEATURES_BY_PLATFORM = {
+  "claude-api": { batches: true, files: true },
+  bedrock: { batches: false, files: false },
+} as const;
+
+export function clientFor(system: System) {
+  const cfg = PLATFORM_CONFIG[system]; // e.g. { platform: "bedrock", region: "ap-southeast-1" }
+  // Fail fast at startup if a system needs a feature its platform lacks
+  if (system === "review_tagging" && !FEATURES_BY_PLATFORM[cfg.platform].batches) {
+    throw new Error(`review_tagging requires Message Batches; ${cfg.platform} does not support it`);
+  }
+  return cfg.platform === "bedrock"
+    ? new AnthropicBedrock({ awsRegion: cfg.region })
+    : new Anthropic();
+}
+
+// Model IDs differ per platform: keep them in config, never hard-code
+export const MODEL_ID = { support: PLATFORM_CONFIG.support.modelId };
+```
+
+```python
+# platform/clients.py
+import anthropic
+
+FEATURES = {"claude-api": {"batches": True}, "bedrock": {"batches": False}}
+
+
+def client_for(system: str):
+    cfg = PLATFORM_CONFIG[system]
+    if system == "review_tagging" and not FEATURES[cfg["platform"]]["batches"]:
+        raise RuntimeError(f"review_tagging requires Message Batches; {cfg['platform']} lacks it")
+    if cfg["platform"] == "bedrock":
+        return anthropic.AnthropicBedrock(aws_region=cfg["region"])
+    return anthropic.Anthropic()
+```
+
+</CodeTabs>
+
+Two architectural points: **check features at startup** (fail fast) and **keep per-platform model IDs in config** (each platform has its own ID format).
+
+</Section>
+
+<Section id="failures">
+
+| Common bug | Symptom | How to spot it | Fix |
+|---|---|---|---|
+| Choosing a platform before listing features | Batches/Files/Managed Agents missing at rollout | Compare with the availability table | List required features first |
+| Hard-coded model IDs | Breaks when switching platforms | 404 / not found errors | Per-platform model IDs in config |
+| Building everything yourself | Months spent on harness and sandbox | Effort estimates | Simplest runtime that suffices |
+| Betas without a plan | Breakage when the API changes | SDK changelog | Pin versions, test, monitor |
+| No ADR | Nobody remembers why | Recurring debates | ADR with review triggers |
+
+</Section>
+
+<Section id="checklist">
+
+- [ ] Are the required features of each system listed?
+- [ ] Have they been checked against each platform's availability?
+- [ ] Is the agent runtime the simplest that meets the requirements?
+- [ ] Are model IDs and platforms in config, checked at startup?
+- [ ] Is the decision recorded in an ADR with review triggers?
+
+</Section>
+
+<Section id="examTips">
+
+<Callout kind="warn" title="Common traps">
+
+- Need **Message Batches** or **Managed Agents** → the Claude API or Claude Platform on AWS, not Bedrock/Vertex/Foundry.
+- Need the **Files API** → not available on Bedrock or Vertex.
+- "The agent needs a code sandbox and we don't want to host it" → **Managed Agents**; "the agent works on repos in our own infrastructure" → **Claude Agent SDK**.
+
+</Callout>
+
+</Section>
+
+<Section id="quiz">
+
+<Quiz ids={["ap-q-0001", "ap-q-0002", "ap-q-0003", "ap-q-0004", "ap-q-0005", "ap-q-0006"]} />
+
+</Section>
