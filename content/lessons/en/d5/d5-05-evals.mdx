@@ -1,0 +1,230 @@
+---
+id: d5-05-evals
+domain: d5
+title: "Evals for LLM systems"
+summary: "\"It looks good on a few examples\" is not evidence. Build a labeled, stratified eval set, grade with code wherever possible, calibrate any LLM judge against humans, report per segment and per field, and gate prompt/model changes on it in CI."
+minutes: 25
+level: senior
+project: invoice-extract
+sources:
+  - https://docs.claude.com/en/docs/test-and-evaluate/develop-tests
+  - https://docs.claude.com/en/docs/test-and-evaluate/define-success
+  - https://www.anthropic.com/engineering/building-effective-agents
+reviewedAt: 2026-12-06
+---
+
+<Section id="tldr">
+
+<TLDR>
+
+- Define success as **measurable criteria per field and per segment** (supplier type, document format, language), not "the output looks right".
+- Eval set: **real, labeled, stratified** samples, including the hard cases (scans, multi-page, foreign currency) and past production failures. Keep a held-out split you don't tune against.
+- Grade with **code first** (exact match, normalized numbers, schema validity); use an **LLM judge with a rubric** only for what code can't check — and calibrate it against human labels.
+- An aggregate 97% can hide a 70% segment. **Report per segment and per field**, and only reduce human review where a segment is proven accurate. Gate every prompt/model change on the eval in **CI**.
+
+</TLDR>
+
+</Section>
+
+<Section id="problem">
+
+<ProjectCase>
+
+invoice-extract switches to a new prompt after "testing on 10 invoices". A month later:
+
+1. Overall field accuracy is 97%, so the team **turns off human review for all invoices**.
+2. Handwritten receipts (6% of volume) are actually at 71% accuracy — errors reach accounting.
+3. A prompt tweak to fix a date format **silently broke VAT extraction**; nobody re-ran anything.
+4. The LLM judge they added scores 4.6/5 on average — and agrees with human reviewers only 62% of the time.
+
+</ProjectCase>
+
+</Section>
+
+<Section id="model">
+
+**Eval pyramid:**
+
+| Layer | Checks | Cost | When |
+|---|---|---|---|
+| Code-based | Schema validity, exact field match, normalized amounts, totals add up | Very low | Every change, every CI run |
+| LLM judge with rubric | Free-text quality, reasoning, "is this flag justified?" | Medium | Where code can't judge; calibrated |
+| Human review | Ambiguous cases, judge calibration, new segments | High | Sampled, continuous |
+
+<Flow
+  steps={[
+    { title: "Define criteria", sub: "per field, per segment" },
+    { title: "Labeled set", sub: "stratified + past failures", accent: true },
+    { title: "Grade", sub: "code first, judge where needed" },
+    { title: "Slice", sub: "per segment / per field", accent: true },
+    { title: "Gate", sub: "CI blocks regressions" },
+  ]}
+  caption="Evals are a product asset, not a one-off check"
+/>
+
+**Reading results correctly:**
+
+- **Slice, don't average:** report accuracy per document type and per field; set thresholds per segment.
+- **Confidence needs calibration:** a model's self-reported confidence is only useful after checking it against a labeled validation set (does "high" really mean 99%?).
+- **Reducing review:** reduce human review only for segments proven accurate, and keep **stratified random sampling** of auto-approved outputs to detect drift.
+- **Non-determinism:** run each case multiple times when the variance matters; compare distributions, not single runs.
+
+</Section>
+
+<Section id="tradeoffs">
+
+| Option | Pros | Cons |
+|---|---|---|
+| Ad-hoc spot checks | Fast | Not reproducible; misses regressions |
+| Code-graded golden set | Cheap, deterministic, CI-friendly | Only for objectively checkable fields |
+| LLM judge | Scales to open-ended output | Biased unless calibrated; costs tokens |
+| Human grading | Highest validity | Slow and expensive; use for calibration and sampling |
+| Aggregate metric | One number to track | Hides failing segments |
+| Per-segment thresholds | Safe automation decisions | More data needed per segment |
+
+</Section>
+
+<Section id="code">
+
+<CodeTabs labels={["TypeScript", "LLM judge (Python)"]}>
+
+```ts
+// evals/run.ts — code-graded eval, sliced by segment and field, used as a CI gate
+import { writeFile } from "node:fs/promises";
+import Anthropic from "@anthropic-ai/sdk";
+import { extractInvoice } from "../src/extract";
+import cases from "./golden.json" with { type: "json" }; // { id, segment, input, expected }[]
+
+const FIELDS = ["supplier_tax_id", "invoice_number", "issue_date", "currency", "total_minor", "vat_minor"] as const;
+const THRESHOLDS: Record<string, number> = { default: 0.97, handwritten: 0.95 }; // per-segment gates
+
+const norm = (v: unknown) => (typeof v === "string" ? v.trim().toUpperCase().replace(/\s+/g, " ") : v);
+
+async function main() {
+  const client = new Anthropic({ maxRetries: 3 });
+  const stats = new Map<string, { n: number; ok: number }>(); // key: `${segment}|${field}`
+  const failures: { id: string; field: string; got: unknown; want: unknown }[] = [];
+
+  for (const c of cases) {
+    let got: Record<string, unknown> | null = null;
+    try {
+      got = await extractInvoice(client, c.input);
+    } catch (err) {
+      failures.push({ id: c.id, field: "*", got: String(err), want: "valid extraction" });
+    }
+    for (const f of FIELDS) {
+      const key = `${c.segment}|${f}`;
+      const s = stats.get(key) ?? { n: 0, ok: 0 };
+      s.n++;
+      if (got && norm(got[f]) === norm(c.expected[f])) s.ok++;
+      else failures.push({ id: c.id, field: f, got: got?.[f], want: c.expected[f] });
+      stats.set(key, s);
+    }
+  }
+
+  let failed = false;
+  for (const [key, s] of [...stats].sort()) {
+    const [segment] = key.split("|");
+    const acc = s.ok / s.n;
+    const min = THRESHOLDS[segment] ?? THRESHOLDS.default;
+    const mark = acc < min ? "FAIL" : "ok";
+    if (acc < min) failed = true;
+    console.log(`${mark.padEnd(4)} ${key.padEnd(32)} ${(acc * 100).toFixed(1)}% (n=${s.n}, min ${min * 100}%)`);
+  }
+  await writeFile("evals/failures.json", JSON.stringify(failures, null, 2)); // failures become regression cases
+  process.exit(failed ? 1 : 0); // CI blocks the merge on any segment/field regression
+}
+
+main();
+```
+
+```python
+import json
+from anthropic import Anthropic
+from pydantic import BaseModel
+
+client = Anthropic(max_retries=3)
+
+RUBRIC = """You are grading whether an anomaly FLAG raised on an invoice is justified.
+Score 1 if the flag names a specific field AND the invoice evidence supports it.
+Score 0 if the flag is vague, unsupported by the evidence, or names the wrong field.
+Grade only the flag; ignore writing style and length."""
+
+
+class Grade(BaseModel):
+    evidence: str   # quote from the invoice that the decision relies on
+    score: int      # 0 or 1
+
+
+def judge(invoice_text: str, flag: str) -> Grade:
+    res = client.messages.parse(
+        model="claude-opus-5-5",
+        max_tokens=1024,
+        system=RUBRIC,
+        messages=[{"role": "user", "content":
+                   f"<invoice>\n{invoice_text}\n</invoice>\n<flag>{flag}</flag>\n"
+                   "Quote the evidence first, then give the score."}],
+        output_format=Grade,
+    )
+    return res.parsed_output
+
+
+def judge_agreement(labeled: list[dict]) -> float:
+    """Calibrate the judge against human labels before trusting it."""
+    agree = sum(judge(x["invoice"], x["flag"]).score == x["human_score"] for x in labeled)
+    rate = agree / len(labeled)
+    print(json.dumps({"judge_human_agreement": round(rate, 3), "n": len(labeled)}))
+    return rate  # e.g. require >= 0.9 before using the judge as a gate
+```
+
+</CodeTabs>
+
+What a senior reviewer will ask:
+
+- **Results are sliced by segment and field**, with per-segment thresholds — the aggregate is never the gate.
+- **Code grading for objective fields**; the LLM judge has a specific rubric, quotes evidence, and is **calibrated against human labels**.
+- **The eval runs in CI** and blocks prompt/model changes that regress any slice.
+- **Failures are saved** per case so they become regression cases.
+
+</Section>
+
+<Section id="failures">
+
+| Failure mode | Symptom | Detected by | Mitigation |
+|---|---|---|---|
+| Aggregate hides a weak segment | Errors in one document type | Per-segment slices | Per-segment thresholds |
+| Unversioned prompt changes | Silent regressions | Re-running the eval | CI gate on every change |
+| Uncalibrated LLM judge | High scores, low human agreement | Agreement with human labels | Rubric, evidence, calibration |
+| Eval set not representative | Good eval, poor production | Comparing to production samples | Stratified sampling + production failures |
+| Tuning on the test set | Overfit prompt | Held-out split | Keep a split you never tune on |
+| Review removed everywhere | Drift goes unseen | Sampling of auto-approved items | Stratified random sampling |
+
+</Section>
+
+<Section id="checklist">
+
+- [ ] Are success criteria defined per field and per segment?
+- [ ] Is the eval set labeled, stratified, and enriched with past failures, with a held-out split?
+- [ ] Is code grading used wherever possible, and the LLM judge calibrated?
+- [ ] Are results sliced, with per-segment thresholds?
+- [ ] Does CI block changes that regress any slice?
+
+</Section>
+
+<Section id="examTips">
+
+<Callout kind="warn" title="Common traps">
+
+- "97% overall, so remove human review" → check **per-segment accuracy** first; automate only proven segments and keep sampling.
+- An LLM judge must be **calibrated against human labels**; a high average score proves nothing on its own.
+- "Model confidence" is useful only after **calibration on a labeled validation set**.
+
+</Callout>
+
+</Section>
+
+<Section id="quiz">
+
+<Quiz ids={["d5-q-0021", "d5-q-0022", "d5-q-0023", "d5-q-0024", "d5-q-0025"]} />
+
+</Section>

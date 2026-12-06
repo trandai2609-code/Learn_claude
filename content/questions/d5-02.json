@@ -1,0 +1,353 @@
+[
+  {
+    "id": "d5-q-0006",
+    "domain": "d5",
+    "difficulty": 2,
+    "type": "single",
+    "scenario": {
+      "en": "A 9,000-token system prompt begins with \"Current time: <ISO timestamp>\". cache_read_input_tokens is always 0.",
+      "vi": "System prompt 9.000 token bắt đầu bằng \"Current time: <ISO timestamp>\". cache_read_input_tokens luôn bằng 0."
+    },
+    "stem": {
+      "en": "What is the fix?",
+      "vi": "Cách sửa là gì?"
+    },
+    "options": [
+      {
+        "id": "A",
+        "text": {
+          "en": "Switch to a 1-hour TTL.",
+          "vi": "Chuyển sang TTL 1 giờ."
+        }
+      },
+      {
+        "id": "B",
+        "text": {
+          "en": "Remove the timestamp from the system prompt and supply it later, e.g. as a mid-conversation system message after the history.",
+          "vi": "Bỏ timestamp khỏi system prompt và cung cấp ở sau, ví dụ bằng system message giữa hội thoại sau phần lịch sử."
+        }
+      },
+      {
+        "id": "C",
+        "text": {
+          "en": "Add more cache_control breakpoints.",
+          "vi": "Thêm breakpoint cache_control."
+        }
+      },
+      {
+        "id": "D",
+        "text": {
+          "en": "Round the timestamp to the second.",
+          "vi": "Làm tròn timestamp tới giây."
+        }
+      }
+    ],
+    "correct": [
+      "B"
+    ],
+    "explanation": {
+      "A": {
+        "en": "The prefix still differs every request.",
+        "vi": "Prefix vẫn khác mỗi request."
+      },
+      "B": {
+        "en": "Caching is a prefix match; a changing first line breaks everything after it.",
+        "vi": "Cache là so khớp prefix; dòng đầu thay đổi làm hỏng mọi thứ phía sau."
+      },
+      "C": {
+        "en": "Every breakpoint is after the changing bytes.",
+        "vi": "Mọi breakpoint đều nằm sau phần byte thay đổi."
+      },
+      "D": {
+        "en": "Still changes on every request.",
+        "vi": "Vẫn thay đổi mỗi request."
+      }
+    },
+    "lessonRef": "d5-02-prompt-caching",
+    "sources": [
+      "https://docs.claude.com/en/docs/build-with-claude/prompt-caching"
+    ],
+    "reviewedAt": "2026-12-06"
+  },
+  {
+    "id": "d5-q-0007",
+    "domain": "d5",
+    "difficulty": 2,
+    "type": "single",
+    "scenario": {
+      "en": "Tools are built from each employee's permissions, so the tool list differs between users. Caching rarely helps across users.",
+      "vi": "Tool được dựng theo quyền của từng nhân viên, nên danh sách tool khác nhau giữa người dùng. Cache hiếm khi có tác dụng giữa các người dùng."
+    },
+    "stem": {
+      "en": "What is the better design?",
+      "vi": "Thiết kế tốt hơn là gì?"
+    },
+    "options": [
+      {
+        "id": "A",
+        "text": {
+          "en": "Cache each user's tools separately with 1-hour TTL.",
+          "vi": "Cache tool của từng người dùng riêng với TTL 1 giờ."
+        }
+      },
+      {
+        "id": "B",
+        "text": {
+          "en": "Put the tools at the end of the messages.",
+          "vi": "Đặt tool ở cuối messages."
+        }
+      },
+      {
+        "id": "C",
+        "text": {
+          "en": "One fixed, deterministically ordered tool set for everyone, with permission checks enforced inside the tools.",
+          "vi": "Một bộ tool cố định, sắp xếp xác định cho mọi người, với kiểm tra quyền thực thi bên trong tool."
+        }
+      },
+      {
+        "id": "D",
+        "text": {
+          "en": "Remove tools from requests.",
+          "vi": "Bỏ tool khỏi request."
+        }
+      }
+    ],
+    "correct": [
+      "C"
+    ],
+    "explanation": {
+      "A": {
+        "en": "Many small caches with few reads.",
+        "vi": "Nhiều cache nhỏ, ít lần đọc."
+      },
+      "B": {
+        "en": "Tools are a separate parameter rendered first.",
+        "vi": "Tool là tham số riêng được render đầu tiên."
+      },
+      "C": {
+        "en": "Tools render first; a shared, stable tool list enables a shared cache.",
+        "vi": "Tool được render đầu tiên; danh sách tool chung, ổn định cho phép cache chung."
+      },
+      "D": {
+        "en": "Breaks the agent.",
+        "vi": "Làm hỏng agent."
+      }
+    },
+    "lessonRef": "d5-02-prompt-caching",
+    "sources": [
+      "https://docs.claude.com/en/docs/build-with-claude/prompt-caching"
+    ],
+    "reviewedAt": "2026-12-06"
+  },
+  {
+    "id": "d5-q-0008",
+    "domain": "d5",
+    "difficulty": 3,
+    "type": "single",
+    "scenario": {
+      "en": "A team marks a cache breakpoint at the very end of each prompt, after per-request retrieved rows. Every request pays cache writes, but reads stay near zero.",
+      "vi": "Một team đặt breakpoint cache ở cuối mỗi prompt, sau các dòng dữ liệu truy xuất riêng cho từng request. Request nào cũng trả phí ghi cache nhưng lượt đọc gần như bằng 0."
+    },
+    "stem": {
+      "en": "Where should the breakpoint go?",
+      "vi": "Breakpoint nên đặt ở đâu?"
+    },
+    "options": [
+      {
+        "id": "A",
+        "text": {
+          "en": "After every message.",
+          "vi": "Sau mỗi message."
+        }
+      },
+      {
+        "id": "B",
+        "text": {
+          "en": "At the very beginning of the system prompt.",
+          "vi": "Ngay đầu system prompt."
+        }
+      },
+      {
+        "id": "C",
+        "text": {
+          "en": "Nowhere; caching doesn't work with retrieval.",
+          "vi": "Không đặt; cache không dùng được với truy xuất."
+        }
+      },
+      {
+        "id": "D",
+        "text": {
+          "en": "At the end of the shared portion, before the per-request content.",
+          "vi": "Ở cuối phần dùng chung, trước nội dung riêng của từng request."
+        }
+      }
+    ],
+    "correct": [
+      "D"
+    ],
+    "explanation": {
+      "A": {
+        "en": "Max 4 breakpoints, and unique content still can't be reused.",
+        "vi": "Tối đa 4 breakpoint, và nội dung riêng vẫn không dùng lại được."
+      },
+      "B": {
+        "en": "Caches almost nothing.",
+        "vi": "Gần như không cache được gì."
+      },
+      "C": {
+        "en": "The shared preamble is still cacheable.",
+        "vi": "Phần mở đầu dùng chung vẫn cache được."
+      },
+      "D": {
+        "en": "Only the shared prefix can be read back.",
+        "vi": "Chỉ prefix dùng chung mới được đọc lại."
+      }
+    },
+    "lessonRef": "d5-02-prompt-caching",
+    "sources": [
+      "https://docs.claude.com/en/docs/build-with-claude/prompt-caching"
+    ],
+    "reviewedAt": "2026-12-06"
+  },
+  {
+    "id": "d5-q-0009",
+    "domain": "d5",
+    "difficulty": 2,
+    "type": "single",
+    "scenario": {
+      "en": "Support agents often reply to customers 15–30 minutes apart, and the shared prefix is large.",
+      "vi": "Nhân viên hỗ trợ thường trả lời khách cách nhau 15–30 phút, và prefix dùng chung khá lớn."
+    },
+    "stem": {
+      "en": "Which TTL is more appropriate?",
+      "vi": "TTL nào phù hợp hơn?"
+    },
+    "options": [
+      {
+        "id": "A",
+        "text": {
+          "en": "The 1-hour TTL, since the 5-minute entry would expire between requests.",
+          "vi": "TTL 1 giờ, vì mục cache 5 phút sẽ hết hạn giữa các request."
+        }
+      },
+      {
+        "id": "B",
+        "text": {
+          "en": "The 5-minute TTL; it's always cheaper.",
+          "vi": "TTL 5 phút; luôn rẻ hơn."
+        }
+      },
+      {
+        "id": "C",
+        "text": {
+          "en": "No caching at all.",
+          "vi": "Không dùng cache."
+        }
+      },
+      {
+        "id": "D",
+        "text": {
+          "en": "Re-send the full prompt every minute.",
+          "vi": "Gửi lại toàn bộ prompt mỗi phút."
+        }
+      }
+    ],
+    "correct": [
+      "A"
+    ],
+    "explanation": {
+      "A": {
+        "en": "The longer TTL pays off when gaps exceed 5 minutes.",
+        "vi": "TTL dài hơn có lợi khi khoảng cách vượt 5 phút."
+      },
+      "B": {
+        "en": "It would miss on almost every reply.",
+        "vi": "Sẽ miss ở gần như mọi lần trả lời."
+      },
+      "C": {
+        "en": "Gives up savings on a large shared prefix.",
+        "vi": "Bỏ lợi ích với prefix dùng chung lớn."
+      },
+      "D": {
+        "en": "Wasteful compared with choosing the right TTL.",
+        "vi": "Lãng phí so với chọn đúng TTL."
+      }
+    },
+    "lessonRef": "d5-02-prompt-caching",
+    "sources": [
+      "https://docs.claude.com/en/docs/build-with-claude/prompt-caching",
+      "https://docs.claude.com/en/docs/about-claude/pricing"
+    ],
+    "reviewedAt": "2026-12-06"
+  },
+  {
+    "id": "d5-q-0010",
+    "domain": "d5",
+    "difficulty": 2,
+    "type": "single",
+    "scenario": {
+      "en": "Caching worked at launch. Three months later the bill has grown 40% with no traffic change and no errors.",
+      "vi": "Cache hoạt động lúc ra mắt. Ba tháng sau hoá đơn tăng 40% dù lưu lượng không đổi và không có lỗi."
+    },
+    "stem": {
+      "en": "What practice would have caught this early?",
+      "vi": "Thực hành nào lẽ ra phát hiện sớm vấn đề này?"
+    },
+    "options": [
+      {
+        "id": "A",
+        "text": {
+          "en": "Checking error logs daily.",
+          "vi": "Kiểm tra log lỗi hằng ngày."
+        }
+      },
+      {
+        "id": "B",
+        "text": {
+          "en": "Monitoring latency only.",
+          "vi": "Chỉ theo dõi độ trễ."
+        }
+      },
+      {
+        "id": "C",
+        "text": {
+          "en": "A standing check on usage cache fields, such as an integration test and a cache-read-ratio metric with alerts.",
+          "vi": "Kiểm tra thường trực trên các trường cache trong usage, như test tích hợp và metric tỷ lệ đọc cache có cảnh báo."
+        }
+      },
+      {
+        "id": "D",
+        "text": {
+          "en": "Reviewing the monthly invoice.",
+          "vi": "Xem hoá đơn hằng tháng."
+        }
+      }
+    ],
+    "correct": [
+      "C"
+    ],
+    "explanation": {
+      "A": {
+        "en": "Cache misses produce no errors.",
+        "vi": "Cache miss không tạo ra lỗi."
+      },
+      "B": {
+        "en": "An indirect, noisy signal.",
+        "vi": "Tín hiệu gián tiếp và nhiễu."
+      },
+      "C": {
+        "en": "Caching regressions are silent; only usage reveals them.",
+        "vi": "Hồi quy cache là âm thầm; chỉ usage mới cho thấy."
+      },
+      "D": {
+        "en": "Far too late and not specific.",
+        "vi": "Quá muộn và không cụ thể."
+      }
+    },
+    "lessonRef": "d5-02-prompt-caching",
+    "sources": [
+      "https://docs.claude.com/en/docs/build-with-claude/prompt-caching"
+    ],
+    "reviewedAt": "2026-12-06"
+  }
+]

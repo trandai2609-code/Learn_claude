@@ -1,0 +1,240 @@
+---
+id: d5-06-observability-cost
+domain: d5
+title: "Observability and cost control"
+summary: "An agent in production needs traces you can debug from and costs you can attribute. Log every call with request ID, model, full usage (including cache fields), stop reason and tool steps; enforce budgets in code; and cut cost with the right levers — caching, routing, batching, trimming — measured, not guessed."
+minutes: 20
+level: senior
+project: techmart-support
+sources:
+  - https://docs.claude.com/en/api/messages
+  - https://docs.claude.com/en/docs/about-claude/pricing
+  - https://docs.claude.com/en/api/rate-limits
+  - https://docs.claude.com/en/docs/build-with-claude/batch-processing
+reviewedAt: 2026-12-06
+---
+
+<Section id="tldr">
+
+<TLDR>
+
+- Trace **every model call**: request ID, model, `usage` (input, output, `cache_creation_input_tokens`, `cache_read_input_tokens`), latency, `stop_reason`, and the tool calls of that step — linked by a conversation/run ID.
+- **Attribute cost** per feature, tenant and conversation. "The bill went up" is unactionable; "refund flow, tenant X, +40% input tokens since the release" is.
+- **Budgets in code**: `max_tokens`, maximum agent turns, a token/cost budget per conversation, and rate-limit-aware retries. Handle `stop_reason` explicitly (`max_tokens`, `refusal`, `tool_use`, `end_turn`).
+- Cost levers, in order: **caching** (stable prefix), **trimming** context and tool output, **routing** easy steps to a smaller model, **Batches** for offline work (50% off) — each validated against the eval.
+
+</TLDR>
+
+</Section>
+
+<Section id="problem">
+
+<ProjectCase>
+
+TechMart's support agent cost doubled in a month, and an incident went undiagnosed:
+
+1. Logs contain only the final answer text — **no request IDs, no usage, no stop reasons**.
+2. One conversation looped 140 tool calls (re-calling `get_order` with the same ID) and burned the cost of 3,000 normal chats.
+3. Answers were sometimes cut mid-sentence: `stop_reason: "max_tokens"` was never checked.
+4. Every step — including "classify this message's language" — runs on the largest model.
+
+</ProjectCase>
+
+</Section>
+
+<Section id="model">
+
+**What a trace span records:**
+
+| Field | Why |
+|---|---|
+| `conversation_id`, `turn`, `step` | Reconstruct the agent loop |
+| `request_id` | Correlate with provider-side logs and support |
+| `model` | Cost and quality by model |
+| `usage.*` incl. cache fields | Real cost; cache health |
+| `latency_ms`, `ttft_ms` | Performance |
+| `stop_reason` | Truncation, refusals, tool loops |
+| Tool name, input hash, result size, error | Detect loops and bloated results |
+| `feature`, `tenant` | Cost attribution |
+
+<Flow
+  steps={[
+    { title: "Instrument", sub: "span per call and tool step" },
+    { title: "Attribute", sub: "feature · tenant · conversation", accent: true },
+    { title: "Budget", sub: "turns, tokens, cost — in code", accent: true },
+    { title: "Alert", sub: "anomalies, loops, cache ratio" },
+    { title: "Optimize", sub: "measured levers + eval" },
+  ]}
+  caption="You can't control what you can't attribute"
+/>
+
+**Cost levers:**
+
+| Lever | When | Watch out for |
+|---|---|---|
+| Prompt caching | Large stable prefix, repeated calls | Silent breakers (D5-02) |
+| Trimming context/tool results | Bloated histories and payloads | Removing fields actually needed |
+| Model routing | Easy steps (classification, extraction) | Quality on each routed step, per eval |
+| Batches | Non-interactive work | Up to 24h latency; match by `custom_id` |
+| `max_tokens` and turn caps | Always | Truncation — check `stop_reason` |
+
+</Section>
+
+<Section id="tradeoffs">
+
+| Option | Pros | Cons |
+|---|---|---|
+| Log only final answers | Cheap, simple | Undebuggable, no cost attribution |
+| Full prompt/response logging | Maximum debuggability | PII risk, storage cost → redact, sample, retention limits |
+| Structured spans + sampled payloads | Balanced | Instrumentation work |
+| One large model everywhere | Simple, high quality | Overpays for easy steps |
+| Routing by step | Large savings | Routing logic, per-step evals |
+| Hard budgets per conversation | Caps runaway loops | Some legitimate long cases need escalation |
+
+</Section>
+
+<Section id="code">
+
+<CodeTabs labels={["TypeScript", "Python"]}>
+
+```ts
+import Anthropic from "@anthropic-ai/sdk";
+
+const client = new Anthropic({ maxRetries: 4 }); // SDK retries 429/5xx with backoff and respects retry-after
+
+const BUDGET = { maxTurns: 25, maxInputTokens: 400_000, maxSameToolCalls: 3 };
+
+export async function tracedCall(ctx: { conversationId: string; turn: number; step: string; feature: string; tenant: string },
+                                 params: Anthropic.MessageCreateParamsNonStreaming) {
+  const t0 = performance.now();
+  try {
+    const res = await client.messages.create(params);
+    const u = res.usage;
+    tracer.span("llm.call", {
+      ...ctx,
+      request_id: res._request_id,
+      model: res.model,
+      input_tokens: u.input_tokens,
+      output_tokens: u.output_tokens,
+      cache_write_tokens: u.cache_creation_input_tokens ?? 0,
+      cache_read_tokens: u.cache_read_input_tokens ?? 0,
+      stop_reason: res.stop_reason,
+      latency_ms: Math.round(performance.now() - t0),
+      tools: res.content.filter((b) => b.type === "tool_use").map((b) => b.name),
+    });
+    return res;
+  } catch (err) {
+    tracer.span("llm.error", {
+      ...ctx,
+      status: err instanceof Anthropic.APIError ? err.status : undefined,
+      request_id: err instanceof Anthropic.APIError ? err.requestID : undefined,
+      latency_ms: Math.round(performance.now() - t0),
+    });
+    throw err;
+  }
+}
+
+// Agent loop guard: budgets and loop detection enforced in code, not in the prompt
+export function checkBudget(state: { turns: number; inputTokens: number; toolCalls: Map<string, number> },
+                            res: Anthropic.Message): "continue" | "escalate" {
+  state.turns++;
+  state.inputTokens += res.usage.input_tokens + (res.usage.cache_read_input_tokens ?? 0) + (res.usage.cache_creation_input_tokens ?? 0);
+  for (const b of res.content) {
+    if (b.type !== "tool_use") continue;
+    const key = `${b.name}:${stableHash(b.input)}`; // same tool + same input = possible loop
+    const n = (state.toolCalls.get(key) ?? 0) + 1;
+    state.toolCalls.set(key, n);
+    if (n > BUDGET.maxSameToolCalls) return "escalate";
+  }
+  if (state.turns > BUDGET.maxTurns || state.inputTokens > BUDGET.maxInputTokens) return "escalate";
+  return "continue";
+}
+```
+
+```python
+import anthropic
+
+client = anthropic.Anthropic(max_retries=4)
+
+
+def handle_stop_reason(msg: anthropic.types.Message, log) -> str:
+    """Never treat every response as a complete answer."""
+    match msg.stop_reason:
+        case "end_turn" | "stop_sequence":
+            return "done"
+        case "tool_use":
+            return "run_tools"
+        case "max_tokens":
+            log.warning("truncated", extra={"request_id": msg._request_id, "output_tokens": msg.usage.output_tokens})
+            return "truncated"      # raise max_tokens, continue, or shorten the task — never ship half an answer
+        case "refusal":
+            log.info("refusal", extra={"request_id": msg._request_id})
+            return "escalate"
+        case _:
+            log.warning("unexpected_stop", extra={"stop_reason": msg.stop_reason})
+            return "escalate"
+
+
+ROUTES = {
+    "detect_language": "claude-haiku-5-5",   # cheap, simple, validated on the eval
+    "classify_intent": "claude-haiku-5-5",
+    "resolve_case": "claude-opus-5-5",       # multi-step reasoning with tools
+}
+
+
+def route(step: str) -> str:
+    # Unknown steps go to the strongest model; routing changes must pass the per-step eval
+    return ROUTES.get(step, "claude-opus-5-5")
+```
+
+</CodeTabs>
+
+What a senior reviewer will ask:
+
+- **Every call emits a span** with request ID, full usage including cache fields, stop reason and attribution tags.
+- **Budgets and loop detection are enforced in code**; exceeding them escalates instead of silently continuing.
+- **`stop_reason` is handled explicitly**, so truncated answers and refusals never reach the customer as if complete.
+- **Routing is per step and validated by evals**; payload logging is redacted and sampled.
+
+</Section>
+
+<Section id="failures">
+
+| Failure mode | Symptom | Detected by | Mitigation |
+|---|---|---|---|
+| No request IDs or usage | Incidents can't be diagnosed | — | Span per call with IDs and usage |
+| Runaway tool loop | One conversation costs thousands | Same tool + input counter | Loop detection, budget, escalate |
+| Unchecked `max_tokens` stop | Truncated answers | `stop_reason` metrics | Explicit handling |
+| Largest model for every step | High cost for easy work | Cost per step | Routing validated by eval |
+| Unattributed cost | "The bill went up" | — | Feature/tenant tags |
+| Logging raw PII | Compliance risk | Log audits | Redaction, sampling, retention |
+
+</Section>
+
+<Section id="checklist">
+
+- [ ] Does every call log request ID, model, full usage (incl. cache), latency, stop reason?
+- [ ] Is cost attributed by feature, tenant and conversation?
+- [ ] Are turn/token budgets and loop detection enforced in code?
+- [ ] Is every `stop_reason` handled explicitly?
+- [ ] Are cost optimizations (caching, routing, batching, trimming) validated against evals?
+
+</Section>
+
+<Section id="examTips">
+
+<Callout kind="warn" title="Common traps">
+
+- "Costs doubled, cause unknown" → first **instrument and attribute** (usage per feature/tenant, cache fields), then optimize.
+- A runaway agent loop is stopped by **budgets and loop detection in code**, not by a prompt saying "don't repeat tools".
+- Cheaper model for easy steps is fine — **only after per-step evals** confirm quality.
+
+</Callout>
+
+</Section>
+
+<Section id="quiz">
+
+<Quiz ids={["d5-q-0026", "d5-q-0027", "d5-q-0028", "d5-q-0029", "d5-q-0030"]} />
+
+</Section>

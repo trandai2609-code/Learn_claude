@@ -1,0 +1,274 @@
+---
+id: d1-03-coordinator-subagent
+domain: d1
+title: "Phân rã Coordinator–subagent"
+summary: "Thiết kế coordinator giao việc cho subagent: brief tường minh, hợp đồng dữ liệu có cấu trúc, hub-and-spoke, và kiểm tra coverage của bước phân rã."
+minutes: 20
+level: senior
+project: researchhub
+sources:
+  - https://www.anthropic.com/engineering/multi-agent-research-system
+  - https://docs.claude.com/en/docs/claude-code/sub-agents
+reviewedAt: 2026-12-06
+---
+
+<Section id="tldr">
+
+<TLDR>
+
+- **Subagent không thừa hưởng ngữ cảnh của coordinator.** Mọi thứ nó cần — mục tiêu, ràng buộc, dữ kiện đã biết — phải nằm trong brief.
+- Brief tốt = **mục tiêu, phạm vi (trong/ngoài), ràng buộc, định dạng output có cấu trúc, tiêu chí hoàn thành**.
+- **Hub-and-spoke:** mọi giao tiếp đi qua coordinator để quan sát được, xử lý lỗi nhất quán và kiểm soát luồng thông tin.
+- Chất lượng tổng thể bị giới hạn bởi **bước phân rã**: phân rã hẹp thì thiếu coverage dù từng subagent làm hoàn hảo.
+
+</TLDR>
+
+</Section>
+
+<Section id="problem">
+
+<ProjectCase>
+
+ResearchHub tạo báo cáo nghiên cứu bằng một coordinator và các subagent: tìm kiếm web, đọc tài liệu, tổng hợp. Ba vấn đề trong tháng qua:
+
+1. Báo cáo "Tác động của AI tới các ngành sáng tạo" chỉ nói về **hội hoạ và thiết kế đồ hoạ**, bỏ sót âm nhạc, điện ảnh, văn học. Log cho thấy từng subagent làm đúng việc được giao.
+2. Người dùng yêu cầu "chỉ dùng nguồn từ 2025 trở đi" trong hội thoại với coordinator, nhưng subagent tìm kiếm vẫn trả về nguồn 2021.
+3. Coordinator chuyển **toàn bộ 120.000 token lịch sử** cho mỗi subagent: chi phí cao, subagent bị phân tâm bởi thông tin không liên quan.
+4. Subagent trả về văn xuôi không kèm nguồn; bước tổng hợp mất toàn bộ trích dẫn.
+
+</ProjectCase>
+
+</Section>
+
+<Section id="model">
+
+<FanOut
+  root={{ title: "Coordinator", sub: "phân rã · viết brief · kiểm tra coverage · tổng hợp", accent: true }}
+  branches={[
+    { title: "Subagent tìm kiếm", sub: "tool: web_search · brief riêng" },
+    { title: "Subagent đọc tài liệu", sub: "tool: fetch_doc · brief riêng" },
+    { title: "Subagent phân tích số liệu", sub: "tool: query_dataset · brief riêng" },
+  ]}
+  join={{ title: "Tổng hợp", sub: "chỉ đọc Findings có cấu trúc, giữ nguồn" }}
+  caption="Mỗi subagent có ngữ cảnh sạch, tool tối thiểu, và trả về theo một hợp đồng dữ liệu"
+/>
+
+**Cô lập ngữ cảnh là tính năng, không phải hạn chế.** Mỗi subagent bắt đầu với ngữ cảnh trống: tập trung hơn, rẻ hơn, và không bị nhiễu bởi lịch sử của việc khác. Cái giá là coordinator phải **chủ động chuyển** đúng những gì subagent cần.
+
+**Coordinator sở hữu ba trách nhiệm không thể giao:**
+
+| Trách nhiệm | Vì sao không giao cho subagent |
+|---|---|
+| Phân rã câu hỏi thành các chiều cần bao phủ | Chỉ coordinator thấy toàn bộ câu hỏi và yêu cầu người dùng |
+| Kiểm tra coverage trước và sau khi chạy | Subagent chỉ biết phần việc của mình nên không thể biết cái gì bị thiếu |
+| Tổng hợp và giải quyết mâu thuẫn giữa các kết quả | Cần nhìn tất cả kết quả cùng lúc |
+
+**Hợp đồng dữ liệu** giữa các agent nên có cấu trúc: mỗi nhận định kèm bằng chứng, URL nguồn, ngày xuất bản, và danh sách những gì *không* tìm được. Văn xuôi tự do làm mất nguồn ở bước tổng hợp.
+
+Trong Claude Code và Claude Agent SDK, subagent được định nghĩa với system prompt và danh sách tool riêng; coordinator chỉ tạo được subagent khi công cụ tạo subagent nằm trong danh sách tool được phép của nó.
+
+</Section>
+
+<Section id="tradeoffs">
+
+| Quyết định | Phương án yếu | Phương án production | Lý do |
+|---|---|---|---|
+| Ngữ cảnh cho subagent | Chuyển toàn bộ lịch sử | Brief tuyển chọn: mục tiêu, ràng buộc, dữ kiện liên quan | Rẻ hơn, tập trung hơn; ràng buộc không bị chìm |
+| Output của subagent | Văn xuôi tự do | Schema `Findings` có nguồn và `gaps` | Giữ provenance; tổng hợp không phải đoán |
+| Giao tiếp | Subagent gọi trực tiếp lẫn nhau | Hub-and-spoke qua coordinator | Quan sát được, xử lý lỗi một chỗ, không có luồng ẩn |
+| Phân rã | Một lần, không kiểm tra | Phân rã theo các chiều tường minh + kiểm tra coverage | Lỗi phân rã là lỗi khó phát hiện nhất |
+| Tool cho subagent | Mọi subagent có mọi tool | Mỗi subagent chỉ có tool cần cho vai trò | Ít nhầm lẫn khi chọn tool, nhỏ bề mặt rủi ro |
+| Số subagent | Càng nhiều càng tốt | Theo số chiều thật sự độc lập | Mỗi subagent tốn token; trùng lặp làm tổng hợp khó hơn |
+
+</Section>
+
+<Section id="code">
+
+<CodeTabs labels={["TypeScript", "Python"]}>
+
+```ts
+import { z } from "zod";
+
+// Hợp đồng dữ liệu giữa subagent và coordinator
+const Findings = z.object({
+  subtopic: z.string(),
+  claims: z.array(
+    z.object({
+      claim: z.string(),
+      evidence: z.string(), // trích đoạn ngắn hỗ trợ nhận định
+      source_url: z.string().url(),
+      published: z.string().nullable(), // null nếu không xác định — không bịa
+    }),
+  ),
+  gaps: z.array(z.string()), // những gì đã tìm mà không thấy — tường minh, không im lặng
+});
+type Findings = z.infer<typeof Findings>;
+
+type Brief = {
+  objective: string;
+  inScope: string[];
+  outOfScope: string[];
+  constraints: string[]; // vd "chỉ nguồn xuất bản từ 2025-01-01"
+  knownFacts: string[]; // dữ kiện coordinator đã có, tránh làm lại
+  doneWhen: string;
+};
+
+const renderBrief = (b: Brief) =>
+  [
+    `## Mục tiêu\n${b.objective}`,
+    `## Trong phạm vi\n- ${b.inScope.join("\n- ")}`,
+    `## Ngoài phạm vi\n- ${b.outOfScope.join("\n- ")}`,
+    `## Ràng buộc bắt buộc\n- ${b.constraints.join("\n- ")}`,
+    `## Đã biết\n- ${b.knownFacts.join("\n- ") || "(chưa có)"}`,
+    `## Hoàn thành khi\n${b.doneWhen}`,
+  ].join("\n\n");
+
+// Mỗi loại subagent: system prompt riêng + tool tối thiểu
+const SUBAGENTS = {
+  web_search: { system: SEARCH_PROMPT, tools: [webSearchTool] },
+  doc_reader: { system: READER_PROMPT, tools: [fetchDocTool] },
+} as const;
+
+async function runSubagent(kind: keyof typeof SUBAGENTS, brief: Brief): Promise<Findings> {
+  const spec = SUBAGENTS[kind];
+  // runAgentLoop = vòng lặp bài D1-01, kết thúc bằng output JSON theo schema
+  const out = await runAgentLoop({
+    system: spec.system,
+    tools: spec.tools,
+    messages: [{ role: "user", content: renderBrief(brief) }],
+    outputSchema: FINDINGS_JSON_SCHEMA,
+    maxTurns: 10,
+  });
+  return Findings.parse(out); // vi phạm hợp đồng = lỗi, không âm thầm chấp nhận
+}
+
+export async function research(question: string, userConstraints: string[]) {
+  // 1) Phân rã theo các CHIỀU tường minh trước, rồi mới thành subtopic
+  const plan = await planDecomposition(question); // { dimensions: string[], subtopics: {dimension, kind, brief}[] }
+
+  // 2) Kiểm tra coverage của bước phân rã — lỗi rẻ nhất để bắt là ở đây
+  const uncovered = plan.dimensions.filter((d) => !plan.subtopics.some((s) => s.dimension === d));
+  if (uncovered.length) throw new PlanError(`Phân rã thiếu các chiều: ${uncovered.join(", ")}`);
+
+  // 3) Ràng buộc của người dùng phải vào MỌI brief — subagent không thấy hội thoại gốc
+  const subtopics = plan.subtopics.map((s) => ({
+    ...s,
+    brief: { ...s.brief, constraints: [...s.brief.constraints, ...userConstraints] },
+  }));
+
+  const results = await Promise.all(subtopics.map((s) => runSubagent(s.kind, s.brief)));
+
+  // 4) Tổng hợp chỉ nhận Findings có cấu trúc, không nhận transcript thô
+  return synthesize(question, plan.dimensions, results);
+}
+```
+
+```python
+from pydantic import BaseModel, HttpUrl
+
+
+class Claim(BaseModel):
+    claim: str
+    evidence: str
+    source_url: HttpUrl
+    published: str | None  # None nếu không xác định — không bịa
+
+
+class Findings(BaseModel):
+    subtopic: str
+    claims: list[Claim]
+    gaps: list[str]  # những gì đã tìm mà không thấy
+
+
+class Brief(BaseModel):
+    objective: str
+    in_scope: list[str]
+    out_of_scope: list[str]
+    constraints: list[str]
+    known_facts: list[str]
+    done_when: str
+
+
+SUBAGENTS = {
+    "web_search": {"system": SEARCH_PROMPT, "tools": [WEB_SEARCH_TOOL]},
+    "doc_reader": {"system": READER_PROMPT, "tools": [FETCH_DOC_TOOL]},
+}
+
+
+async def run_subagent(kind: str, brief: Brief) -> Findings:
+    spec = SUBAGENTS[kind]
+    out = await run_agent_loop(
+        system=spec["system"],
+        tools=spec["tools"],
+        messages=[{"role": "user", "content": render_brief(brief)}],
+        output_schema=Findings.model_json_schema(),
+        max_turns=10,
+    )
+    return Findings.model_validate(out)  # vi phạm hợp đồng = lỗi
+
+
+async def research(question: str, user_constraints: list[str]):
+    plan = await plan_decomposition(question)
+    uncovered = [d for d in plan.dimensions if not any(s.dimension == d for s in plan.subtopics)]
+    if uncovered:
+        raise PlanError(f"Phân rã thiếu các chiều: {', '.join(uncovered)}")
+
+    for s in plan.subtopics:  # ràng buộc người dùng vào MỌI brief
+        s.brief.constraints += user_constraints
+
+    results = await asyncio.gather(*(run_subagent(s.kind, s.brief) for s in plan.subtopics))
+    return await synthesize(question, plan.dimensions, results)
+```
+
+</CodeTabs>
+
+Điểm reviewer senior sẽ hỏi:
+
+- **Phân rã theo chiều trước, subtopic sau.** Liệt kê tường minh các chiều cần bao phủ (âm nhạc, điện ảnh, văn học, hội hoạ…) biến lỗi coverage thành một phép kiểm tra trong code.
+- **`gaps` là bắt buộc.** "Không tìm thấy" là thông tin quan trọng cho tổng hợp; thiếu nó, báo cáo sẽ ngầm khẳng định điều chưa kiểm chứng.
+- **Ràng buộc người dùng được chép vào mọi brief** — đây là chỗ duy nhất subagent nhìn thấy chúng.
+
+</Section>
+
+<Section id="failures">
+
+| Failure mode | Triệu chứng | Phát hiện bằng | Khắc phục |
+|---|---|---|---|
+| Phân rã hẹp | Báo cáo đúng nhưng thiếu cả một mảng | Kiểm tra coverage theo chiều; eval với câu hỏi rộng | Liệt kê chiều tường minh, kiểm tra trước khi chạy |
+| Mất ràng buộc | Subagent vi phạm yêu cầu người dùng | Kiểm tra output theo ràng buộc (vd ngày xuất bản) | Chép ràng buộc vào brief; validate output theo ràng buộc |
+| Ngữ cảnh phình to | Chi phí mỗi báo cáo tăng, subagent lạc đề | Token input theo subagent | Brief tuyển chọn thay cho toàn bộ lịch sử |
+| Mất provenance | Báo cáo không có nguồn hoặc nguồn sai | Kiểm tra mỗi nhận định có URL | Schema bắt buộc `source_url`; tổng hợp giữ mapping |
+| Trùng lặp công việc | Hai subagent tìm cùng một thứ | So sánh truy vấn giữa các subagent | Phạm vi trong/ngoài rõ ràng trong brief |
+| Luồng ẩn giữa subagent | Lỗi không truy vết được | Trace thiếu bước | Hub-and-spoke: mọi kết quả về coordinator |
+
+</Section>
+
+<Section id="checklist">
+
+- [ ] Coordinator liệt kê tường minh các chiều cần bao phủ và kiểm tra coverage?
+- [ ] Mỗi brief có mục tiêu, phạm vi trong/ngoài, ràng buộc, tiêu chí hoàn thành?
+- [ ] Ràng buộc của người dùng được chuyển vào mọi brief?
+- [ ] Output subagent có schema, có nguồn và có `gaps`?
+- [ ] Mỗi subagent chỉ có tool cần cho vai trò của nó?
+- [ ] Mọi giao tiếp đi qua coordinator và được trace?
+
+</Section>
+
+<Section id="examTips">
+
+<Callout kind="warn" title="Bẫy hay gặp">
+
+- Báo cáo thiếu một mảng lớn dù các subagent "làm tốt" → nguyên nhân gốc là **bước phân rã của coordinator**, không phải truy vấn tìm kiếm hay bước tổng hợp.
+- Subagent "bỏ qua" yêu cầu mà coordinator biết → subagent **không thừa hưởng ngữ cảnh**; sửa brief, không phải đổi model.
+- Đáp án "chuyển toàn bộ lịch sử cho subagent" thường sai khi đề nhắc chi phí hoặc sự tập trung.
+- Đáp án yêu cầu bước tổng hợp "tự thêm trích dẫn" là sai — sẽ bịa nguồn.
+
+</Callout>
+
+</Section>
+
+<Section id="quiz">
+
+<Quiz ids={["d1-q-0011", "d1-q-0012", "d1-q-0013", "d1-q-0014", "d1-q-0015"]} />
+
+</Section>

@@ -1,0 +1,252 @@
+---
+id: d1-04-parallel-fanout
+domain: d1
+title: "Fan-out song song & lỗi một phần"
+summary: "Chạy nhiều subagent song song mà không để một nhánh hỏng kéo sập cả hệ thống: timeout, giới hạn đồng thời, kết quả có cấu trúc gồm cả lỗi, và báo cáo coverage trung thực."
+minutes: 20
+level: senior
+project: researchhub
+sources:
+  - https://www.anthropic.com/engineering/multi-agent-research-system
+  - https://docs.claude.com/en/api/rate-limits
+  - https://docs.claude.com/en/docs/agents-and-tools/tool-use/implement-tool-use
+reviewedAt: 2026-12-06
+---
+
+<Section id="tldr">
+
+<TLDR>
+
+- Fan-out song song kéo độ trễ tổng về **gần bằng nhánh chậm nhất**, nhưng nhân chi phí và áp lực rate limit.
+- Mỗi nhánh cần **timeout, giới hạn đồng thời**, và trả về **kết quả có cấu trúc gồm cả lỗi** — nhánh không bao giờ ném lỗi làm sập cả lô.
+- Phân biệt **"không tìm thấy"** (kết quả hợp lệ, rỗng) với **"không truy cập được"** (lỗi). Gộp hai thứ này là nguồn của những kết luận sai.
+- Báo cáo cuối phải **nói rõ coverage**: phần nào thiếu và vì sao.
+
+</TLDR>
+
+</Section>
+
+<Section id="problem">
+
+<ProjectCase>
+
+ResearchHub chạy 8 subagent song song cho mỗi báo cáo. Một nguồn dữ liệu (cơ sở dữ liệu học thuật) thường trả **429** và thỉnh thoảng treo 30 giây.
+
+- **Phiên bản 1** dùng `Promise.all`: một nhánh lỗi → cả báo cáo thất bại, 7 nhánh thành công bị bỏ.
+- **Phiên bản 2** "sửa" bằng cách bắt lỗi rồi trả mảng rỗng: báo cáo khẳng định **"chưa có nghiên cứu nào về chủ đề X"** — trong khi thực tế API chỉ đang sập.
+- Khi tăng lên 20 subagent cho câu hỏi lớn, hệ thống gặp **bão 429** và thời gian chạy tăng gấp ba.
+
+</ProjectCase>
+
+</Section>
+
+<Section id="model">
+
+<FanOut
+  root={{ title: "Coordinator", sub: "phát việc với giới hạn đồng thời", accent: true }}
+  branches={[
+    { title: "Nhánh: ok", sub: "findings có nguồn" },
+    { title: "Nhánh: empty", sub: "đã tìm, không có kết quả" },
+    { title: "Nhánh: failed", sub: "timeout · rate_limited · upstream_down" },
+  ]}
+  join={{ title: "Tổng hợp + bản đồ coverage", sub: "nêu rõ phần thiếu và lý do" }}
+  caption="Mỗi nhánh luôn trả về một trạng thái có cấu trúc; không nhánh nào ném lỗi ra ngoài"
+/>
+
+**Ba trạng thái, không phải hai.** Kết quả của một nhánh phải phân biệt được:
+
+| Trạng thái | Ý nghĩa | Tổng hợp nên |
+|---|---|---|
+| `ok` | Có kết quả kèm nguồn | Dùng bình thường |
+| `empty` | Đã tìm đúng cách, không có gì | Có thể kết luận "không tìm thấy bằng chứng" (kèm phạm vi đã tìm) |
+| `failed` | Không truy cập được / hết giờ / output sai | **Không** được kết luận gì về nội dung; ghi vào phần giới hạn |
+
+**Lỗi có ngữ cảnh.** Khi một nhánh thất bại, trả về loại lỗi, những gì đã thử, kết quả một phần (nếu có), và việc thử lại có hợp lý không. Coordinator dùng thông tin này để quyết định: thử lại nhánh, chạy phương án thay thế, hay công bố với ghi chú giới hạn.
+
+**Song song trong một lượt.** Khi coordinator là một agent, nó có thể phát nhiều tool call trong **một response** — mỗi tool call khởi chạy một subagent. Orchestrator chạy chúng đồng thời, thay vì để model gọi tuần tự qua nhiều lượt.
+
+</Section>
+
+<Section id="tradeoffs">
+
+| Quyết định | Phương án A | Phương án B | Khi nào chọn |
+|---|---|---|---|
+| Chiến lược lỗi | Fail-fast (`Promise.all` ném lỗi) | Best-effort, mỗi nhánh trả trạng thái | Fail-fast khi kết quả vô nghĩa nếu thiếu một phần (vd giao dịch); best-effort cho nghiên cứu, tổng hợp |
+| Thử lại ở đâu | Trong subagent (lỗi tool tạm thời) | Coordinator chạy lại cả nhánh | Lỗi tool tạm thời: trong subagent; nhánh hết giờ/sai output: coordinator, tối đa 1 lần |
+| Mức đồng thời | Không giới hạn | Giới hạn (vd 4–6) + backoff | Luôn giới hạn theo rate limit và ngân sách |
+| Timeout | Một timeout cho cả lô | Timeout từng nhánh + deadline tổng | Từng nhánh để một nhánh chậm không giữ cả lô |
+| Ngưỡng công bố | Công bố dù thiếu bao nhiêu | Dừng nếu thiếu quá X% hoặc thiếu chiều bắt buộc | Theo mức rủi ro của sản phẩm |
+| Độ tin cậy | 1 lần chạy mỗi nhánh | Chạy N lần và biểu quyết | Biểu quyết cho quyết định quan trọng; tốn N lần chi phí |
+
+</Section>
+
+<Section id="code">
+
+<CodeTabs labels={["TypeScript", "Python"]}>
+
+```ts
+import pLimit from "p-limit";
+
+type FailureKind = "timeout" | "rate_limited" | "upstream_down" | "invalid_output";
+
+type BranchResult =
+  | { status: "ok"; subtopic: string; findings: Findings }
+  | { status: "empty"; subtopic: string; searched: string[] } // hợp lệ: đã tìm, không thấy
+  | {
+      status: "failed";
+      subtopic: string;
+      error: FailureKind;
+      attempted: string[]; // những gì đã thử
+      partial: Findings | null; // kết quả một phần nếu có
+      retryable: boolean;
+    };
+
+const limit = pLimit(5); // tôn trọng rate limit; SDK đã tự backoff với 429
+const BRANCH_TIMEOUT_MS = 90_000;
+
+async function runBranch(t: Subtopic): Promise<BranchResult> {
+  const progress = new BranchProgress(); // subagent ghi lại truy vấn & kết quả trung gian
+  try {
+    const f = await runSubagent(t.kind, t.brief, {
+      signal: AbortSignal.timeout(BRANCH_TIMEOUT_MS), // timeout cho từng nhánh
+      progress,
+    });
+    return f.claims.length > 0
+      ? { status: "ok", subtopic: t.title, findings: f }
+      : { status: "empty", subtopic: t.title, searched: progress.queries };
+  } catch (err) {
+    const error = classifyFailure(err); // AbortError → timeout, RateLimitError → rate_limited, ZodError → invalid_output...
+    log.warn("branch_failed", { subtopic: t.title, error });
+    return {
+      status: "failed",
+      subtopic: t.title,
+      error,
+      attempted: progress.queries,
+      partial: progress.partialFindings(),
+      retryable: error !== "invalid_output",
+    };
+  }
+}
+
+export async function fanOut(plan: Plan) {
+  // runBranch không bao giờ ném lỗi → Promise.all an toàn và giữ thứ tự
+  let results = await Promise.all(plan.subtopics.map((t) => limit(() => runBranch(t))));
+
+  // Coordinator chạy lại các nhánh lỗi có thể thử lại — đúng MỘT lần
+  const retry = results.flatMap((r, i) => (r.status === "failed" && r.retryable ? [i] : []));
+  for (const i of retry) results[i] = await limit(() => runBranch(plan.subtopics[i]));
+
+  const failed = results.filter((r) => r.status === "failed");
+  const missingRequired = failed.filter((r) => plan.requiredSubtopics.includes(r.subtopic));
+  if (missingRequired.length || failed.length / results.length > 0.25) {
+    return { status: "incomplete" as const, results }; // không công bố báo cáo thiếu phần bắt buộc
+  }
+  // Prompt tổng hợp bắt buộc có mục "Coverage & giới hạn" liệt kê nhánh empty/failed
+  return { status: "ready" as const, report: await synthesize(plan, results) };
+}
+```
+
+```python
+import asyncio
+from dataclasses import dataclass, field
+from typing import Literal
+
+FailureKind = Literal["timeout", "rate_limited", "upstream_down", "invalid_output"]
+
+
+@dataclass
+class BranchResult:
+    status: Literal["ok", "empty", "failed"]
+    subtopic: str
+    findings: Findings | None = None
+    searched: list[str] = field(default_factory=list)
+    error: FailureKind | None = None
+    partial: Findings | None = None
+    retryable: bool = False
+
+
+SEMAPHORE = asyncio.Semaphore(5)  # tôn trọng rate limit; SDK đã tự backoff với 429
+BRANCH_TIMEOUT_S = 90
+
+
+async def run_branch(t: Subtopic) -> BranchResult:
+    progress = BranchProgress()
+    async with SEMAPHORE:
+        try:
+            f = await asyncio.wait_for(run_subagent(t.kind, t.brief, progress), BRANCH_TIMEOUT_S)
+        except Exception as err:  # không bao giờ để lỗi một nhánh lan ra ngoài
+            kind = classify_failure(err)
+            log.warning("branch_failed", extra={"subtopic": t.title, "error": kind})
+            return BranchResult("failed", t.title, searched=progress.queries, error=kind,
+                                partial=progress.partial_findings(), retryable=kind != "invalid_output")
+    if f.claims:
+        return BranchResult("ok", t.title, findings=f)
+    return BranchResult("empty", t.title, searched=progress.queries)
+
+
+async def fan_out(plan: Plan):
+    results = list(await asyncio.gather(*(run_branch(t) for t in plan.subtopics)))
+
+    for i, r in enumerate(results):  # chạy lại nhánh lỗi có thể thử lại — đúng MỘT lần
+        if r.status == "failed" and r.retryable:
+            results[i] = await run_branch(plan.subtopics[i])
+
+    failed = [r for r in results if r.status == "failed"]
+    missing_required = [r for r in failed if r.subtopic in plan.required_subtopics]
+    if missing_required or len(failed) / len(results) > 0.25:
+        return {"status": "incomplete", "results": results}
+    return {"status": "ready", "report": await synthesize(plan, results)}
+```
+
+</CodeTabs>
+
+Điểm reviewer senior sẽ hỏi:
+
+- **`runBranch` không bao giờ ném lỗi.** Nhờ vậy `Promise.all` vẫn an toàn, và mọi lỗi được biến thành dữ liệu mà coordinator xử lý được.
+- **Thử lại có giới hạn ở đúng tầng:** SDK lo 429/5xx của Claude API; coordinator chỉ chạy lại cả nhánh một lần.
+- **Ngưỡng công bố là quyết định sản phẩm**, phải viết thành code — không để model tự quyết "thiếu bao nhiêu thì vẫn ổn".
+
+</Section>
+
+<Section id="failures">
+
+| Failure mode | Triệu chứng | Phát hiện bằng | Khắc phục |
+|---|---|---|---|
+| Một nhánh kéo sập cả lô | Báo cáo thất bại dù đa số nhánh thành công | Tỉ lệ báo cáo lỗi so với tỉ lệ nhánh lỗi | Mỗi nhánh trả trạng thái, không ném lỗi |
+| Lỗi bị nuốt thành "rỗng" | Báo cáo khẳng định "không có bằng chứng" sai | So log lỗi upstream với các kết luận "không tìm thấy" | Ba trạng thái ok/empty/failed |
+| Bão rate limit | Nhiều 429, thời gian chạy tăng vọt | Metric 429 theo phút | Giới hạn đồng thời; để SDK backoff |
+| Nhánh treo | Báo cáo chờ vô hạn | Độ trễ p99 theo nhánh | Timeout từng nhánh + deadline tổng |
+| Thử lại khuếch đại | Lỗi upstream → số request tăng gấp nhiều lần | Request mỗi báo cáo | Thử lại có giới hạn, chỉ ở một tầng |
+| Coverage bị giấu | Người đọc tưởng báo cáo đầy đủ | Review mẫu báo cáo | Mục "Coverage & giới hạn" bắt buộc |
+
+</Section>
+
+<Section id="checklist">
+
+- [ ] Mỗi nhánh có timeout riêng và hệ thống có deadline tổng?
+- [ ] Mức đồng thời được giới hạn theo rate limit và ngân sách?
+- [ ] Kết quả nhánh phân biệt `ok` / `empty` / `failed`?
+- [ ] Lỗi mang ngữ cảnh: loại lỗi, đã thử gì, kết quả một phần, có nên thử lại?
+- [ ] Thử lại có giới hạn và chỉ ở một tầng?
+- [ ] Có ngưỡng công bố viết bằng code, và báo cáo luôn có mục coverage?
+
+</Section>
+
+<Section id="examTips">
+
+<Callout kind="warn" title="Bẫy hay gặp">
+
+- Đáp án "trả kết quả rỗng và đánh dấu thành công" khi subagent lỗi → **sai**: che giấu lỗi, dẫn tới kết luận sai.
+- Đáp án "dừng toàn bộ workflow khi một subagent lỗi" thường sai với tác vụ nghiên cứu/tổng hợp.
+- Thông báo lỗi chung chung kiểu "search unavailable" kém hơn lỗi có cấu trúc kèm ngữ cảnh.
+- Gặp 429 khi fan-out → giới hạn đồng thời + backoff, không phải "thử lại nhiều hơn".
+
+</Callout>
+
+</Section>
+
+<Section id="quiz">
+
+<Quiz ids={["d1-q-0016", "d1-q-0017", "d1-q-0018", "d1-q-0019", "d1-q-0020"]} />
+
+</Section>

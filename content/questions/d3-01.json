@@ -1,0 +1,355 @@
+[
+  {
+    "id": "d3-q-0001",
+    "domain": "d3",
+    "difficulty": 1,
+    "type": "single",
+    "scenario": {
+      "en": "A developer wants Claude Code to always reply in Vietnamese in every repository they work on, without affecting teammates.",
+      "vi": "Một developer muốn Claude Code luôn trả lời bằng tiếng Việt ở mọi repo họ làm, mà không ảnh hưởng đồng nghiệp."
+    },
+    "stem": {
+      "en": "Where should this instruction go?",
+      "vi": "Chỉ dẫn này nên đặt ở đâu?"
+    },
+    "options": [
+      {
+        "id": "A",
+        "text": {
+          "en": "The project's CLAUDE.md, committed.",
+          "vi": "CLAUDE.md của dự án, commit lên."
+        }
+      },
+      {
+        "id": "B",
+        "text": {
+          "en": "A .claude/rules file with paths: **/*.",
+          "vi": "Một file .claude/rules với paths: **/*."
+        }
+      },
+      {
+        "id": "C",
+        "text": {
+          "en": "~/.claude/CLAUDE.md (user memory).",
+          "vi": "~/.claude/CLAUDE.md (user memory)."
+        }
+      },
+      {
+        "id": "D",
+        "text": {
+          "en": "A PreToolUse hook.",
+          "vi": "Một PreToolUse hook."
+        }
+      }
+    ],
+    "correct": [
+      "C"
+    ],
+    "explanation": {
+      "A": {
+        "en": "Would change behaviour for the whole team, and only in this repo.",
+        "vi": "Sẽ thay đổi hành vi của cả team, và chỉ trong repo này."
+      },
+      "B": {
+        "en": "Rules are project-scoped and shared via git.",
+        "vi": "Rules thuộc phạm vi dự án và chia sẻ qua git."
+      },
+      "C": {
+        "en": "User memory applies to all of that person's projects and is not shared.",
+        "vi": "User memory áp dụng cho mọi dự án của người đó và không chia sẻ."
+      },
+      "D": {
+        "en": "Hooks run around tool calls; they don't set reply language.",
+        "vi": "Hook chạy quanh lời gọi tool; không quy định ngôn ngữ trả lời."
+      }
+    },
+    "lessonRef": "d3-01-claude-md",
+    "sources": [
+      "https://docs.claude.com/en/docs/claude-code/memory"
+    ],
+    "reviewedAt": "2026-12-06"
+  },
+  {
+    "id": "d3-q-0002",
+    "domain": "d3",
+    "difficulty": 2,
+    "type": "single",
+    "scenario": {
+      "en": "A monorepo's root CLAUDE.md has 1,900 lines, including React conventions for apps/web. Engineers working in the Go service apps/api see Claude apply React conventions and sessions start with large context use.",
+      "vi": "CLAUDE.md gốc của monorepo dài 1.900 dòng, gồm cả quy ước React cho apps/web. Kỹ sư làm ở service Go apps/api thấy Claude áp quy ước React và phiên nào cũng bắt đầu với ngữ cảnh lớn."
+    },
+    "stem": {
+      "en": "What is the best restructuring?",
+      "vi": "Cách tái cấu trúc tốt nhất là gì?"
+    },
+    "options": [
+      {
+        "id": "A",
+        "text": {
+          "en": "Add headings so Claude can find the right section.",
+          "vi": "Thêm heading để Claude tìm đúng phần."
+        }
+      },
+      {
+        "id": "B",
+        "text": {
+          "en": "Move all conventions to ~/.claude/CLAUDE.md on each machine.",
+          "vi": "Chuyển mọi quy ước vào ~/.claude/CLAUDE.md trên từng máy."
+        }
+      },
+      {
+        "id": "C",
+        "text": {
+          "en": "Write the Go section in capitals so it takes priority.",
+          "vi": "Viết phần Go bằng chữ in hoa để được ưu tiên."
+        }
+      },
+      {
+        "id": "D",
+        "text": {
+          "en": "Keep a short root CLAUDE.md for repo-wide facts and move package conventions into apps/web/CLAUDE.md and apps/api/CLAUDE.md (or path-scoped rules).",
+          "vi": "Giữ CLAUDE.md gốc ngắn cho thông tin toàn repo và chuyển quy ước từng package vào apps/web/CLAUDE.md, apps/api/CLAUDE.md (hoặc rules theo path)."
+        }
+      }
+    ],
+    "correct": [
+      "D"
+    ],
+    "explanation": {
+      "A": {
+        "en": "Everything still loads every session.",
+        "vi": "Mọi thứ vẫn được nạp ở mọi phiên."
+      },
+      "B": {
+        "en": "Unshared, drifts between people, and still loads everywhere.",
+        "vi": "Không chia sẻ, lệch giữa mọi người, và vẫn nạp ở mọi nơi."
+      },
+      "C": {
+        "en": "Emphasis doesn't stop irrelevant context from loading.",
+        "vi": "Nhấn mạnh không ngăn ngữ cảnh không liên quan bị nạp."
+      },
+      "D": {
+        "en": "Subdirectory memory loads only when Claude works there, cutting context and cross-stack confusion.",
+        "vi": "Bộ nhớ thư mục con chỉ nạp khi Claude làm việc ở đó, giảm ngữ cảnh và nhầm lẫn giữa các stack."
+      }
+    },
+    "lessonRef": "d3-01-claude-md",
+    "sources": [
+      "https://docs.claude.com/en/docs/claude-code/memory",
+      "https://docs.claude.com/en/docs/claude-code/best-practices"
+    ],
+    "reviewedAt": "2026-12-06"
+  },
+  {
+    "id": "d3-q-0003",
+    "domain": "d3",
+    "difficulty": 2,
+    "type": "single",
+    "scenario": {
+      "en": "CLAUDE.md says \"NEVER edit files in db/migrations that have already run\". Claude still edited one during a refactor.",
+      "vi": "CLAUDE.md ghi \"KHÔNG BAO GIỜ sửa file trong db/migrations đã chạy\". Claude vẫn sửa một file khi refactor."
+    },
+    "stem": {
+      "en": "What makes this rule reliably enforced?",
+      "vi": "Điều gì giúp quy tắc này được thực thi chắc chắn?"
+    },
+    "options": [
+      {
+        "id": "A",
+        "text": {
+          "en": "A permission deny rule or PreToolUse hook that blocks edits to applied migrations, with CLAUDE.md explaining why.",
+          "vi": "Permission deny hoặc PreToolUse hook chặn sửa migration đã chạy, còn CLAUDE.md giải thích lý do."
+        }
+      },
+      {
+        "id": "B",
+        "text": {
+          "en": "Repeat the rule in three places in CLAUDE.md.",
+          "vi": "Lặp lại quy tắc ở ba chỗ trong CLAUDE.md."
+        }
+      },
+      {
+        "id": "C",
+        "text": {
+          "en": "Move the rule to the top of CLAUDE.md.",
+          "vi": "Đưa quy tắc lên đầu CLAUDE.md."
+        }
+      },
+      {
+        "id": "D",
+        "text": {
+          "en": "Ask reviewers to check migrations in PRs.",
+          "vi": "Nhờ reviewer kiểm tra migration trong PR."
+        }
+      }
+    ],
+    "correct": [
+      "A"
+    ],
+    "explanation": {
+      "A": {
+        "en": "Enforcement belongs to the harness; memory is guidance.",
+        "vi": "Việc thực thi thuộc về harness; bộ nhớ chỉ là hướng dẫn."
+      },
+      "B": {
+        "en": "Still probabilistic.",
+        "vi": "Vẫn mang tính xác suất."
+      },
+      "C": {
+        "en": "Position helps attention but guarantees nothing.",
+        "vi": "Vị trí giúp chú ý nhưng không đảm bảo gì."
+      },
+      "D": {
+        "en": "Useful but after the fact, and humans miss things.",
+        "vi": "Có ích nhưng là sau khi đã xảy ra, và con người vẫn bỏ sót."
+      }
+    },
+    "lessonRef": "d3-01-claude-md",
+    "sources": [
+      "https://docs.claude.com/en/docs/claude-code/memory",
+      "https://docs.claude.com/en/docs/claude-code/settings"
+    ],
+    "reviewedAt": "2026-12-06"
+  },
+  {
+    "id": "d3-q-0004",
+    "domain": "d3",
+    "difficulty": 2,
+    "type": "single",
+    "scenario": {
+      "en": "A team keeps adding lines to CLAUDE.md after each incident. It now contains explanations of TypeScript generics and a description of every file.",
+      "vi": "Team liên tục thêm dòng vào CLAUDE.md sau mỗi sự cố. File giờ có cả giải thích TypeScript generics và mô tả từng file."
+    },
+    "stem": {
+      "en": "Which content should be removed first?",
+      "vi": "Nội dung nào nên bị xoá trước?"
+    },
+    "options": [
+      {
+        "id": "A",
+        "text": {
+          "en": "The exact test and build commands.",
+          "vi": "Lệnh test và build chính xác."
+        }
+      },
+      {
+        "id": "B",
+        "text": {
+          "en": "Generic language explanations and file-by-file descriptions Claude can infer from the code.",
+          "vi": "Giải thích ngôn ngữ chung chung và mô tả từng file mà Claude tự suy ra được từ code."
+        }
+      },
+      {
+        "id": "C",
+        "text": {
+          "en": "Repo-specific traps such as immutable migrations.",
+          "vi": "Các bẫy riêng của repo như migration bất biến."
+        }
+      },
+      {
+        "id": "D",
+        "text": {
+          "en": "Conventions that differ from language defaults.",
+          "vi": "Quy ước khác với mặc định của ngôn ngữ."
+        }
+      }
+    ],
+    "correct": [
+      "B"
+    ],
+    "explanation": {
+      "A": {
+        "en": "Claude can't reliably guess these; keep them.",
+        "vi": "Claude không đoán chắc được; nên giữ."
+      },
+      "B": {
+        "en": "They cost context every session without changing behaviour.",
+        "vi": "Chúng tốn ngữ cảnh mỗi phiên mà không thay đổi hành vi."
+      },
+      "C": {
+        "en": "High-value, non-obvious information; keep it.",
+        "vi": "Thông tin giá trị cao, không hiển nhiên; nên giữ."
+      },
+      "D": {
+        "en": "These change behaviour; keep them.",
+        "vi": "Chúng thay đổi hành vi; nên giữ."
+      }
+    },
+    "lessonRef": "d3-01-claude-md",
+    "sources": [
+      "https://docs.claude.com/en/docs/claude-code/best-practices"
+    ],
+    "reviewedAt": "2026-12-06"
+  },
+  {
+    "id": "d3-q-0005",
+    "domain": "d3",
+    "difficulty": 3,
+    "type": "single",
+    "scenario": {
+      "en": "Claude keeps running `npm test`, which CLAUDE.md lists, although the repo moved to `pnpm turbo test` months ago. Claude then edits package.json to make npm work.",
+      "vi": "Claude liên tục chạy `npm test` như CLAUDE.md ghi, dù repo đã chuyển sang `pnpm turbo test` nhiều tháng trước. Sau đó Claude sửa package.json để npm chạy được."
+    },
+    "stem": {
+      "en": "What prevents this class of problem going forward?",
+      "vi": "Điều gì ngăn loại vấn đề này về sau?"
+    },
+    "options": [
+      {
+        "id": "A",
+        "text": {
+          "en": "Delete CLAUDE.md so Claude discovers commands itself.",
+          "vi": "Xoá CLAUDE.md để Claude tự tìm lệnh."
+        }
+      },
+      {
+        "id": "B",
+        "text": {
+          "en": "Tell Claude never to edit package.json.",
+          "vi": "Dặn Claude không bao giờ sửa package.json."
+        }
+      },
+      {
+        "id": "C",
+        "text": {
+          "en": "Fix the command and add a CI check that fails when CLAUDE.md references scripts or imports that don't exist.",
+          "vi": "Sửa lệnh và thêm kiểm tra CI báo lỗi khi CLAUDE.md tham chiếu script hoặc import không tồn tại."
+        }
+      },
+      {
+        "id": "D",
+        "text": {
+          "en": "Run /init again every week.",
+          "vi": "Chạy /init lại mỗi tuần."
+        }
+      }
+    ],
+    "correct": [
+      "C"
+    ],
+    "explanation": {
+      "A": {
+        "en": "Loses the valuable, non-inferable guidance too.",
+        "vi": "Mất luôn các hướng dẫn giá trị không suy ra được."
+      },
+      "B": {
+        "en": "Treats a symptom; the wrong command remains.",
+        "vi": "Chỉ xử lý triệu chứng; lệnh sai vẫn còn."
+      },
+      "C": {
+        "en": "Treats memory as code so it can't silently go stale.",
+        "vi": "Coi bộ nhớ như code để nó không âm thầm lỗi thời."
+      },
+      "D": {
+        "en": "Regenerating overwrites curated content and isn't a check.",
+        "vi": "Sinh lại sẽ ghi đè nội dung đã chọn lọc và không phải là kiểm tra."
+      }
+    },
+    "lessonRef": "d3-01-claude-md",
+    "sources": [
+      "https://docs.claude.com/en/docs/claude-code/memory",
+      "https://docs.claude.com/en/docs/claude-code/best-practices"
+    ],
+    "reviewedAt": "2026-12-06"
+  }
+]

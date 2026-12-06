@@ -1,0 +1,266 @@
+---
+id: d1-02-workflow-vs-agent
+domain: d1
+title: "Workflow vs Agent: cái giá của tự chủ"
+summary: "Chọn mức tự chủ thấp nhất đáp ứng yêu cầu: lời gọi đơn, workflow do code điều khiển, hay agent do model điều khiển — và cách thiết kế hệ thống lai cho production."
+minutes: 20
+level: senior
+project: techmart-support
+sources:
+  - https://www.anthropic.com/engineering/building-effective-agents
+  - https://docs.claude.com/en/docs/build-with-claude/structured-outputs
+reviewedAt: 2026-12-06
+---
+
+<Section id="tldr">
+
+<TLDR>
+
+- **Bắt đầu từ giải pháp đơn giản nhất** và chỉ leo bậc khi đo được lợi ích: một lời gọi → workflow (code quyết định luồng) → agent (model quyết định luồng).
+- Agent đáng giá khi đủ **4 điều kiện**: tác vụ khó đặc tả trước, giá trị đủ cao để bù chi phí và độ trễ, model làm tốt loại việc đó, và lỗi có thể phát hiện, khôi phục.
+- Hệ thống production thường là **lai**: workflow xác định cho phần lớn traffic, agent cho phần đuôi dài phức tạp.
+- Tự chủ có giá: **chi phí khó dự đoán, độ trễ biến thiên, khó test, bề mặt rủi ro lớn hơn**.
+
+</TLDR>
+
+</Section>
+
+<Section id="problem">
+
+<ProjectCase>
+
+Sau bài D1-01, team TechMart đề xuất: "gom mọi thứ vào **một agent với 25 tool**". Bản prototype chạy trên 2.000 hội thoại thật cho kết quả:
+
+- Trung bình **6,4 lượt/hội thoại**, kể cả câu hỏi đơn giản "đơn của tôi đâu".
+- p95 độ trễ **11 giây** (SLA là 8 giây).
+- Chi phí token mỗi hội thoại gấp **4,7 lần** bản FAQ cũ.
+
+Phân tích intent của traffic:
+
+| Loại yêu cầu | Tỉ lệ | Các bước có biết trước? |
+|---|---|---|
+| Tra trạng thái đơn | 62% | Có — tra 1 API, diễn đạt kết quả |
+| Hỏi chính sách đổi trả | 18% | Có — trả lời từ tài liệu chính sách |
+| Đổi/trả theo quy tắc chuẩn | 12% | Có — kiểm tra điều kiện, tạo phiếu |
+| Tranh chấp phức tạp (nhiều đơn, hàng lỗi, hoàn một phần) | 8% | **Không** — bước tiếp theo phụ thuộc vào điều vừa tìm ra |
+
+</ProjectCase>
+
+92% traffic có luồng biết trước, nhưng đang trả giá của một agent tự chủ.
+
+</Section>
+
+<Section id="model">
+
+<Flow
+  steps={[
+    { title: "Tin nhắn khách", sub: "kèm ngữ cảnh phiên" },
+    { title: "Router", sub: "1 lời gọi, output có schema", accent: true },
+    { title: "Workflow xác định", sub: "92% traffic: code điều khiển luồng" },
+    { title: "Agent", sub: "8% tranh chấp: model điều khiển luồng" },
+  ]}
+  caption="Router chọn nhánh; chỉ phần đuôi dài mới trả giá của tự chủ"
+/>
+
+Phân biệt cốt lõi: **ai quyết định bước tiếp theo?**
+
+- **Workflow**: code quyết định. LLM được gọi ở các bước đã định sẵn. Dễ dự đoán, dễ test, chi phí ổn định.
+- **Agent**: model quyết định gọi tool nào, khi nào, bao nhiêu lần. Linh hoạt với tình huống mới, nhưng chi phí và hành vi biến thiên.
+
+Các mẫu workflow phổ biến (theo hướng dẫn *Building effective agents* của Anthropic):
+
+| Mẫu | Khi nào dùng | Ví dụ ở TechMart |
+|---|---|---|
+| Prompt chaining | Tác vụ tách được thành các bước cố định, có thể chèn kiểm tra giữa các bước | Tóm tắt khiếu nại → soạn phản hồi → kiểm tra giọng văn |
+| Routing | Đầu vào thuộc các loại khác nhau cần xử lý riêng | Phân loại intent rồi chuyển nhánh |
+| Parallelization | Các phần độc lập chạy song song, hoặc chạy nhiều lần để biểu quyết | Kiểm tra cùng lúc tồn kho, voucher, phí ship |
+| Orchestrator–workers | Không biết trước có bao nhiêu việc con | Tranh chấp liên quan số đơn không xác định |
+| Evaluator–optimizer | Có tiêu chí đánh giá rõ, lặp lại cải thiện được | Soạn phản hồi → chấm theo chính sách → sửa |
+| Agent tự chủ | Bước đi phụ thuộc vào kết quả trung gian, không đặc tả trước được | Điều tra tranh chấp nhiều đơn |
+
+</Section>
+
+<Section id="tradeoffs">
+
+| Tiêu chí | Lời gọi đơn | Workflow | Agent |
+|---|---|---|---|
+| Ai điều khiển luồng | Không có luồng | Code | Model |
+| Chi phí mỗi yêu cầu | Thấp, ổn định | Trung bình, dự đoán được | Cao, biến thiên theo số lượt |
+| Độ trễ | Thấp | Tổng các bước cố định | Không cố định |
+| Khả năng test | Unit test từng prompt | Test từng bước + luồng | Cần eval trên tập hội thoại, khó tái lập |
+| Xử lý tình huống mới | Kém | Kém (chỉ nhánh đã định) | Tốt |
+| Bề mặt rủi ro | Nhỏ | Nhỏ, kiểm soát theo bước | Lớn: model có thể chọn hành động bất ngờ |
+
+> **Câu hỏi review cần đặt:** "Nếu tôi viết được luồng này thành một sơ đồ trạng thái trong 30 phút, vì sao cần agent?" Nếu không trả lời được bằng dữ liệu (eval so sánh chất lượng, chi phí, độ trễ), hãy dùng workflow.
+
+**Cân nhắc khi dùng model nhỏ cho router:** router chỉ phân loại nên có thể dùng model nhanh, rẻ hơn. Đổi lại, cần eval riêng cho router vì một lỗi phân loại sẽ đưa cả hội thoại vào nhánh sai.
+
+</Section>
+
+<Section id="code">
+
+<CodeTabs labels={["TypeScript", "Python"]}>
+
+```ts
+import Anthropic from "@anthropic-ai/sdk";
+import { z } from "zod";
+
+const client = new Anthropic({ timeout: 30_000, maxRetries: 2 });
+
+const Route = z.object({
+  intent: z.enum(["order_status", "policy_question", "standard_return", "complex_dispute", "other"]),
+  order_ids: z.array(z.string()),
+  reason: z.string(), // lý do ngắn — phục vụ debug và eval, không hiển thị cho khách
+});
+type Route = z.infer<typeof Route>;
+
+const ROUTE_SCHEMA = {
+  type: "object",
+  properties: {
+    intent: { type: "string", enum: ["order_status", "policy_question", "standard_return", "complex_dispute", "other"] },
+    order_ids: { type: "array", items: { type: "string" } },
+    reason: { type: "string" },
+  },
+  required: ["intent", "order_ids", "reason"],
+  additionalProperties: false,
+};
+
+async function route(message: string): Promise<Route> {
+  const res = await client.messages.create({
+    model: "claude-haiku-5-5", // router chỉ phân loại: model nhỏ, nhanh — có eval riêng
+    max_tokens: 2048,
+    system: ROUTER_PROMPT, // tiêu chí tường minh cho từng intent + ca biên
+    messages: [{ role: "user", content: message }],
+    output_config: { effort: "low", format: { type: "json_schema", schema: ROUTE_SCHEMA } },
+  });
+  const text = res.content.find((b) => b.type === "text")?.text;
+  if (res.stop_reason !== "end_turn" || !text) return { intent: "other", order_ids: [], reason: "router_failed" };
+  return Route.parse(JSON.parse(text));
+}
+
+export async function handle(conv: Conversation): Promise<Reply> {
+  const r = await route(conv.lastUserMessage);
+  metrics.increment("route", { intent: r.intent });
+
+  switch (r.intent) {
+    case "order_status":
+      // Workflow: code tra dữ liệu, LLM chỉ diễn đạt. Nhiều đơn → lối thoát sang agent.
+      if (r.order_ids.length !== 1) return runAgent(conv);
+      return replyWithOrderStatus(await orderApi.getStatus(r.order_ids[0]), conv);
+    case "policy_question":
+      return answerFromPolicyDoc(conv); // 1 lời gọi, tài liệu chính sách được cache
+    case "standard_return":
+      return runReturnWorkflow(r.order_ids, conv); // các bước cố định, code kiểm tra điều kiện
+    case "complex_dispute":
+      return runAgent(conv); // vòng lặp agent của bài D1-01
+    default:
+      return handoffToHuman(conv, `unrouted: ${r.reason}`);
+  }
+}
+```
+
+```python
+import json
+from typing import Literal
+
+import anthropic
+from pydantic import BaseModel
+
+client = anthropic.AsyncAnthropic(timeout=30.0, max_retries=2)
+
+
+class Route(BaseModel):
+    intent: Literal["order_status", "policy_question", "standard_return", "complex_dispute", "other"]
+    order_ids: list[str]
+    reason: str  # lý do ngắn — phục vụ debug và eval
+
+
+async def route(message: str) -> Route:
+    res = await client.messages.create(
+        model="claude-haiku-5-5",  # router chỉ phân loại: model nhỏ, nhanh — có eval riêng
+        max_tokens=2048,
+        system=ROUTER_PROMPT,
+        messages=[{"role": "user", "content": message}],
+        output_config={"effort": "low", "format": {"type": "json_schema", "schema": ROUTE_SCHEMA}},
+    )
+    text = next((b.text for b in res.content if b.type == "text"), None)
+    if res.stop_reason != "end_turn" or not text:
+        return Route(intent="other", order_ids=[], reason="router_failed")
+    return Route.model_validate(json.loads(text))
+
+
+async def handle(conv: Conversation) -> Reply:
+    r = await route(conv.last_user_message)
+    metrics.increment("route", intent=r.intent)
+
+    if r.intent == "order_status":
+        if len(r.order_ids) != 1:  # lối thoát: ca không khớp workflow → agent
+            return await run_agent(conv)
+        return await reply_with_order_status(await order_api.get_status(r.order_ids[0]), conv)
+    if r.intent == "policy_question":
+        return await answer_from_policy_doc(conv)
+    if r.intent == "standard_return":
+        return await run_return_workflow(r.order_ids, conv)
+    if r.intent == "complex_dispute":
+        return await run_agent(conv)
+    return await handoff_to_human(conv, f"unrouted: {r.reason}")
+```
+
+</CodeTabs>
+
+Điểm reviewer senior sẽ hỏi:
+
+- **Lối thoát (escape hatch):** workflow gặp ca không khớp giả định (nhiều mã đơn) thì chuyển sang agent, không cố ép.
+- **Router hỏng thì sao?** Mọi đường lỗi đều về `other` rồi chuyển người — không đoán.
+- **Structured output** đảm bảo router trả JSON đúng schema; Zod vẫn validate như một lớp phòng thủ ở biên.
+- **Metric theo intent** cho biết phân phối traffic thực tế — dữ liệu để quyết định có cần mở rộng agent hay không.
+
+</Section>
+
+<Section id="failures">
+
+| Failure mode | Triệu chứng | Phát hiện bằng | Khắc phục |
+|---|---|---|---|
+| Router phân loại sai | Tranh chấp nhận câu trả lời FAQ rập khuôn | Eval trên tập hội thoại có nhãn, theo dõi tỉ lệ khách hỏi lại | Tiêu chí tường minh + ví dụ ca biên trong prompt router; lối thoát trong từng nhánh |
+| Workflow cứng nhắc | Ca mới rơi vào nhánh sai, khách bị kẹt | Tỉ lệ chuyển người theo nhánh | Lối thoát sang agent khi giả định của nhánh bị vi phạm |
+| Lạm dụng agent | Chi phí tăng dần khi thêm nhánh "cho chắc" | Chi phí theo intent | Mỗi nhánh agent mới phải có eval chứng minh lợi ích |
+| Router là điểm lỗi đơn | Router timeout làm hỏng mọi hội thoại | Tỉ lệ `router_failed` | Timeout ngắn, fallback về `other`, cảnh báo |
+| Trôi phân phối | Mùa sale đổi tỉ lệ intent, nhánh agent quá tải | Dashboard phân phối intent theo thời gian | Xem lại ngưỡng và năng lực từng nhánh |
+
+</Section>
+
+<Section id="checklist">
+
+- [ ] Có dữ liệu phân phối intent/traffic trước khi chọn kiến trúc?
+- [ ] Mỗi phần dùng agent có lý do: các bước không biết trước được?
+- [ ] Có eval so sánh agent với workflow về chất lượng, chi phí, độ trễ?
+- [ ] Router có schema output, timeout, và nhánh mặc định an toàn?
+- [ ] Mỗi workflow có lối thoát khi giả định bị vi phạm?
+- [ ] Chi phí và độ trễ được đo theo từng nhánh?
+
+</Section>
+
+<Section id="examTips">
+
+<Callout kind="warn" title="Bẫy hay gặp">
+
+- Đáp án "dùng một agent đa năng với nhiều tool hơn" thường sai khi đề nhấn mạnh **độ trễ, chi phí, hoặc tính dự đoán được**.
+- Nếu đề mô tả các bước **cố định, biết trước** → workflow / prompt chaining, không phải agent.
+- "Soạn → chấm theo tiêu chí → sửa đến khi đạt" là **evaluator–optimizer**.
+- Bằng chứng để chọn kiến trúc là **eval trên traffic đại diện**, không phải demo vài ca chọn lọc.
+
+</Callout>
+
+<Callout kind="tip" title="Cách loại trừ nhanh">
+
+Hỏi: "Ai cần quyết định bước tiếp theo — code có làm được không?". Nếu code làm được, đáp án có agent thường là over-engineering.
+
+</Callout>
+
+</Section>
+
+<Section id="quiz">
+
+<Quiz ids={["d1-q-0006", "d1-q-0007", "d1-q-0008", "d1-q-0009", "d1-q-0010"]} />
+
+</Section>

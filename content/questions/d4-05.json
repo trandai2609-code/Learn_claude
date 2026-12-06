@@ -1,0 +1,354 @@
+[
+  {
+    "id": "d4-q-0021",
+    "domain": "d4",
+    "difficulty": 1,
+    "type": "single",
+    "scenario": {
+      "en": "120,000 historical invoices must be re-extracted after a schema change. Results are needed within two days, and cost matters.",
+      "vi": "Cần trích xuất lại 120.000 hoá đơn cũ sau khi đổi schema. Cần kết quả trong hai ngày, và chi phí quan trọng."
+    },
+    "stem": {
+      "en": "Which approach fits best?",
+      "vi": "Cách tiếp cận nào phù hợp nhất?"
+    },
+    "options": [
+      {
+        "id": "A",
+        "text": {
+          "en": "The regular API with 50 parallel workers.",
+          "vi": "API thường với 50 luồng song song."
+        }
+      },
+      {
+        "id": "B",
+        "text": {
+          "en": "Streaming requests to speed things up.",
+          "vi": "Request streaming để nhanh hơn."
+        }
+      },
+      {
+        "id": "C",
+        "text": {
+          "en": "One huge request containing all invoices.",
+          "vi": "Một request khổng lồ chứa mọi hoá đơn."
+        }
+      },
+      {
+        "id": "D",
+        "text": {
+          "en": "The Message Batches API, at 50% of the cost with results typically within an hour and at most 24 hours.",
+          "vi": "Message Batches API, chi phí 50%, kết quả thường trong một giờ và tối đa 24 giờ."
+        }
+      }
+    ],
+    "correct": [
+      "D"
+    ],
+    "explanation": {
+      "A": {
+        "en": "Full price and rate-limit pressure.",
+        "vi": "Giá đầy đủ và áp lực rate limit."
+      },
+      "B": {
+        "en": "Streaming doesn't reduce cost.",
+        "vi": "Streaming không giảm chi phí."
+      },
+      "C": {
+        "en": "Exceeds context and gives no per-document results.",
+        "vi": "Vượt context và không có kết quả theo từng tài liệu."
+      },
+      "D": {
+        "en": "Latency-tolerant bulk work is exactly the batch use case.",
+        "vi": "Việc khối lượng lớn chấp nhận độ trễ chính là trường hợp dùng batch."
+      }
+    },
+    "lessonRef": "d4-05-batches",
+    "sources": [
+      "https://docs.claude.com/en/docs/build-with-claude/batch-processing"
+    ],
+    "reviewedAt": "2026-12-06"
+  },
+  {
+    "id": "d4-q-0022",
+    "domain": "d4",
+    "difficulty": 2,
+    "type": "single",
+    "scenario": {
+      "en": "A batch job used sequence numbers as custom_id and assigned results to documents by position. Some invoices received another invoice's data.",
+      "vi": "Một job batch dùng số thứ tự làm custom_id và gán kết quả cho tài liệu theo vị trí. Một số hoá đơn nhận dữ liệu của hoá đơn khác."
+    },
+    "stem": {
+      "en": "What is the fix?",
+      "vi": "Cách sửa là gì?"
+    },
+    "options": [
+      {
+        "id": "A",
+        "text": {
+          "en": "Sort the results by custom_id before assigning by position.",
+          "vi": "Sắp xếp kết quả theo custom_id rồi gán theo vị trí."
+        }
+      },
+      {
+        "id": "B",
+        "text": {
+          "en": "Use smaller batches so order is preserved.",
+          "vi": "Dùng batch nhỏ hơn để giữ thứ tự."
+        }
+      },
+      {
+        "id": "C",
+        "text": {
+          "en": "Derive custom_id from the document ID and always match results by custom_id; result order isn't guaranteed.",
+          "vi": "Suy ra custom_id từ ID tài liệu và luôn ghép kết quả theo custom_id; thứ tự kết quả không được đảm bảo."
+        }
+      },
+      {
+        "id": "D",
+        "text": {
+          "en": "Process requests one at a time.",
+          "vi": "Xử lý từng request một."
+        }
+      }
+    ],
+    "correct": [
+      "C"
+    ],
+    "explanation": {
+      "A": {
+        "en": "Breaks when any request fails or is missing.",
+        "vi": "Hỏng khi có request lỗi hoặc thiếu."
+      },
+      "B": {
+        "en": "Order isn't guaranteed at any size.",
+        "vi": "Không kích thước nào đảm bảo thứ tự."
+      },
+      "C": {
+        "en": "Batch results can arrive in any order.",
+        "vi": "Kết quả batch có thể về theo bất kỳ thứ tự nào."
+      },
+      "D": {
+        "en": "Gives up the batch benefits.",
+        "vi": "Bỏ mất lợi ích của batch."
+      }
+    },
+    "lessonRef": "d4-05-batches",
+    "sources": [
+      "https://docs.claude.com/en/docs/build-with-claude/batch-processing"
+    ],
+    "reviewedAt": "2026-12-06"
+  },
+  {
+    "id": "d4-q-0023",
+    "domain": "d4",
+    "difficulty": 2,
+    "type": "single",
+    "scenario": {
+      "en": "A collector ignores errored and expired results. A crash midway made the team resubmit the entire set, duplicating data.",
+      "vi": "Bộ thu kết quả bỏ qua kết quả errored và expired. Một lần crash giữa chừng khiến team gửi lại toàn bộ, gây trùng dữ liệu."
+    },
+    "stem": {
+      "en": "Which design is correct?",
+      "vi": "Thiết kế nào đúng?"
+    },
+    "options": [
+      {
+        "id": "A",
+        "text": {
+          "en": "Resubmit everything nightly to be safe.",
+          "vi": "Gửi lại toàn bộ mỗi đêm cho an toàn."
+        }
+      },
+      {
+        "id": "B",
+        "text": {
+          "en": "Persist batch IDs before waiting, upsert by document ID, and resubmit only errored (non-invalid) and expired requests.",
+          "vi": "Lưu batch ID trước khi chờ, upsert theo ID tài liệu, và chỉ gửi lại request errored (không phải invalid) và expired."
+        }
+      },
+      {
+        "id": "C",
+        "text": {
+          "en": "Ignore failures; 98% success is enough.",
+          "vi": "Bỏ qua lỗi; 98% thành công là đủ."
+        }
+      },
+      {
+        "id": "D",
+        "text": {
+          "en": "Switch back to the regular API.",
+          "vi": "Quay lại API thường."
+        }
+      }
+    ],
+    "correct": [
+      "B"
+    ],
+    "explanation": {
+      "A": {
+        "en": "Doubles cost and creates duplicates.",
+        "vi": "Gấp đôi chi phí và tạo bản trùng."
+      },
+      "B": {
+        "en": "Idempotent and complete.",
+        "vi": "Idempotent và đầy đủ."
+      },
+      "C": {
+        "en": "Silently loses invoices.",
+        "vi": "Âm thầm mất hoá đơn."
+      },
+      "D": {
+        "en": "Doesn't address idempotency and costs more.",
+        "vi": "Không giải quyết idempotency và tốn hơn."
+      }
+    },
+    "lessonRef": "d4-05-batches",
+    "sources": [
+      "https://docs.claude.com/en/docs/build-with-claude/batch-processing",
+      "https://docs.claude.com/en/api/creating-message-batches"
+    ],
+    "reviewedAt": "2026-12-06"
+  },
+  {
+    "id": "d4-q-0024",
+    "domain": "d4",
+    "difficulty": 2,
+    "type": "single",
+    "scenario": {
+      "en": "A product manager wants the \"upload an invoice and see the extracted fields\" feature to use batches to halve cost.",
+      "vi": "Một product manager muốn tính năng \"tải hoá đơn lên và xem các trường đã trích xuất\" dùng batch để giảm một nửa chi phí."
+    },
+    "stem": {
+      "en": "What is the right recommendation?",
+      "vi": "Khuyến nghị đúng là gì?"
+    },
+    "options": [
+      {
+        "id": "A",
+        "text": {
+          "en": "Keep the interactive feature on the regular API; use batches for latency-tolerant workloads like backfills.",
+          "vi": "Giữ tính năng tương tác trên API thường; dùng batch cho việc chấp nhận độ trễ như backfill."
+        }
+      },
+      {
+        "id": "B",
+        "text": {
+          "en": "Use batches and show a spinner.",
+          "vi": "Dùng batch và hiển thị biểu tượng chờ."
+        }
+      },
+      {
+        "id": "C",
+        "text": {
+          "en": "Use batches with small batch sizes for speed.",
+          "vi": "Dùng batch với kích thước nhỏ cho nhanh."
+        }
+      },
+      {
+        "id": "D",
+        "text": {
+          "en": "Use streaming batches.",
+          "vi": "Dùng batch có streaming."
+        }
+      }
+    ],
+    "correct": [
+      "A"
+    ],
+    "explanation": {
+      "A": {
+        "en": "Batches can take up to 24 hours.",
+        "vi": "Batch có thể mất tới 24 giờ."
+      },
+      "B": {
+        "en": "Users could wait hours.",
+        "vi": "Người dùng có thể chờ hàng giờ."
+      },
+      "C": {
+        "en": "No latency guarantee regardless of size.",
+        "vi": "Không có đảm bảo độ trễ dù kích thước nào."
+      },
+      "D": {
+        "en": "Batches don't support streaming.",
+        "vi": "Batch không hỗ trợ streaming."
+      }
+    },
+    "lessonRef": "d4-05-batches",
+    "sources": [
+      "https://docs.claude.com/en/docs/build-with-claude/batch-processing"
+    ],
+    "reviewedAt": "2026-12-06"
+  },
+  {
+    "id": "d4-q-0025",
+    "domain": "d4",
+    "difficulty": 3,
+    "type": "single",
+    "scenario": {
+      "en": "Every request in a 10,000-item batch shares a 6,000-token system prompt with extraction rules and examples.",
+      "vi": "Mọi request trong batch 10.000 mục dùng chung system prompt 6.000 token gồm quy tắc trích xuất và ví dụ."
+    },
+    "stem": {
+      "en": "How can input cost be reduced further?",
+      "vi": "Làm sao giảm thêm chi phí input?"
+    },
+    "options": [
+      {
+        "id": "A",
+        "text": {
+          "en": "Remove the examples.",
+          "vi": "Bỏ các ví dụ."
+        }
+      },
+      {
+        "id": "B",
+        "text": {
+          "en": "Put the rules in each user message instead.",
+          "vi": "Đặt quy tắc vào từng user message."
+        }
+      },
+      {
+        "id": "C",
+        "text": {
+          "en": "Split into 10,000 single-request batches.",
+          "vi": "Chia thành 10.000 batch mỗi batch một request."
+        }
+      },
+      {
+        "id": "D",
+        "text": {
+          "en": "Mark the shared system prompt with cache_control so requests can read it from cache, on top of the batch discount.",
+          "vi": "Đánh dấu system prompt dùng chung bằng cache_control để các request đọc từ cache, cộng thêm với chiết khấu batch."
+        }
+      }
+    ],
+    "correct": [
+      "D"
+    ],
+    "explanation": {
+      "A": {
+        "en": "May hurt quality; caching achieves savings without that.",
+        "vi": "Có thể giảm chất lượng; caching tiết kiệm mà không cần vậy."
+      },
+      "B": {
+        "en": "Same tokens, no caching benefit.",
+        "vi": "Cùng số token, không được lợi từ cache."
+      },
+      "C": {
+        "en": "More overhead, no input savings.",
+        "vi": "Thêm chi phí quản lý, không tiết kiệm input."
+      },
+      "D": {
+        "en": "Batches support prompt caching; savings stack.",
+        "vi": "Batch hỗ trợ prompt caching; mức tiết kiệm cộng dồn."
+      }
+    },
+    "lessonRef": "d4-05-batches",
+    "sources": [
+      "https://docs.claude.com/en/docs/build-with-claude/batch-processing",
+      "https://docs.claude.com/en/docs/build-with-claude/prompt-caching"
+    ],
+    "reviewedAt": "2026-12-06"
+  }
+]

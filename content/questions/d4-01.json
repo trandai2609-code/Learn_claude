@@ -1,0 +1,354 @@
+[
+  {
+    "id": "d4-q-0001",
+    "domain": "d4",
+    "difficulty": 2,
+    "type": "single",
+    "scenario": {
+      "en": "An invoice review prompt says \"flag anything suspicious, but avoid false alarms\". 22% of invoices are flagged and 85% of flags are false.",
+      "vi": "Prompt review hoá đơn ghi \"báo mọi thứ đáng ngờ, nhưng tránh báo động giả\". 22% hoá đơn bị gắn cờ và 85% cờ là sai."
+    },
+    "stem": {
+      "en": "What change most improves precision?",
+      "vi": "Thay đổi nào cải thiện precision nhiều nhất?"
+    },
+    "options": [
+      {
+        "id": "A",
+        "text": {
+          "en": "Add \"be VERY careful\" in capitals.",
+          "vi": "Thêm \"hãy CỰC KỲ cẩn thận\" bằng chữ in hoa."
+        }
+      },
+      {
+        "id": "B",
+        "text": {
+          "en": "Replace it with a closed list of flag categories, each with a verifiable condition and examples of what does not count.",
+          "vi": "Thay bằng danh sách đóng các loại cờ, mỗi loại có điều kiện kiểm chứng được và ví dụ những gì không tính."
+        }
+      },
+      {
+        "id": "C",
+        "text": {
+          "en": "Ask for a confidence score and keep flags above 0.9.",
+          "vi": "Yêu cầu điểm tin cậy và chỉ giữ cờ trên 0.9."
+        }
+      },
+      {
+        "id": "D",
+        "text": {
+          "en": "Switch to a larger model.",
+          "vi": "Chuyển sang model lớn hơn."
+        }
+      }
+    ],
+    "correct": [
+      "B"
+    ],
+    "explanation": {
+      "A": {
+        "en": "Emphasis doesn't define criteria.",
+        "vi": "Nhấn mạnh không định nghĩa được tiêu chí."
+      },
+      "B": {
+        "en": "The model no longer has to invent its own criteria.",
+        "vi": "Model không còn phải tự đặt ra tiêu chí."
+      },
+      "C": {
+        "en": "Self-reported confidence is poorly calibrated without clear criteria.",
+        "vi": "Độ tin cậy tự báo cáo kém chính xác khi không có tiêu chí rõ."
+      },
+      "D": {
+        "en": "A stronger model still has to guess what \"suspicious\" means.",
+        "vi": "Model mạnh hơn vẫn phải đoán \"đáng ngờ\" là gì."
+      }
+    },
+    "lessonRef": "d4-01-explicit-criteria",
+    "sources": [
+      "https://docs.claude.com/en/docs/build-with-claude/prompt-engineering/claude-prompting-best-practices",
+      "https://docs.claude.com/en/docs/build-with-claude/prompt-engineering/be-clear-and-direct"
+    ],
+    "reviewedAt": "2026-12-06"
+  },
+  {
+    "id": "d4-q-0002",
+    "domain": "d4",
+    "difficulty": 2,
+    "type": "single",
+    "scenario": {
+      "en": "Accountants now ignore all flags because one category (UNUSUAL_LINE_ITEM) is wrong most of the time, while BANK_CHANGE flags are usually right.",
+      "vi": "Kế toán giờ bỏ qua mọi cờ vì một loại (UNUSUAL_LINE_ITEM) sai phần lớn thời gian, trong khi cờ BANK_CHANGE thường đúng."
+    },
+    "stem": {
+      "en": "What is the best immediate action?",
+      "vi": "Hành động trước mắt tốt nhất là gì?"
+    },
+    "options": [
+      {
+        "id": "A",
+        "text": {
+          "en": "Move UNUSUAL_LINE_ITEM to log-only while its criteria are fixed, keeping the high-precision categories live.",
+          "vi": "Chuyển UNUSUAL_LINE_ITEM sang chỉ ghi log trong lúc sửa tiêu chí, giữ các loại có precision cao tiếp tục hoạt động."
+        }
+      },
+      {
+        "id": "B",
+        "text": {
+          "en": "Disable the whole review step.",
+          "vi": "Tắt toàn bộ bước review."
+        }
+      },
+      {
+        "id": "C",
+        "text": {
+          "en": "Train accountants to check every flag carefully.",
+          "vi": "Đào tạo kế toán kiểm tra kỹ mọi cờ."
+        }
+      },
+      {
+        "id": "D",
+        "text": {
+          "en": "Raise the temperature to diversify results.",
+          "vi": "Tăng temperature để đa dạng kết quả."
+        }
+      }
+    ],
+    "correct": [
+      "A"
+    ],
+    "explanation": {
+      "A": {
+        "en": "Restores trust without losing the valuable signals.",
+        "vi": "Lấy lại niềm tin mà không mất các tín hiệu có giá trị."
+      },
+      "B": {
+        "en": "Loses the accurate BANK_CHANGE detection too.",
+        "vi": "Mất luôn khả năng phát hiện BANK_CHANGE vốn chính xác."
+      },
+      "C": {
+        "en": "Doesn't fix the noise that caused the distrust.",
+        "vi": "Không sửa được nhiễu gây ra sự mất niềm tin."
+      },
+      "D": {
+        "en": "Adds variance, not precision.",
+        "vi": "Thêm dao động, không thêm precision."
+      }
+    },
+    "lessonRef": "d4-01-explicit-criteria",
+    "sources": [
+      "https://docs.claude.com/en/docs/build-with-claude/prompt-engineering/claude-prompting-best-practices"
+    ],
+    "reviewedAt": "2026-12-06"
+  },
+  {
+    "id": "d4-q-0003",
+    "domain": "d4",
+    "difficulty": 1,
+    "type": "single",
+    "scenario": {
+      "en": "Invoices with an unreadable tax ID are being flagged as possible fraud.",
+      "vi": "Hoá đơn có mã số thuế không đọc được đang bị gắn cờ nghi gian lận."
+    },
+    "stem": {
+      "en": "Which instruction fixes this?",
+      "vi": "Chỉ dẫn nào sửa được điều này?"
+    },
+    "options": [
+      {
+        "id": "A",
+        "text": {
+          "en": "Infer the tax ID from the vendor name.",
+          "vi": "Suy ra mã số thuế từ tên nhà cung cấp."
+        }
+      },
+      {
+        "id": "B",
+        "text": {
+          "en": "Flag only when very sure.",
+          "vi": "Chỉ gắn cờ khi rất chắc chắn."
+        }
+      },
+      {
+        "id": "C",
+        "text": {
+          "en": "Remove the tax ID field from the schema.",
+          "vi": "Bỏ trường mã số thuế khỏi schema."
+        }
+      },
+      {
+        "id": "D",
+        "text": {
+          "en": "If a field is unreadable or missing, return null, list it in unreadable_fields and don't flag because of it.",
+          "vi": "Nếu trường không đọc được hoặc thiếu, trả null, liệt kê trong unreadable_fields và không gắn cờ vì lý do đó."
+        }
+      }
+    ],
+    "correct": [
+      "D"
+    ],
+    "explanation": {
+      "A": {
+        "en": "Encourages fabrication.",
+        "vi": "Khuyến khích bịa dữ liệu."
+      },
+      "B": {
+        "en": "Still vague.",
+        "vi": "Vẫn mơ hồ."
+      },
+      "C": {
+        "en": "Loses needed data.",
+        "vi": "Mất dữ liệu cần thiết."
+      },
+      "D": {
+        "en": "Separates missing data from suspicious data explicitly.",
+        "vi": "Tách rõ dữ liệu thiếu với dữ liệu đáng ngờ."
+      }
+    },
+    "lessonRef": "d4-01-explicit-criteria",
+    "sources": [
+      "https://docs.claude.com/en/docs/build-with-claude/prompt-engineering/be-clear-and-direct"
+    ],
+    "reviewedAt": "2026-12-06"
+  },
+  {
+    "id": "d4-q-0004",
+    "domain": "d4",
+    "difficulty": 2,
+    "type": "single",
+    "scenario": {
+      "en": "The model sometimes flags TOTAL_MISMATCH incorrectly because it miscomputes sums of 40 line items.",
+      "vi": "Model đôi khi gắn cờ TOTAL_MISMATCH sai vì cộng sai tổng của 40 dòng hàng."
+    },
+    "stem": {
+      "en": "What is the most reliable fix?",
+      "vi": "Cách sửa chắc chắn nhất là gì?"
+    },
+    "options": [
+      {
+        "id": "A",
+        "text": {
+          "en": "Ask the model to double-check its arithmetic.",
+          "vi": "Yêu cầu model kiểm tra lại phép tính."
+        }
+      },
+      {
+        "id": "B",
+        "text": {
+          "en": "Add few-shot examples of sums.",
+          "vi": "Thêm ví dụ few-shot về phép cộng."
+        }
+      },
+      {
+        "id": "C",
+        "text": {
+          "en": "Compute totals and mismatches in code from the extracted line items; keep the model for semantic checks.",
+          "vi": "Tính tổng và độ lệch bằng code từ các dòng đã trích xuất; để model lo các kiểm tra ngữ nghĩa."
+        }
+      },
+      {
+        "id": "D",
+        "text": {
+          "en": "Increase max_tokens.",
+          "vi": "Tăng max_tokens."
+        }
+      }
+    ],
+    "correct": [
+      "C"
+    ],
+    "explanation": {
+      "A": {
+        "en": "Improves but doesn't guarantee correctness.",
+        "vi": "Cải thiện nhưng không đảm bảo đúng."
+      },
+      "B": {
+        "en": "Still probabilistic.",
+        "vi": "Vẫn mang tính xác suất."
+      },
+      "C": {
+        "en": "Deterministic arithmetic belongs in code.",
+        "vi": "Phép tính xác định thuộc về code."
+      },
+      "D": {
+        "en": "Unrelated to arithmetic accuracy.",
+        "vi": "Không liên quan tới độ chính xác phép tính."
+      }
+    },
+    "lessonRef": "d4-01-explicit-criteria",
+    "sources": [
+      "https://docs.claude.com/en/docs/build-with-claude/prompt-engineering/claude-prompting-best-practices"
+    ],
+    "reviewedAt": "2026-12-06"
+  },
+  {
+    "id": "d4-q-0005",
+    "domain": "d4",
+    "difficulty": 3,
+    "type": "single",
+    "scenario": {
+      "en": "After rewriting the criteria, the team wants to know whether the change helped and which categories still need work.",
+      "vi": "Sau khi viết lại tiêu chí, team muốn biết thay đổi có hiệu quả không và loại nào còn cần cải thiện."
+    },
+    "stem": {
+      "en": "What should they measure?",
+      "vi": "Họ nên đo gì?"
+    },
+    "options": [
+      {
+        "id": "A",
+        "text": {
+          "en": "The total number of flags per day.",
+          "vi": "Tổng số cờ mỗi ngày."
+        }
+      },
+      {
+        "id": "B",
+        "text": {
+          "en": "Precision and recall per flag category on a labeled sample, compared before and after the change.",
+          "vi": "Precision và recall theo từng loại cờ trên mẫu có nhãn, so sánh trước và sau thay đổi."
+        }
+      },
+      {
+        "id": "C",
+        "text": {
+          "en": "Average response latency.",
+          "vi": "Độ trễ phản hồi trung bình."
+        }
+      },
+      {
+        "id": "D",
+        "text": {
+          "en": "The model's self-rated confidence.",
+          "vi": "Độ tin cậy model tự đánh giá."
+        }
+      }
+    ],
+    "correct": [
+      "B"
+    ],
+    "explanation": {
+      "A": {
+        "en": "Volume says nothing about correctness.",
+        "vi": "Số lượng không nói gì về độ đúng."
+      },
+      "B": {
+        "en": "Per-category metrics show where the criteria still fail.",
+        "vi": "Chỉ số theo loại cho thấy tiêu chí còn sai ở đâu."
+      },
+      "C": {
+        "en": "Unrelated to quality.",
+        "vi": "Không liên quan tới chất lượng."
+      },
+      "D": {
+        "en": "Not a ground-truth measure.",
+        "vi": "Không phải thước đo dựa trên sự thật."
+      }
+    },
+    "lessonRef": "d4-01-explicit-criteria",
+    "sources": [
+      "https://docs.claude.com/en/docs/test-and-evaluate/develop-tests",
+      "https://docs.claude.com/en/docs/build-with-claude/prompt-engineering/claude-prompting-best-practices"
+    ],
+    "reviewedAt": "2026-12-06"
+  }
+]

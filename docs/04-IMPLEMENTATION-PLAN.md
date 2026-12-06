@@ -1,6 +1,6 @@
 # 04 — Kế hoạch triển khai
 
-> Phiên bản: v0.2 (2026-12-06) · Trạng thái: **Chờ duyệt**
+> Phiên bản: v0.3 (2026-12-06) · Trạng thái: **P0–P3 đã xong** (trừ các mục còn bỏ ngỏ bên dưới)
 > Nguyên tắc: **Học trước – Thi sau.** Hoàn thiện toàn bộ trải nghiệm học + nội dung senior trước, phần thi làm sau.
 > Ước lượng theo ngày làm việc của 1 dev (có Claude Code hỗ trợ).
 
@@ -21,40 +21,40 @@
 ---
 
 ## P0 — Nền tảng (2 ngày)
-- [ ] Next.js + TypeScript + Tailwind + shadcn/ui, ESLint/Prettier
-- [ ] `CLAUDE.md`: lệnh build/test, chuẩn nội dung senior (`03-CONTENT-SPEC.md` §0), quy tắc thuật ngữ
-- [ ] next-intl: route `[locale]`, `messages/{en,vi}.json`, nút đổi ngôn ngữ giữ path + anchor
-- [ ] Zod schemas: `ExamBlueprint`, `LessonFrontmatter`, `Question`, `Lab`
-- [ ] `scripts/validate-content.ts` (schema + parity EN/VN + đủ 9 phần template)
-- [ ] Layout, dark mode, footer "tài liệu không chính thức"
+- [x] Next.js + TypeScript + Tailwind, ESLint (không dùng shadcn/ui — component tự viết)
+- [x] `CLAUDE.md`: lệnh build/test, chuẩn nội dung senior (`03-CONTENT-SPEC.md` §0), quy tắc thuật ngữ
+- [x] next-intl: route `[locale]`, `messages/{en,vi}.json`, nút đổi ngôn ngữ giữ path + anchor
+- [x] Zod schemas: `ExamBlueprint`, `LessonFrontmatter`, `Question`, `Lab`
+- [x] `scripts/validate-content.ts` (schema + parity EN/VN + đủ 9 phần template)
+- [x] Layout, dark mode, footer "tài liệu không chính thức"
 - [ ] CI: lint, typecheck, validate content, unit test
 
 ## P1 — Trải nghiệm học (4 ngày)
-- [ ] Pipeline MDX (Shiki, heading id ổn định)
-- [ ] Components: `TLDR`, `ProjectCase`, `Diagram`, `Tradeoffs`, `CodeTabs`, `FailureModes`, `Checklist`, `ExamTip`, `Quiz`, `Toc`
+- [x] Pipeline MDX (Shiki, heading id ổn định)
+- [x] Components: `TLDR`, `ProjectCase`, `Diagram`, `Tradeoffs`, `CodeTabs`, `FailureModes`, `Checklist`, `ExamTip`, `Quiz`, `Toc`
 - [ ] `npm run check:snippets`: trích code block TS ra và typecheck
-- [ ] Trang `/learn`, `/learn/[domain]`, `/learn/[domain]/[lesson]` (SSG)
-- [ ] Quiz cuối bài + lưu tiến độ (Zustand persist), "Tiếp tục học" ở trang chủ
-- [ ] **Bài mẫu D1-01** EN + VN hoàn chỉnh → **duyệt với bạn**
+- [x] Trang `/learn`, `/learn/[domain]/[lesson]` (SSG; domain là anchor trên `/learn`)
+- [x] Quiz cuối bài + lưu tiến độ (Zustand persist), "Tiếp tục học" ở trang chủ
+- [x] **Bài mẫu D1-01** EN + VN hoàn chỉnh → **duyệt với bạn**
 
 ## P2 — Nội dung học senior (15–20 ngày)
 Thứ tự: D1 → D2 → D3 → D4 → D5 (mỗi domain: bài học → quiz → Design Review Lab → duyệt).
-- [ ] D1: 7 bài + Lab
-- [ ] D2: 5 bài + Lab
-- [ ] D3: 6 bài + Lab
-- [ ] D4: 6 bài + Lab
-- [ ] D5: 6 bài + Lab
-- [ ] Component `DesignReviewLab` (người học liệt kê vấn đề → so với rubric)
-- [ ] Glossary EN↔VN, dashboard tiến độ học
-- [ ] Rà soát kỹ thuật với docs chính thức, `reviewedAt`
+- [x] D1: 7 bài + Lab
+- [x] D2: 5 bài + Lab
+- [x] D3: 6 bài + Lab
+- [x] D4: 6 bài + Lab
+- [x] D5: 6 bài + Lab
+- [x] Component `DesignReviewLab` (người học liệt kê vấn đề → so với rubric)
+- [x] Glossary EN↔VN, dashboard tiến độ học
+- [x] Rà soát kỹ thuật với docs chính thức, `reviewedAt`
 - [ ] Deploy bản "Learn"
 
 ## P3 — Thi (4 ngày)
-- [ ] `lib/exam`: tạo đề theo trọng số, xáo có seed, chấm, quy đổi 100–1000, phân tích theo domain (unit test)
-- [ ] Practice mode theo domain (giải thích ngay)
-- [ ] Exam mode: timer, bảng câu, đánh dấu, phím tắt, khôi phục khi reload; **mở khóa mềm khi học ≥ 80%**
-- [ ] Trang kết quả → gợi ý bài cần ôn lại
-- [ ] Soạn đủ ≥ 300 câu, 3 đề
+- [x] `lib/exam`: tạo đề theo trọng số, xáo có seed, chấm, quy đổi 100–1000, phân tích theo domain (unit test)
+- [x] Practice mode theo domain (giải thích ngay)
+- [x] Exam mode: timer, bảng câu, đánh dấu, phím tắt, khôi phục khi reload; **mở khóa mềm khi học ≥ 80%**
+- [x] Trang kết quả → gợi ý bài cần ôn lại
+- [ ] Soạn đủ ≥ 300 câu, 3 đề (hiện có 150 câu, đủ để tạo đề 60 câu theo trọng số với xáo ngẫu nhiên; chưa đủ cho 3 đề không trùng câu)
 - [ ] E2E Playwright: học → quiz → mở khóa → thi → kết quả → đổi ngôn ngữ giữa giờ
 
 ## P4 — Tùy chọn

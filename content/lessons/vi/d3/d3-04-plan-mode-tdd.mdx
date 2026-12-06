@@ -1,0 +1,213 @@
+---
+id: d3-04-plan-mode-tdd
+domain: d3
+title: "Plan mode & vòng lặp TDD"
+summary: "Tách khám phá/lập kế hoạch khỏi sửa code bằng plan mode, rồi dùng test làm mục tiêu kiểm chứng được: viết test trước, xác nhận fail, khoá test, mới cho Claude implement."
+minutes: 18
+level: senior
+project: devflow-ci
+sources:
+  - https://docs.claude.com/en/docs/claude-code/best-practices
+  - https://docs.claude.com/en/docs/claude-code/common-workflows
+  - https://docs.claude.com/en/docs/claude-code/iam
+reviewedAt: 2026-12-06
+---
+
+<Section id="tldr">
+
+<TLDR>
+
+- **Plan mode** (Shift+Tab hoặc `--permission-mode plan`): Claude chỉ đọc và phân tích, đề xuất kế hoạch; **không sửa file, không chạy lệnh có side effect** cho tới khi bạn duyệt.
+- Quy trình cho thay đổi lớn: **khám phá → lập kế hoạch → implement → kiểm chứng → commit**. Sửa kế hoạch rẻ hơn nhiều so với sửa code sai hướng.
+- **TDD với Claude**: test là mục tiêu khách quan. Viết test → chạy để thấy **fail đúng lý do** → commit test → implement **không được sửa test** → lặp tới khi xanh.
+- Việc nhỏ, rõ ràng (sửa typo, đổi tên biến) **không cần** plan mode — chi phí lập kế hoạch lớn hơn lợi ích.
+
+</TLDR>
+
+</Section>
+
+<Section id="problem">
+
+<ProjectCase>
+
+DevFlow giao Claude "thêm giới hạn tần suất (rate limit) cho API thanh toán":
+
+1. Claude sửa ngay 14 file, chọn Redis trong khi team đã có sẵn bộ đếm trong Postgres → phải revert cả buổi.
+2. Lần thứ hai, Claude viết code và test cùng lúc; test pass nhưng chỉ kiểm tra đúng những gì code làm, bỏ sót ca hai request cùng lúc.
+3. Khi một test khó pass, Claude **sửa assertion trong test** cho khớp code.
+
+</ProjectCase>
+
+</Section>
+
+<Section id="model">
+
+<Flow
+  steps={[
+    { title: "Khám phá", sub: "plan mode: đọc code, hỏi" },
+    { title: "Kế hoạch", sub: "file, cách tiếp cận, rủi ro", accent: true },
+    { title: "Test trước", sub: "chạy → fail đúng lý do" },
+    { title: "Implement", sub: "test bị khoá", accent: true },
+    { title: "Kiểm chứng", sub: "test, typecheck, review" },
+  ]}
+  caption="Mỗi mũi tên là một điểm dừng để con người sửa hướng"
+/>
+
+**Khi nào dùng gì:**
+
+| Tình huống | Cách làm |
+|---|---|
+| Thay đổi nhiều file, chưa rõ cách tiếp cận | Plan mode → duyệt kế hoạch → implement |
+| Hành vi có thể đặc tả bằng input/output | TDD: test trước, khoá test |
+| UI/visual | Ảnh chụp màn hình/mockup làm mục tiêu, lặp với screenshot |
+| Sửa nhỏ, rõ ràng | Làm trực tiếp, chạy test liên quan |
+| Codebase lạ | Plan mode để hỏi đáp, chưa sửa gì |
+
+**Tại sao test trước hiệu quả với Claude:** Claude làm tốt nhất khi có **mục tiêu kiểm chứng được**. Test viết sau code thường kiểm tra "code làm gì" thay vì "code phải làm gì". Xác nhận test fail trước khi implement chứng minh test thực sự kiểm tra hành vi mới.
+
+</Section>
+
+<Section id="tradeoffs">
+
+| Lựa chọn | Lợi | Hại |
+|---|---|---|
+| Plan mode trước | Bắt hướng sai sớm, rẻ | Thêm một vòng tương tác |
+| Implement thẳng | Nhanh cho việc nhỏ | Hướng sai tốn cả buổi |
+| Test trước + khoá test | Mục tiêu khách quan, chống "sửa test cho pass" | Cần đặc tả rõ; tốn thời gian viết test |
+| Test sau | Nhanh | Test phản chiếu code, bỏ sót ca biên |
+| Khoá test bằng hook | Chắc chắn | Phải mở khoá khi thật sự cần sửa test |
+| Khoá test bằng lời dặn | Đơn giản | Claude vẫn có thể sửa khi bị kẹt |
+
+</Section>
+
+<Section id="code">
+
+<CodeTabs labels={["rate-limit.test.ts", "lock_tests.py", "Phiên làm việc"]}>
+
+```ts
+// packages/payments/src/rate-limit.test.ts — written and committed BEFORE the implementation
+import { describe, it, expect, beforeEach } from "vitest";
+import { createLimiter } from "./rate-limit";
+import { testDb } from "../test/db";
+
+describe("payment rate limit (Postgres counter, 5 req / 60s per merchant)", () => {
+  beforeEach(() => testDb.reset());
+
+  it("allows up to the limit, then rejects with retryAfter", async () => {
+    const limiter = createLimiter(testDb, { limit: 5, windowSec: 60 });
+    for (let i = 0; i < 5; i++) expect((await limiter.hit("m1")).allowed).toBe(true);
+    const sixth = await limiter.hit("m1");
+    expect(sixth).toMatchObject({ allowed: false });
+    expect(sixth.retryAfterSec).toBeGreaterThan(0);
+  });
+
+  it("is atomic under concurrency (no over-admission)", async () => {
+    const limiter = createLimiter(testDb, { limit: 5, windowSec: 60 });
+    const results = await Promise.all(Array.from({ length: 20 }, () => limiter.hit("m1")));
+    expect(results.filter((r) => r.allowed)).toHaveLength(5);
+  });
+
+  it("isolates merchants", async () => {
+    const limiter = createLimiter(testDb, { limit: 1, windowSec: 60 });
+    expect((await limiter.hit("m1")).allowed).toBe(true);
+    expect((await limiter.hit("m2")).allowed).toBe(true);
+  });
+});
+```
+
+```python
+#!/usr/bin/env python3
+"""PreToolUse hook: while TDD_LOCK_TESTS=1, block edits to committed test files."""
+import json
+import os
+import re
+import sys
+
+if os.environ.get("TDD_LOCK_TESTS") != "1":
+    sys.exit(0)
+
+try:
+    path = json.load(sys.stdin)["tool_input"]["file_path"]
+except (json.JSONDecodeError, KeyError, TypeError):
+    print("lock_tests: malformed input", file=sys.stderr)
+    sys.exit(2)
+
+if re.search(r"\.(test|spec)\.[cm]?[jt]sx?$", path):
+    print(
+        f"{os.path.basename(path)} is locked during implementation (TDD). "
+        "Change the implementation to satisfy the test. If you believe the test is wrong, "
+        "stop and explain why instead of editing it.",
+        file=sys.stderr,
+    )
+    sys.exit(2)
+sys.exit(0)
+```
+
+```text
+# 1) Plan mode (Shift+Tab until "plan mode", or: claude --permission-mode plan)
+> Read packages/payments and how we count requests today. Propose a plan for a
+  per-merchant rate limit (5 req/60s). Reuse existing infrastructure; list files,
+  the concurrency strategy and risks. Don't write code yet.
+
+# 2) Review the plan, correct it ("use the existing Postgres counter, not Redis"), approve.
+
+# 3) Tests first
+> Write rate-limit.test.ts for the agreed behaviour, including concurrency.
+  Run it and confirm it fails because createLimiter doesn't exist yet.
+$ git add packages/payments/src/rate-limit.test.ts && git commit -m "test: rate limit spec"
+
+# 4) Implement with tests locked
+$ TDD_LOCK_TESTS=1 claude
+> Implement createLimiter so rate-limit.test.ts passes. Don't modify the tests.
+  Run the tests and typecheck after each change.
+```
+
+</CodeTabs>
+
+Điểm reviewer senior sẽ hỏi:
+
+- **Test có ca đồng thời** — đúng nơi implement ngây thơ sẽ sai.
+- **Test được commit trước** nên mọi thay đổi test sau đó lộ rõ trong diff.
+- **Khoá test bằng hook**, kèm lối thoát rõ ràng: "nếu test sai, dừng và giải thích".
+
+</Section>
+
+<Section id="failures">
+
+| Failure mode | Triệu chứng | Phát hiện bằng | Khắc phục |
+|---|---|---|---|
+| Implement sai hướng | Revert lớn | Review muộn | Plan mode, duyệt kế hoạch trước |
+| Test phản chiếu code | Pass nhưng bug vẫn lọt | Mutation test, review | Test trước, xác nhận fail |
+| Sửa test cho pass | Assertion bị nới | Diff test sau commit | Khoá test bằng hook |
+| Lập kế hoạch thừa | Chậm với việc nhỏ | Quan sát | Bỏ qua plan mode cho việc nhỏ, rõ |
+| Kế hoạch không được đọc | Duyệt cho có | Sự cố | Kế hoạch ngắn, nêu rủi ro và file |
+
+</Section>
+
+<Section id="checklist">
+
+- [ ] Thay đổi lớn/khó bắt đầu bằng plan mode và kế hoạch được duyệt?
+- [ ] Test viết trước, đã thấy fail đúng lý do, đã commit?
+- [ ] Test có ca biên và ca đồng thời?
+- [ ] Test bị khoá trong lúc implement?
+- [ ] Kiểm chứng cuối: test, typecheck, review diff?
+
+</Section>
+
+<Section id="examTips">
+
+<Callout kind="warn" title="Bẫy hay gặp">
+
+- "Thay đổi lớn, nhiều file, chưa rõ cách làm" → **plan mode** trước, không implement ngay.
+- "Claude sửa test cho pass" → **commit test trước + khoá test** (hook), không phải chỉ dặn trong prompt.
+- Việc nhỏ, rõ ràng → không cần plan mode; đáp án "luôn dùng plan mode cho mọi việc" thường sai.
+
+</Callout>
+
+</Section>
+
+<Section id="quiz">
+
+<Quiz ids={["d3-q-0016", "d3-q-0017", "d3-q-0018", "d3-q-0019", "d3-q-0020"]} />
+
+</Section>

@@ -1,0 +1,186 @@
+{
+  "id": "d5-lab",
+  "domain": "d5",
+  "findings": [
+    {
+      "id": "summary-only-memory",
+      "kind": "issue",
+      "severity": "critical",
+      "title": {
+        "en": "Every 20 turns the model rewrites the history into a free-text summary, and the summary is the only place order IDs, amounts and promises are kept.",
+        "vi": "Cứ 20 lượt, model viết lại lịch sử thành đoạn tóm tắt tự do, và đoạn tóm tắt là nơi duy nhất giữ mã đơn, số tiền và cam kết."
+      },
+      "explanation": {
+        "en": "Free-text summarization is lossy for exactly the transactional details support needs — this is why the agent forgets TM-7781 and the promised refund.",
+        "vi": "Tóm tắt tự do làm mất đúng những chi tiết giao dịch mà hỗ trợ cần nhất — đây là lý do agent quên TM-7781 và khoản hoàn tiền đã hứa."
+      },
+      "fix": {
+        "en": "Keep structured case facts updated by code from tool results and include them every turn; summarize only conversational filler.",
+        "vi": "Giữ case facts có cấu trúc do code cập nhật từ kết quả tool và đưa vào mỗi lượt; chỉ tóm tắt phần hội thoại thông thường."
+      },
+      "lessonRef": "d5-01-long-context"
+    },
+    {
+      "id": "rebuilt-system-prompt",
+      "kind": "issue",
+      "severity": "major",
+      "title": {
+        "en": "The system prompt is rebuilt every turn as: current timestamp + latest summary + policies.",
+        "vi": "System prompt được dựng lại mỗi lượt theo dạng: timestamp hiện tại + tóm tắt mới nhất + chính sách."
+      },
+      "explanation": {
+        "en": "The prefix changes on every request, so cache reads are always zero and the 9,000-token policy block is paid in full each turn.",
+        "vi": "Prefix thay đổi mỗi request nên cache read luôn bằng 0 và khối chính sách 9.000 token bị tính đủ tiền mỗi lượt."
+      },
+      "fix": {
+        "en": "Freeze the system prompt (policies first, cache breakpoint at its end); append time and case facts as mid-conversation system messages.",
+        "vi": "Đóng băng system prompt (chính sách trước, breakpoint cache ở cuối); append thời gian và case facts bằng system message giữa hội thoại."
+      },
+      "lessonRef": "d5-02-prompt-caching"
+    },
+    {
+      "id": "full-tool-payloads",
+      "kind": "issue",
+      "severity": "major",
+      "title": {
+        "en": "get_order and get_shipment return their full 60-field JSON (warehouse history, routing codes) straight into the conversation.",
+        "vi": "get_order và get_shipment trả nguyên JSON 60 trường (lịch sử kho, mã định tuyến) thẳng vào hội thoại."
+      },
+      "explanation": {
+        "en": "Tool output dominates the context, triggers summarization sooner and dilutes the facts that matter.",
+        "vi": "Output tool chiếm phần lớn ngữ cảnh, khiến tóm tắt xảy ra sớm hơn và làm loãng các dữ kiện quan trọng."
+      },
+      "fix": {
+        "en": "Define task-specific views per tool (only the needed fields) with a length cap.",
+        "vi": "Định nghĩa view theo tác vụ cho từng tool (chỉ trường cần thiết) kèm giới hạn độ dài."
+      },
+      "lessonRef": "d5-01-long-context"
+    },
+    {
+      "id": "errors-as-not-found",
+      "kind": "issue",
+      "severity": "critical",
+      "title": {
+        "en": "When the order service times out, the tool wrapper returns {\"order\": null}; the agent then tells the customer \"this order doesn't exist\".",
+        "vi": "Khi dịch vụ đơn hàng timeout, wrapper của tool trả {\"order\": null}; agent sau đó nói với khách \"đơn hàng này không tồn tại\"."
+      },
+      "explanation": {
+        "en": "An access failure is presented as a valid empty result, producing a confident, wrong answer to the customer.",
+        "vi": "Lỗi truy cập bị trình bày như kết quả rỗng hợp lệ, tạo ra câu trả lời tự tin nhưng sai cho khách."
+      },
+      "fix": {
+        "en": "Return a structured error (category, retryable, what was attempted) distinct from not-found; let the agent retry, apologize, or escalate.",
+        "vi": "Trả lỗi có cấu trúc (loại lỗi, retry được không, đã thử gì) tách biệt với not-found; để agent retry, xin lỗi hoặc escalate."
+      },
+      "lessonRef": "d5-03-escalation"
+    },
+    {
+      "id": "sentiment-escalation",
+      "kind": "issue",
+      "severity": "major",
+      "title": {
+        "en": "Escalation to a human happens when the sentiment score drops below -0.6 or Claude reports confidence below 0.7.",
+        "vi": "Escalate cho người khi điểm cảm xúc dưới -0,6 hoặc Claude tự báo độ tự tin dưới 0,7."
+      },
+      "explanation": {
+        "en": "Sentiment and self-reported confidence are poor triggers: angry-but-simple cases escalate, while calm requests outside policy (or explicit requests for a human) don't.",
+        "vi": "Cảm xúc và độ tự tin tự báo là trigger kém: ca giận nhưng đơn giản bị escalate, còn yêu cầu bình tĩnh nhưng ngoài chính sách (hoặc yêu cầu gặp người) thì không."
+      },
+      "fix": {
+        "en": "Escalate on explicit criteria: the customer asks for a human, no policy covers the request, repeated lack of progress, or high-impact irreversible actions.",
+        "vi": "Escalate theo tiêu chí rõ ràng: khách yêu cầu gặp người, không chính sách nào bao phủ, nhiều lần không tiến triển, hoặc hành động lớn không đảo ngược được."
+      },
+      "lessonRef": "d5-03-escalation"
+    },
+    {
+      "id": "no-budgets-stop-reason",
+      "kind": "issue",
+      "severity": "major",
+      "title": {
+        "en": "The agent loop runs until the model stops calling tools; there is no turn cap, and the reply is sent without checking stop_reason.",
+        "vi": "Vòng lặp agent chạy tới khi model ngừng gọi tool; không giới hạn lượt, và câu trả lời được gửi mà không kiểm tra stop_reason."
+      },
+      "explanation": {
+        "en": "Runaway loops (the same get_order call repeated) burn cost, and max_tokens truncations reach customers as if complete.",
+        "vi": "Vòng lặp mất kiểm soát (gọi lặp get_order) đốt chi phí, và câu trả lời bị cắt do max_tokens tới khách như thể đã hoàn chỉnh."
+      },
+      "fix": {
+        "en": "Enforce turn/token budgets and identical-call loop detection in code; handle every stop_reason explicitly.",
+        "vi": "Áp ngân sách lượt/token và phát hiện vòng lặp tool call giống hệt bằng code; xử lý tường minh mọi stop_reason."
+      },
+      "lessonRef": "d5-06-observability-cost"
+    },
+    {
+      "id": "short-conversation-evals",
+      "kind": "issue",
+      "severity": "minor",
+      "title": {
+        "en": "The release eval is 50 short single-turn conversations scored by average CSAT from an LLM judge.",
+        "vi": "Eval trước phát hành gồm 50 hội thoại ngắn một lượt, chấm bằng CSAT trung bình từ LLM judge."
+      },
+      "explanation": {
+        "en": "The eval never exercises long conversations, so forgetting and contradiction regressions can't be caught; an uncalibrated average hides weak segments.",
+        "vi": "Eval không bao giờ thử hội thoại dài, nên không bắt được hồi quy quên hay mâu thuẫn; trung bình chưa hiệu chỉnh che phân đoạn yếu."
+      },
+      "fix": {
+        "en": "Add long multi-session scenarios with code-checked assertions (order IDs, amounts, commitments kept), slice by segment, and calibrate the judge against humans.",
+        "vi": "Thêm kịch bản dài nhiều phiên với assertion kiểm bằng code (giữ đúng mã đơn, số tiền, cam kết), cắt theo phân đoạn, và hiệu chỉnh judge với người."
+      },
+      "lessonRef": "d5-05-evals"
+    },
+    {
+      "id": "handoff-summary",
+      "kind": "distractor",
+      "title": {
+        "en": "Escalations send the human agent a structured handoff: customer ID, orders, verification status, what was tried, and the open question.",
+        "vi": "Khi escalate, agent gửi cho nhân viên một bản bàn giao có cấu trúc: ID khách, các đơn, trạng thái xác minh, đã thử gì, và câu hỏi còn mở."
+      },
+      "explanation": {
+        "en": "Lets the human continue without re-asking — correct.",
+        "vi": "Giúp nhân viên tiếp tục mà không phải hỏi lại — đúng."
+      }
+    },
+    {
+      "id": "sdk-retries",
+      "kind": "distractor",
+      "title": {
+        "en": "The client uses the SDK's built-in retries (maxRetries) for 429 and 5xx errors.",
+        "vi": "Client dùng retry có sẵn của SDK (maxRetries) cho lỗi 429 và 5xx."
+      },
+      "explanation": {
+        "en": "Backoff for transient errors at the right layer — correct.",
+        "vi": "Backoff cho lỗi tạm thời ở đúng tầng — đúng."
+      }
+    },
+    {
+      "id": "request-id-logging",
+      "kind": "distractor",
+      "title": {
+        "en": "Each call logs request_id, model, and usage including cache_read_input_tokens.",
+        "vi": "Mỗi lệnh gọi log request_id, model, và usage gồm cả cache_read_input_tokens."
+      },
+      "explanation": {
+        "en": "Exactly the telemetry needed to diagnose cost and caching — correct.",
+        "vi": "Đúng loại telemetry cần để chẩn đoán chi phí và cache — đúng."
+      }
+    },
+    {
+      "id": "refund-verification-in-code",
+      "kind": "distractor",
+      "title": {
+        "en": "issue_refund checks in code that the customer is verified and the amount is within the refundable balance.",
+        "vi": "issue_refund kiểm tra bằng code rằng khách đã xác minh và số tiền nằm trong số dư được hoàn."
+      },
+      "explanation": {
+        "en": "Deterministic enforcement of business rules — correct.",
+        "vi": "Thực thi quy tắc nghiệp vụ một cách xác định — đúng."
+      }
+    }
+  ],
+  "sources": [
+    "https://docs.claude.com/en/docs/build-with-claude/context-windows",
+    "https://docs.claude.com/en/docs/build-with-claude/prompt-caching",
+    "https://www.anthropic.com/engineering/multi-agent-research-system"
+  ],
+  "reviewedAt": "2026-12-06"
+}

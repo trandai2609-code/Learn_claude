@@ -1,0 +1,230 @@
+---
+id: d5-05-evals
+domain: d5
+title: "Evals cho hệ thống LLM"
+summary: "\"Trông ổn trên vài ví dụ\" không phải bằng chứng. Xây eval set có nhãn, phân tầng; chấm bằng code khi có thể; hiệu chỉnh LLM judge với người; báo theo từng phân đoạn và từng trường; và chặn thay đổi prompt/model bằng eval trong CI."
+minutes: 25
+level: senior
+project: invoice-extract
+sources:
+  - https://docs.claude.com/en/docs/test-and-evaluate/develop-tests
+  - https://docs.claude.com/en/docs/test-and-evaluate/define-success
+  - https://www.anthropic.com/engineering/building-effective-agents
+reviewedAt: 2026-12-06
+---
+
+<Section id="tldr">
+
+<TLDR>
+
+- Định nghĩa thành công bằng **tiêu chí đo được theo từng trường và từng phân đoạn** (loại nhà cung cấp, định dạng chứng từ, ngôn ngữ), không phải "output trông đúng".
+- Eval set: mẫu **thật, có nhãn, phân tầng**, gồm cả ca khó (ảnh scan, nhiều trang, ngoại tệ) và lỗi production trước đây. Giữ một phần held-out không dùng để tinh chỉnh.
+- Chấm bằng **code trước** (khớp chính xác, chuẩn hoá số, schema hợp lệ); chỉ dùng **LLM judge có rubric** cho phần code không kiểm được — và hiệu chỉnh nó với nhãn của người.
+- 97% tổng có thể che một phân đoạn 70%. **Báo theo phân đoạn và theo trường**, chỉ giảm review của người ở phân đoạn đã chứng minh chính xác. Chặn mọi thay đổi prompt/model bằng eval trong **CI**.
+
+</TLDR>
+
+</Section>
+
+<Section id="problem">
+
+<ProjectCase>
+
+invoice-extract đổi sang prompt mới sau khi "thử trên 10 hoá đơn". Một tháng sau:
+
+1. Độ chính xác trường tổng thể là 97%, nên team **tắt review của người cho mọi hoá đơn**.
+2. Hoá đơn viết tay (6% lưu lượng) thực ra chỉ đạt 71% — lỗi đi thẳng vào kế toán.
+3. Một chỉnh sửa prompt để sửa định dạng ngày **âm thầm làm hỏng việc trích VAT**; không ai chạy lại gì cả.
+4. LLM judge mới thêm cho điểm trung bình 4,6/5 — nhưng chỉ đồng ý với reviewer người 62% số lần.
+
+</ProjectCase>
+
+</Section>
+
+<Section id="model">
+
+**Kim tự tháp eval:**
+
+| Tầng | Kiểm tra | Chi phí | Khi nào |
+|---|---|---|---|
+| Dựa trên code | Schema hợp lệ, khớp trường chính xác, chuẩn hoá số tiền, tổng cộng khớp | Rất thấp | Mọi thay đổi, mọi lần chạy CI |
+| LLM judge có rubric | Chất lượng văn bản tự do, lập luận, "cờ này có hợp lý?" | Trung bình | Nơi code không chấm được; đã hiệu chỉnh |
+| Review của người | Ca mơ hồ, hiệu chỉnh judge, phân đoạn mới | Cao | Lấy mẫu, liên tục |
+
+<Flow
+  steps={[
+    { title: "Định nghĩa tiêu chí", sub: "theo trường, theo phân đoạn" },
+    { title: "Bộ có nhãn", sub: "phân tầng + lỗi cũ", accent: true },
+    { title: "Chấm", sub: "code trước, judge khi cần" },
+    { title: "Cắt lát", sub: "theo phân đoạn / theo trường", accent: true },
+    { title: "Chặn", sub: "CI chặn hồi quy" },
+  ]}
+  caption="Eval là tài sản của sản phẩm, không phải kiểm tra một lần"
+/>
+
+**Đọc kết quả đúng cách:**
+
+- **Cắt lát, đừng lấy trung bình:** báo độ chính xác theo loại chứng từ và theo trường; đặt ngưỡng theo phân đoạn.
+- **Độ tự tin cần hiệu chỉnh:** độ tự tin model tự báo chỉ hữu ích sau khi đối chiếu với validation set có nhãn ("cao" có thật là 99%?).
+- **Giảm review:** chỉ giảm review của người ở phân đoạn đã chứng minh chính xác, và giữ **lấy mẫu ngẫu nhiên phân tầng** các output tự duyệt để phát hiện drift.
+- **Tính không xác định:** chạy mỗi ca nhiều lần khi phương sai quan trọng; so sánh phân phối, không so một lần chạy.
+
+</Section>
+
+<Section id="tradeoffs">
+
+| Lựa chọn | Ưu | Nhược |
+|---|---|---|
+| Kiểm tra ngẫu hứng | Nhanh | Không tái lập được; bỏ sót hồi quy |
+| Golden set chấm bằng code | Rẻ, xác định, hợp CI | Chỉ cho trường kiểm tra khách quan được |
+| LLM judge | Mở rộng cho output mở | Thiên lệch nếu chưa hiệu chỉnh; tốn token |
+| Người chấm | Giá trị cao nhất | Chậm, đắt; dùng để hiệu chỉnh và lấy mẫu |
+| Một metric tổng | Một con số để theo dõi | Che phân đoạn yếu |
+| Ngưỡng theo phân đoạn | Quyết định tự động hoá an toàn | Cần đủ dữ liệu mỗi phân đoạn |
+
+</Section>
+
+<Section id="code">
+
+<CodeTabs labels={["TypeScript", "LLM judge (Python)"]}>
+
+```ts
+// evals/run.ts — code-graded eval, sliced by segment and field, used as a CI gate
+import { writeFile } from "node:fs/promises";
+import Anthropic from "@anthropic-ai/sdk";
+import { extractInvoice } from "../src/extract";
+import cases from "./golden.json" with { type: "json" }; // { id, segment, input, expected }[]
+
+const FIELDS = ["supplier_tax_id", "invoice_number", "issue_date", "currency", "total_minor", "vat_minor"] as const;
+const THRESHOLDS: Record<string, number> = { default: 0.97, handwritten: 0.95 }; // per-segment gates
+
+const norm = (v: unknown) => (typeof v === "string" ? v.trim().toUpperCase().replace(/\s+/g, " ") : v);
+
+async function main() {
+  const client = new Anthropic({ maxRetries: 3 });
+  const stats = new Map<string, { n: number; ok: number }>(); // key: `${segment}|${field}`
+  const failures: { id: string; field: string; got: unknown; want: unknown }[] = [];
+
+  for (const c of cases) {
+    let got: Record<string, unknown> | null = null;
+    try {
+      got = await extractInvoice(client, c.input);
+    } catch (err) {
+      failures.push({ id: c.id, field: "*", got: String(err), want: "valid extraction" });
+    }
+    for (const f of FIELDS) {
+      const key = `${c.segment}|${f}`;
+      const s = stats.get(key) ?? { n: 0, ok: 0 };
+      s.n++;
+      if (got && norm(got[f]) === norm(c.expected[f])) s.ok++;
+      else failures.push({ id: c.id, field: f, got: got?.[f], want: c.expected[f] });
+      stats.set(key, s);
+    }
+  }
+
+  let failed = false;
+  for (const [key, s] of [...stats].sort()) {
+    const [segment] = key.split("|");
+    const acc = s.ok / s.n;
+    const min = THRESHOLDS[segment] ?? THRESHOLDS.default;
+    const mark = acc < min ? "FAIL" : "ok";
+    if (acc < min) failed = true;
+    console.log(`${mark.padEnd(4)} ${key.padEnd(32)} ${(acc * 100).toFixed(1)}% (n=${s.n}, min ${min * 100}%)`);
+  }
+  await writeFile("evals/failures.json", JSON.stringify(failures, null, 2)); // failures become regression cases
+  process.exit(failed ? 1 : 0); // CI blocks the merge on any segment/field regression
+}
+
+main();
+```
+
+```python
+import json
+from anthropic import Anthropic
+from pydantic import BaseModel
+
+client = Anthropic(max_retries=3)
+
+RUBRIC = """You are grading whether an anomaly FLAG raised on an invoice is justified.
+Score 1 if the flag names a specific field AND the invoice evidence supports it.
+Score 0 if the flag is vague, unsupported by the evidence, or names the wrong field.
+Grade only the flag; ignore writing style and length."""
+
+
+class Grade(BaseModel):
+    evidence: str   # quote from the invoice that the decision relies on
+    score: int      # 0 or 1
+
+
+def judge(invoice_text: str, flag: str) -> Grade:
+    res = client.messages.parse(
+        model="claude-opus-5-5",
+        max_tokens=1024,
+        system=RUBRIC,
+        messages=[{"role": "user", "content":
+                   f"<invoice>\n{invoice_text}\n</invoice>\n<flag>{flag}</flag>\n"
+                   "Quote the evidence first, then give the score."}],
+        output_format=Grade,
+    )
+    return res.parsed_output
+
+
+def judge_agreement(labeled: list[dict]) -> float:
+    """Calibrate the judge against human labels before trusting it."""
+    agree = sum(judge(x["invoice"], x["flag"]).score == x["human_score"] for x in labeled)
+    rate = agree / len(labeled)
+    print(json.dumps({"judge_human_agreement": round(rate, 3), "n": len(labeled)}))
+    return rate  # e.g. require >= 0.9 before using the judge as a gate
+```
+
+</CodeTabs>
+
+Điểm reviewer senior sẽ hỏi:
+
+- **Kết quả cắt theo phân đoạn và trường**, có ngưỡng riêng từng phân đoạn — con số tổng không bao giờ là cổng chặn.
+- **Chấm bằng code cho trường khách quan**; LLM judge có rubric cụ thể, trích bằng chứng, và **được hiệu chỉnh với nhãn của người**.
+- **Eval chạy trong CI** và chặn thay đổi prompt/model làm hồi quy bất kỳ lát nào.
+- **Lỗi được lưu** theo từng ca để trở thành ca hồi quy.
+
+</Section>
+
+<Section id="failures">
+
+| Failure mode | Triệu chứng | Phát hiện bằng | Khắc phục |
+|---|---|---|---|
+| Tổng che phân đoạn yếu | Lỗi dồn ở một loại chứng từ | Cắt theo phân đoạn | Ngưỡng theo phân đoạn |
+| Thay đổi prompt không quản lý | Hồi quy âm thầm | Chạy lại eval | Cổng CI cho mọi thay đổi |
+| LLM judge chưa hiệu chỉnh | Điểm cao, ít khớp với người | Độ đồng thuận với nhãn người | Rubric, bằng chứng, hiệu chỉnh |
+| Eval set không đại diện | Eval tốt, production kém | So với mẫu production | Lấy mẫu phân tầng + lỗi production |
+| Tinh chỉnh trên tập test | Prompt overfit | Phần held-out | Giữ phần không bao giờ dùng để tinh chỉnh |
+| Bỏ review ở mọi nơi | Drift không ai thấy | Lấy mẫu output tự duyệt | Lấy mẫu ngẫu nhiên phân tầng |
+
+</Section>
+
+<Section id="checklist">
+
+- [ ] Tiêu chí thành công định nghĩa theo trường và theo phân đoạn?
+- [ ] Eval set có nhãn, phân tầng, bổ sung lỗi cũ, có phần held-out?
+- [ ] Chấm bằng code khi có thể, và LLM judge đã hiệu chỉnh?
+- [ ] Kết quả được cắt lát, có ngưỡng theo phân đoạn?
+- [ ] CI chặn thay đổi làm hồi quy bất kỳ lát nào?
+
+</Section>
+
+<Section id="examTips">
+
+<Callout kind="warn" title="Bẫy hay gặp">
+
+- "Tổng 97%, vậy bỏ review của người" → kiểm tra **độ chính xác theo phân đoạn** trước; chỉ tự động hoá phân đoạn đã chứng minh và vẫn lấy mẫu.
+- LLM judge phải **được hiệu chỉnh với nhãn của người**; điểm trung bình cao tự nó không chứng minh gì.
+- "Độ tự tin của model" chỉ hữu ích sau khi **hiệu chỉnh trên validation set có nhãn**.
+
+</Callout>
+
+</Section>
+
+<Section id="quiz">
+
+<Quiz ids={["d5-q-0021", "d5-q-0022", "d5-q-0023", "d5-q-0024", "d5-q-0025"]} />
+
+</Section>

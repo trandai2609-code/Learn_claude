@@ -1,0 +1,245 @@
+---
+id: d5-01-long-context
+domain: d5
+title: "Long conversations and case facts"
+summary: "Long support conversations lose transactional details when summarized and bloat the context with tool output. Keep a structured case-facts block managed by code, trim tool results, and use compaction/context editing deliberately."
+minutes: 20
+level: senior
+project: techmart-support
+sources:
+  - https://docs.claude.com/en/docs/build-with-claude/context-windows
+  - https://docs.claude.com/en/docs/build-with-claude/prompt-engineering/long-context-tips
+  - https://docs.claude.com/en/docs/build-with-claude/context-editing
+reviewedAt: 2026-12-06
+---
+
+<Section id="tldr">
+
+<TLDR>
+
+- Progressive summarization loses **transactional details**: order IDs, amounts, dates, promises made. Exactly what support conversations need most.
+- Keep **case facts**: a structured block (customer, orders, amounts, verification status, commitments) updated by **code** from tool results — not by the model's own summaries — and included every turn.
+- **Trim tool output** before it enters the context: a 60-field order → the 8 fields needed.
+- Long documents: put **documents first, the question last**; use **compaction** (server-side summarization) or **context editing** (clearing old tool results) deliberately, once case facts hold what matters.
+
+</TLDR>
+
+</Section>
+
+<Section id="problem">
+
+<ProjectCase>
+
+A TechMart customer chats for 45 turns about three orders over two days:
+
+1. After the history is summarized, the agent remembers "the customer has issues with some orders" but **loses order TM-7781 and the 2,350,000 VND refund it promised**.
+2. Every `get_order` call returns 60-field JSON (warehouse history, internal routing codes) → 18 calls take 70% of the context.
+3. At turn 40 the agent asks "have you verified with OTP?" although verification happened at turn 3, and **contradicts its earlier commitment** to "refund within 3 days".
+
+</ProjectCase>
+
+</Section>
+
+<Section id="model">
+
+**Context is a finite resource** — not because the window is small, but because important information gets diluted among low-value content.
+
+<Flow
+  steps={[
+    { title: "Tool result", sub: "full JSON" },
+    { title: "Trim", sub: "only needed fields", accent: true },
+    { title: "Update case facts", sub: "code, not the model", accent: true },
+    { title: "Per-turn context", sub: "facts + recent turns" },
+    { title: "Compaction", sub: "when too long; facts survive" },
+  ]}
+  caption="Transactional truth lives where it never gets summarized"
+/>
+
+**What case facts contain:**
+
+| Group | Example | Updated from |
+|---|---|---|
+| Identity | `customer_id`, when and how verified | The `verify_customer` tool |
+| Subjects | Order IDs, status, refundable amounts | The `get_order` tool |
+| Commitments | "Refund 2,350,000 VND for TM-7781 within 3 days", ticket ID | `issue_refund` / `create_ticket` |
+| Open items | "Waiting for photos of the faulty item for TM-7790" | State tracked in code |
+
+**Context management tools:**
+
+| Tool | What it does | Notes |
+|---|---|---|
+| Case facts | Keeps critical details stable | Added via mid-conversation system messages (append; never edit old ones) |
+| Trimmed tool results | Cuts junk tokens | Define a "view" per tool |
+| Context editing | Clears old tool results from the transcript | Beta; fits when old results are no longer needed |
+| Server-side compaction | Summarizes the beginning past a threshold | Beta `compact-2026-01-12`; the `compaction` block must be sent back |
+| Subagents | Heavy reading in a separate context | Only the summarized result comes back (D1-03, D3-06) |
+
+**Long documents in one prompt:** put the documents (wrapped in tags with source metadata) **first** and the question and instructions **last**; ask for relevant quotes before the answer.
+
+</Section>
+
+<Section id="tradeoffs">
+
+| Option | Pros | Cons |
+|---|---|---|
+| Keep the full history | Nothing lost | Token cost, latency, important details diluted |
+| Free-form summaries | Short | Loses IDs/amounts/dates — the details that matter most |
+| Case facts managed by code | Exact, verifiable | Schema and update flow to design |
+| Trimmed tool results | Large token savings | Might cut a needed field → task-specific views |
+| Context editing | Simple, no summarization | Cleared content is gone |
+| Compaction | Automatic when too long | Loses details without case facts; resets the cache |
+
+</Section>
+
+<Section id="code">
+
+<CodeTabs labels={["TypeScript", "Python"]}>
+
+```ts
+import Anthropic from "@anthropic-ai/sdk";
+
+const client = new Anthropic({ maxRetries: 3 });
+
+type CaseFacts = {
+  customerId: string | null;
+  verified: { at: string; method: "OTP" | "LOGIN" } | null;
+  orders: Record<string, { status: string; totalVnd: number; refundableVnd: number }>;
+  commitments: { text: string; orderId: string; ref: string; dueBy: string }[];
+  openItems: string[];
+};
+
+// Tool results are trimmed to a task-specific view before entering the context
+function orderView(o: FullOrder) {
+  return { id: o.id, status: o.status, total_vnd: o.totalVnd, refundable_vnd: o.refundableVnd,
+           delivered_at: o.deliveredAt, items: o.items.map((i) => ({ sku: i.sku, name: i.name, qty: i.qty })) };
+}
+
+// Facts are updated by CODE from tool results — never from the model's own summary
+export function applyToolResult(facts: CaseFacts, tool: string, result: any): CaseFacts {
+  switch (tool) {
+    case "verify_customer":
+      return result.ok ? { ...facts, customerId: result.customerId, verified: { at: result.at, method: result.method } } : facts;
+    case "get_order":
+      return { ...facts, orders: { ...facts.orders, [result.id]: {
+        status: result.status, totalVnd: result.totalVnd, refundableVnd: result.refundableVnd } } };
+    case "issue_refund":
+      return { ...facts, commitments: [...facts.commitments, {
+        text: `Refund ${result.amountVnd} VND`, orderId: result.orderId, ref: result.refundId, dueBy: result.expectedBy }] };
+    default:
+      return facts;
+  }
+}
+
+const renderFacts = (f: CaseFacts) =>
+  `<case_facts updated="${new Date().toISOString()}">\n${JSON.stringify(f, null, 1)}\n</case_facts>\n` +
+  "These facts are authoritative. Never contradict a commitment listed here; never ask to re-verify if verified is set.";
+
+export async function turn(conv: Conversation, userText: string) {
+  conv.messages.push({ role: "user", content: userText });
+  if (conv.factsChanged) {
+    // Append-only: a new system message after the user turn; earlier ones stay in place (cache-friendly)
+    conv.messages.push({ role: "system", content: renderFacts(conv.facts) } as Anthropic.Beta.BetaMessageParam);
+    conv.factsChanged = false;
+  }
+  const res = await client.beta.messages.create({
+    betas: ["compact-2026-01-12"],
+    model: "claude-opus-5-5",
+    max_tokens: 4096,
+    system: [{ type: "text", text: SUPPORT_SYSTEM, cache_control: { type: "ephemeral" } }],
+    tools: TOOLS,
+    messages: conv.messages,
+    context_management: { edits: [{ type: "compact_20260112" }] }, // server-side summary when the context grows large
+  });
+  conv.messages.push({ role: "assistant", content: res.content }); // keep compaction blocks: append full content
+  return res;
+}
+```
+
+```python
+import json
+
+LONG_DOC_TEMPLATE = """<documents>
+{docs}
+</documents>
+
+Using only the documents above, answer the question below.
+First quote the passages that are relevant inside <quotes> tags, then answer inside <answer> tags.
+If the documents don't contain the answer, say so.
+
+<question>{question}</question>"""
+
+
+def render_docs(docs: list[dict]) -> str:
+    # Long material goes FIRST, each with its source metadata; the question goes LAST
+    return "\n".join(
+        f'<document index="{i}">\n<source>{d["source"]}</source>\n<content>\n{d["text"]}\n</content>\n</document>'
+        for i, d in enumerate(docs, 1)
+    )
+
+
+def trim_order(order: dict) -> dict:
+    """The support agent never needs warehouse history or internal routing codes."""
+    keep = ("id", "status", "total_vnd", "refundable_vnd", "delivered_at")
+    view = {k: order[k] for k in keep if k in order}
+    view["items"] = [{"sku": i["sku"], "name": i["name"], "qty": i["qty"]} for i in order.get("items", [])]
+    return view
+
+
+def tool_result_block(tool_use_id: str, payload: dict) -> dict:
+    text = json.dumps(payload, ensure_ascii=False, sort_keys=True)  # deterministic bytes help caching
+    if len(text) > 8000:
+        text = text[:8000] + '... [truncated; ask for a narrower query]'
+    return {"type": "tool_result", "tool_use_id": tool_use_id, "content": text}
+```
+
+</CodeTabs>
+
+What a senior reviewer will ask:
+
+- **Case facts are updated by code from tool results**, with an instruction never to contradict commitments.
+- **Facts are appended as mid-conversation system messages**, never by editing the original system prompt → the cache survives.
+- **Task-specific views** for tool results, with an explicit length cap message.
+- **Compaction becomes safer** because the critical details already live in case facts.
+
+</Section>
+
+<Section id="failures">
+
+| Failure mode | Symptom | Detected by | Mitigation |
+|---|---|---|---|
+| Summaries lose details | Forgotten order IDs, promised amounts | Long-conversation evals | Structured case facts |
+| Bloated tool results | Full context, slow, expensive | Tokens per tool | Trimmed views, length caps |
+| Contradicted commitments | Promises differ from earlier turns | Commitment cross-checks | Facts + a "never contradict" instruction |
+| Re-asking known information | Annoyed customers | Conversation review | Verification status in facts |
+| Question before a long document | Less accurate answers | Evals | Documents first, question last, quotes first |
+| Editing the system prompt every turn | Constant cache misses | `cache_read_input_tokens` | Mid-conversation system messages, append-only |
+
+</Section>
+
+<Section id="checklist">
+
+- [ ] Are there structured case facts updated by code from tool results?
+- [ ] Are facts added append-only, without editing the prefix?
+- [ ] Does each tool have a trimmed view and a length cap?
+- [ ] Are long documents placed first, the question last, with quotes requested?
+- [ ] Is compaction/context editing enabled only once critical details live in facts?
+
+</Section>
+
+<Section id="examTips">
+
+<Callout kind="warn" title="Common traps">
+
+- "The agent forgets amounts/order IDs after summarization" → **structured case facts**, not "summarize more carefully".
+- "Context fills up with tool output" → **trim tool results** to the needed fields.
+- Long documents: **documents first, question last**.
+
+</Callout>
+
+</Section>
+
+<Section id="quiz">
+
+<Quiz ids={["d5-q-0001", "d5-q-0002", "d5-q-0003", "d5-q-0004", "d5-q-0005"]} />
+
+</Section>

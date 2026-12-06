@@ -1,0 +1,354 @@
+[
+  {
+    "id": "d3-q-0011",
+    "domain": "d3",
+    "difficulty": 1,
+    "type": "single",
+    "scenario": {
+      "en": "A team wants every file Claude edits to be formatted with Prettier immediately, so CI never fails on formatting.",
+      "vi": "Team muốn mọi file Claude sửa được format bằng Prettier ngay lập tức để CI không bao giờ fail vì format."
+    },
+    "stem": {
+      "en": "Which mechanism guarantees this?",
+      "vi": "Cơ chế nào đảm bảo điều này?"
+    },
+    "options": [
+      {
+        "id": "A",
+        "text": {
+          "en": "A line in CLAUDE.md: \"always run Prettier\".",
+          "vi": "Một dòng trong CLAUDE.md: \"luôn chạy Prettier\"."
+        }
+      },
+      {
+        "id": "B",
+        "text": {
+          "en": "A PreToolUse hook running Prettier.",
+          "vi": "PreToolUse hook chạy Prettier."
+        }
+      },
+      {
+        "id": "C",
+        "text": {
+          "en": "A skill named format.",
+          "vi": "Một skill tên format."
+        }
+      },
+      {
+        "id": "D",
+        "text": {
+          "en": "A PostToolUse hook matching Edit|Write that runs Prettier on the edited file.",
+          "vi": "PostToolUse hook khớp Edit|Write chạy Prettier trên file vừa sửa."
+        }
+      }
+    ],
+    "correct": [
+      "D"
+    ],
+    "explanation": {
+      "A": {
+        "en": "Guidance; Claude may forget.",
+        "vi": "Chỉ là hướng dẫn; Claude có thể quên."
+      },
+      "B": {
+        "en": "Runs before the edit, so it formats the old content.",
+        "vi": "Chạy trước khi sửa, nên format nội dung cũ."
+      },
+      "C": {
+        "en": "Only runs when invoked.",
+        "vi": "Chỉ chạy khi được gọi."
+      },
+      "D": {
+        "en": "Runs deterministically after every edit.",
+        "vi": "Chạy chắc chắn sau mỗi lần sửa."
+      }
+    },
+    "lessonRef": "d3-03-hooks",
+    "sources": [
+      "https://docs.claude.com/en/docs/claude-code/hooks"
+    ],
+    "reviewedAt": "2026-12-06"
+  },
+  {
+    "id": "d3-q-0012",
+    "domain": "d3",
+    "difficulty": 2,
+    "type": "single",
+    "scenario": {
+      "en": "A PreToolUse hook should stop Claude from editing applied migrations and tell Claude what to do instead.",
+      "vi": "Một PreToolUse hook cần chặn Claude sửa migration đã áp dụng và nói cho Claude cách làm đúng."
+    },
+    "stem": {
+      "en": "How should the hook signal the block?",
+      "vi": "Hook nên báo chặn như thế nào?"
+    },
+    "options": [
+      {
+        "id": "A",
+        "text": {
+          "en": "Exit with code 1 and print to stdout.",
+          "vi": "Thoát với mã 1 và in ra stdout."
+        }
+      },
+      {
+        "id": "B",
+        "text": {
+          "en": "Delete the file Claude is trying to edit.",
+          "vi": "Xoá file Claude đang định sửa."
+        }
+      },
+      {
+        "id": "C",
+        "text": {
+          "en": "Exit with code 2 and write the reason to stderr, or output JSON with permissionDecision \"deny\" and a reason.",
+          "vi": "Thoát với mã 2 và ghi lý do vào stderr, hoặc in JSON với permissionDecision \"deny\" kèm lý do."
+        }
+      },
+      {
+        "id": "D",
+        "text": {
+          "en": "Exit 0 and log a warning.",
+          "vi": "Exit 0 và ghi cảnh báo."
+        }
+      }
+    ],
+    "correct": [
+      "C"
+    ],
+    "explanation": {
+      "A": {
+        "en": "Code 1 is a non-blocking error; the edit proceeds.",
+        "vi": "Mã 1 là lỗi không chặn; việc sửa vẫn diễn ra."
+      },
+      "B": {
+        "en": "Destructive and doesn't communicate anything.",
+        "vi": "Phá huỷ và không truyền đạt gì."
+      },
+      "C": {
+        "en": "Both block the tool call and give Claude the reason.",
+        "vi": "Cả hai cách đều chặn lời gọi tool và gửi lý do cho Claude."
+      },
+      "D": {
+        "en": "Allows the edit.",
+        "vi": "Cho phép việc sửa."
+      }
+    },
+    "lessonRef": "d3-03-hooks",
+    "sources": [
+      "https://docs.claude.com/en/docs/claude-code/hooks"
+    ],
+    "reviewedAt": "2026-12-06"
+  },
+  {
+    "id": "d3-q-0013",
+    "domain": "d3",
+    "difficulty": 2,
+    "type": "single",
+    "scenario": {
+      "en": "Claude sometimes declares a task done while tests are failing. The team adds a Stop hook that blocks when tests fail, and now some sessions never end.",
+      "vi": "Claude đôi khi báo xong khi test vẫn fail. Team thêm Stop hook chặn khi test fail, và giờ một số phiên không bao giờ kết thúc."
+    },
+    "stem": {
+      "en": "What is the right adjustment?",
+      "vi": "Điều chỉnh đúng là gì?"
+    },
+    "options": [
+      {
+        "id": "A",
+        "text": {
+          "en": "Remove the Stop hook.",
+          "vi": "Bỏ Stop hook."
+        }
+      },
+      {
+        "id": "B",
+        "text": {
+          "en": "Check stop_hook_active in the hook input and allow stopping when the hook has already forced a continuation, plus a timeout.",
+          "vi": "Kiểm tra stop_hook_active trong input của hook và cho phép dừng khi hook đã ép tiếp tục một lần, kèm timeout."
+        }
+      },
+      {
+        "id": "C",
+        "text": {
+          "en": "Turn it into a CLAUDE.md instruction.",
+          "vi": "Chuyển thành chỉ dẫn trong CLAUDE.md."
+        }
+      },
+      {
+        "id": "D",
+        "text": {
+          "en": "Run the full test suite instead of affected packages.",
+          "vi": "Chạy toàn bộ test thay vì package bị ảnh hưởng."
+        }
+      }
+    ],
+    "correct": [
+      "B"
+    ],
+    "explanation": {
+      "A": {
+        "en": "Brings back false \"done\" claims.",
+        "vi": "Quay lại tình trạng báo \"xong\" giả."
+      },
+      "B": {
+        "en": "Prevents infinite loops while keeping the check.",
+        "vi": "Ngăn lặp vô hạn mà vẫn giữ việc kiểm tra."
+      },
+      "C": {
+        "en": "Loses enforcement.",
+        "vi": "Mất khả năng thực thi."
+      },
+      "D": {
+        "en": "Slower and doesn't fix the loop.",
+        "vi": "Chậm hơn và không sửa vòng lặp."
+      }
+    },
+    "lessonRef": "d3-03-hooks",
+    "sources": [
+      "https://docs.claude.com/en/docs/claude-code/hooks",
+      "https://docs.claude.com/en/docs/claude-code/hooks-guide"
+    ],
+    "reviewedAt": "2026-12-06"
+  },
+  {
+    "id": "d3-q-0014",
+    "domain": "d3",
+    "difficulty": 3,
+    "type": "single",
+    "scenario": {
+      "en": "A guardrail hook crashes when it receives a tool_input without file_path, and the harness then allows the edit.",
+      "vi": "Một hook guardrail bị crash khi nhận tool_input không có file_path, và harness sau đó cho phép việc sửa."
+    },
+    "stem": {
+      "en": "What should the hook do with malformed input?",
+      "vi": "Hook nên xử lý input lỗi thế nào?"
+    },
+    "options": [
+      {
+        "id": "A",
+        "text": {
+          "en": "Fail closed: catch the parse error and exit 2 with a clear message.",
+          "vi": "Fail-closed: bắt lỗi parse và exit 2 kèm thông báo rõ ràng."
+        }
+      },
+      {
+        "id": "B",
+        "text": {
+          "en": "Fail open so developers aren't blocked.",
+          "vi": "Fail-open để developer không bị chặn."
+        }
+      },
+      {
+        "id": "C",
+        "text": {
+          "en": "Retry reading stdin in a loop.",
+          "vi": "Thử đọc lại stdin trong vòng lặp."
+        }
+      },
+      {
+        "id": "D",
+        "text": {
+          "en": "Ask Claude to resend the input.",
+          "vi": "Nhờ Claude gửi lại input."
+        }
+      }
+    ],
+    "correct": [
+      "A"
+    ],
+    "explanation": {
+      "A": {
+        "en": "A guardrail that can't evaluate must not allow the action.",
+        "vi": "Guardrail không đánh giá được thì không được cho phép hành động."
+      },
+      "B": {
+        "en": "The guardrail silently disappears.",
+        "vi": "Guardrail âm thầm biến mất."
+      },
+      "C": {
+        "en": "stdin is consumed; this hangs until timeout.",
+        "vi": "stdin đã bị đọc; sẽ treo tới timeout."
+      },
+      "D": {
+        "en": "Hooks don't converse with the model.",
+        "vi": "Hook không đối thoại với model."
+      }
+    },
+    "lessonRef": "d3-03-hooks",
+    "sources": [
+      "https://docs.claude.com/en/docs/claude-code/hooks"
+    ],
+    "reviewedAt": "2026-12-06"
+  },
+  {
+    "id": "d3-q-0015",
+    "domain": "d3",
+    "difficulty": 2,
+    "type": "single",
+    "scenario": {
+      "en": "Claude must never read .env files, under any circumstances. There is no conditional logic involved.",
+      "vi": "Claude không bao giờ được đọc file .env trong bất kỳ trường hợp nào. Không có logic điều kiện nào."
+    },
+    "stem": {
+      "en": "What is the simplest reliable control?",
+      "vi": "Biện pháp đơn giản và chắc chắn nhất là gì?"
+    },
+    "options": [
+      {
+        "id": "A",
+        "text": {
+          "en": "A PreToolUse hook script with a regex.",
+          "vi": "Một PreToolUse hook dùng regex."
+        }
+      },
+      {
+        "id": "B",
+        "text": {
+          "en": "A CLAUDE.md line.",
+          "vi": "Một dòng trong CLAUDE.md."
+        }
+      },
+      {
+        "id": "C",
+        "text": {
+          "en": "Add .env to .gitignore.",
+          "vi": "Thêm .env vào .gitignore."
+        }
+      },
+      {
+        "id": "D",
+        "text": {
+          "en": "A permissions.deny rule such as Read(./.env) and Read(./.env.*) in project settings.",
+          "vi": "Rule permissions.deny như Read(./.env) và Read(./.env.*) trong settings dự án."
+        }
+      }
+    ],
+    "correct": [
+      "D"
+    ],
+    "explanation": {
+      "A": {
+        "en": "Works, but more code than needed for an unconditional rule.",
+        "vi": "Chạy được, nhưng nhiều code hơn mức cần cho quy tắc không điều kiện."
+      },
+      "B": {
+        "en": "Not enforced.",
+        "vi": "Không được thực thi."
+      },
+      "C": {
+        "en": "Controls git, not Claude's file access.",
+        "vi": "Kiểm soát git, không phải quyền đọc file của Claude."
+      },
+      "D": {
+        "en": "Declarative, enforced by the harness and easy to review.",
+        "vi": "Khai báo, được harness thực thi và dễ review."
+      }
+    },
+    "lessonRef": "d3-03-hooks",
+    "sources": [
+      "https://docs.claude.com/en/docs/claude-code/settings",
+      "https://docs.claude.com/en/docs/claude-code/hooks"
+    ],
+    "reviewedAt": "2026-12-06"
+  }
+]

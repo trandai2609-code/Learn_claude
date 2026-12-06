@@ -1,0 +1,102 @@
+---
+id: d5-lab
+domain: d5
+title: "Design Review: agent hay quên"
+summary: "Khách TechMart phàn nàn agent hỗ trợ quên đơn hàng và lời hứa, tự mâu thuẫn, và đôi khi nói đơn có thật không tồn tại — trong khi chi phí liên tục tăng. Review ngữ cảnh, caching, xử lý lỗi, escalation, ngân sách và eval của agent, rồi so với rubric."
+minutes: 25
+level: senior
+project: techmart-support
+sources:
+  - https://docs.claude.com/en/docs/build-with-claude/context-windows
+  - https://docs.claude.com/en/docs/build-with-claude/prompt-caching
+  - https://www.anthropic.com/engineering/multi-agent-research-system
+reviewedAt: 2026-12-06
+---
+
+<Section id="brief">
+
+<ProjectCase>
+
+Phàn nàn về agent hỗ trợ TechMart trong quý vừa qua:
+
+1. Trong hội thoại dài, agent **quên mã đơn và số tiền hoàn đã hứa**, đôi khi mâu thuẫn với cam kết trước đó.
+2. Một số khách được bảo "**đơn hàng này không tồn tại**" dù đơn có thật — luôn xảy ra khi dịch vụ đơn hàng gặp sự cố.
+3. Khách giận nhưng hỏi việc đơn giản bị chuyển cho người; một khách bình tĩnh hỏi việc ngoài chính sách lại nhận câu trả lời ứng biến từ bot.
+4. Chi phí input mỗi hội thoại tăng gấp ba, và một hội thoại riêng lẻ tốn bằng hàng nghìn hội thoại bình thường.
+5. Mọi bản phát hành đều qua eval với CSAT trung bình 4,7/5.
+
+</ProjectCase>
+
+**Nhiệm vụ:** review thiết kế bên dưới, tìm nguyên nhân gốc, xếp mức độ nghiêm trọng và đề xuất cách sửa. Có cả lỗi thật lẫn quyết định đúng.
+
+</Section>
+
+<Section id="artifact">
+
+**Thiết kế agent:**
+
+| Hạng mục | Thiết kế hiện tại |
+|---|---|
+| Model | `claude-opus-5-5`, 12 tool, SDK client với `maxRetries: 4` |
+| System prompt | Dựng lại mỗi lượt: `Current time: …` + tóm tắt mới nhất + 9.000 token chính sách |
+| Bộ nhớ | Cứ 20 lượt model viết lại lịch sử thành tóm tắt tự do; các lượt cũ bị bỏ |
+| Kết quả tool | `get_order` / `get_shipment` trả nguyên JSON 60 trường |
+| Lỗi tool | Wrapper bắt exception và trả `{ "order": null }` |
+| Hoàn tiền | `issue_refund` kiểm tra xác minh và số dư được hoàn bằng code |
+| Escalation | Khi cảm xúc dưới -0,6 hoặc Claude tự báo độ tự tin dưới 0,7; gửi bản bàn giao có cấu trúc (khách, đơn, xác minh, đã thử, câu hỏi mở) |
+| Vòng lặp | Chạy tới khi model ngừng gọi tool; gửi câu trả lời nguyên trạng |
+| Telemetry | Log `request_id`, model và usage (gồm trường cache) mỗi lệnh gọi |
+| Eval | 50 hội thoại ngắn một lượt, CSAT trung bình từ LLM judge |
+
+**Hàm dựng lượt:**
+
+```ts
+async function turn(conv: Conv, userText: string) {
+  conv.history.push({ role: "user", content: userText });
+  if (conv.history.length > 40) {
+    conv.summary = await summarize(conv.history); // free-text, written by the model
+    conv.history = conv.history.slice(-6);
+  }
+  const system = `Current time: ${new Date().toISOString()}\n${conv.summary}\n${POLICIES}`;
+  let res = await client.messages.create({ model: "claude-opus-5-5", max_tokens: 1024, system, tools: TOOLS, messages: conv.history });
+  while (res.stop_reason === "tool_use") {
+    conv.history.push({ role: "assistant", content: res.content });
+    conv.history.push({ role: "user", content: await runTools(res.content) });
+    res = await client.messages.create({ model: "claude-opus-5-5", max_tokens: 1024, system, tools: TOOLS, messages: conv.history });
+  }
+  return textOf(res);
+}
+```
+
+</Section>
+
+<Section id="review">
+
+<DesignReview />
+
+</Section>
+
+<Section id="debrief">
+
+**Thứ tự ưu tiên:**
+
+| Ưu tiên | Vấn đề | Vì sao |
+|---|---|---|
+| 1 | Lỗi tool trả về như "không tìm thấy" | Câu trả lời sai một cách tự tin cho khách ở mọi sự cố |
+| 2 | Tóm tắt là bộ nhớ duy nhất | Nguyên nhân trực tiếp của quên đơn và thất hứa |
+| 3 | Không ngân sách, không kiểm tra `stop_reason` | Chi phí mất kiểm soát và câu trả lời bị cắt |
+| 4 | System prompt dựng lại | Cache read bằng 0; khối chính sách bị tính đủ tiền mỗi lượt |
+| 5 | Payload tool đầy đủ | Lấp đầy ngữ cảnh, buộc tóm tắt sớm và mất mát hơn |
+| 6 | Escalation theo cảm xúc/độ tự tin | Ca sai được chuyển cho người; ca ngoài chính sách thì không |
+| 7 | Eval hội thoại ngắn | Không lỗi nào ở trên có thể bị bắt trước phát hành |
+
+**Mẫu rút ra từ D5:**
+
+- Sự thật giao dịch nằm trong **case facts do code duy trì**, không bao giờ chỉ trong tóm tắt do model viết.
+- **Prefix đóng băng, cache được**; thông tin động được append, không viết lại.
+- **Lỗi là dữ liệu**: lỗi truy cập không bao giờ là "không tìm thấy".
+- **Escalate theo tiêu chí rõ ràng**, kèm bản bàn giao có cấu trúc.
+- **Ngân sách, stop reason và telemetry bằng code**; **eval phủ hội thoại dài**.
+- Ghi nhận điều đúng: retry của SDK, log request ID, kiểm tra hoàn tiền bằng code, bàn giao có cấu trúc.
+
+</Section>

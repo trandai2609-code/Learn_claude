@@ -1,0 +1,251 @@
+---
+id: d5-03-escalation
+domain: d5
+title: "Escalation & lan truyền lỗi"
+summary: "Trong hệ multi-agent, lỗi bị nuốt hoặc bị gộp thành \"search failed\" sẽ biến thành câu trả lời cuối tự tin nhưng sai. Lan truyền lỗi có cấu trúc kèm kết quả một phần, phân biệt lỗi truy cập với kết quả rỗng hợp lệ, và escalate cho người theo tiêu chí rõ ràng — không theo cảm xúc hay độ tự tin model tự báo."
+minutes: 20
+level: senior
+project: researchhub
+sources:
+  - https://docs.claude.com/en/docs/agents-and-tools/tool-use/implement-tool-use
+  - https://www.anthropic.com/engineering/multi-agent-research-system
+  - https://www.anthropic.com/engineering/building-effective-agents
+reviewedAt: 2026-12-06
+---
+
+<Section id="tldr">
+
+<TLDR>
+
+- Lỗi của subagent phải tới coordinator dưới dạng **dữ liệu có cấu trúc**: loại lỗi, có retry được không, đã thử gì, và **kết quả một phần**. Không phải "search failed" chung chung, càng không bị nuốt thành thành công rỗng.
+- Phân biệt **lỗi truy cập** (timeout, 403, rate limit → nguồn chưa được kiểm tra) với **kết quả rỗng hợp lệ** (tìm thành công, không thấy gì). Lẫn hai thứ này sinh ra kết luận sai.
+- Khôi phục tại chỗ trước (retry lỗi tạm thời với backoff), rồi **lan truyền** phần không xử lý được. Một nhánh lỗi không được giết cả workflow, cũng không được biến mất âm thầm.
+- Báo cáo cuối nêu **coverage**: nguồn/chủ đề nào đã phủ, nào lỗi. Escalate cho người theo **tiêu chí rõ ràng** (khoảng trống chính sách, người dùng yêu cầu gặp người, nhiều lần không tiến triển), không theo cảm xúc hay độ tự tin model tự đánh giá.
+
+</TLDR>
+
+</Section>
+
+<Section id="problem">
+
+<ProjectCase>
+
+ResearchHub viết báo cáo thị trường "tái chế pin xe điện Đông Nam Á" với một coordinator và 4 subagent tìm kiếm:
+
+1. Subagent Indonesia gặp 429 rate limit, trả `{ results: [] }` → coordinator viết "**Indonesia không có cơ sở tái chế nào**".
+2. Subagent Việt Nam timeout sau khi đã tìm được 6 nguồn; exception giết subagent và **6 nguồn bị mất**.
+3. Một `try/catch` trong coordinator biến mọi lỗi thành chuỗi `"search failed"` → coordinator không biết nên retry, đổi query hay bỏ qua.
+4. Báo cáo cuối trông đầy đủ. Không ai biết 2/5 khu vực thực ra chưa được tìm.
+
+</ProjectCase>
+
+</Section>
+
+<Section id="model">
+
+**Hợp đồng lỗi giữa các agent:**
+
+| Trường | Ví dụ | Vì sao coordinator cần |
+|---|---|---|
+| `status` | `ok` / `partial` / `failed` | Tách "xong" khỏi "xong nhưng có lỗ hổng" |
+| `error.category` | `transient` / `access_denied` / `invalid_query` / `not_found` | Quyết định: retry, đổi query, bỏ qua, escalate |
+| `error.retryable` | `true` | Không retry lỗi vĩnh viễn |
+| `attempted` | Các query và nguồn đã thử | Tránh lặp lại cùng thất bại |
+| `partial_results` | 6 nguồn tìm được trước timeout | Không vứt bỏ phần việc đã xong |
+| `coverage` | `{ checked: [...], unchecked: [...] }` | Báo cáo lỗ hổng trung thực |
+
+**Lỗi truy cập ≠ kết quả rỗng:**
+
+| Tình huống | Ý nghĩa | Kết luận được phép |
+|---|---|---|
+| Tìm chạy xong, 0 kết quả | Đã kiểm tra, không thấy | "Không tìm thấy bằng chứng công khai trong nguồn X, Y" |
+| 429 / timeout / 403 | **Chưa kiểm tra** | "Chưa phủ do lỗi truy cập" — không bao giờ là "không tồn tại" |
+
+<Flow
+  steps={[
+    { title: "Subagent lỗi", sub: "phân loại" },
+    { title: "Khôi phục tại chỗ", sub: "retry lỗi tạm thời, backoff", accent: true },
+    { title: "Lan truyền", sub: "lỗi có cấu trúc + kết quả một phần", accent: true },
+    { title: "Coordinator quyết định", sub: "retry · đổi query · bỏ qua · escalate" },
+    { title: "Báo cáo", sub: "nêu coverage và lỗ hổng" },
+  ]}
+  caption="Khôi phục gần nơi lỗi; quyết định ở nơi có ngữ cảnh"
+/>
+
+**Khi nào escalate cho người:** người dùng yêu cầu rõ gặp người; yêu cầu nằm ngoài chính sách hoặc không có chính sách nào bao phủ; agent không tiến triển sau N lần; hành động có tác động lớn và không đảo ngược được. **Không** phải trigger đáng tin: cảm xúc người dùng, hoặc câu "tôi chắc 60%" của model — độ tự tin tự báo hiệu chỉnh kém.
+
+</Section>
+
+<Section id="tradeoffs">
+
+| Lựa chọn | Ưu | Nhược |
+|---|---|---|
+| Nuốt lỗi, trả rỗng | Workflow "không bao giờ lỗi" | Kết luận sai, lỗ hổng vô hình |
+| Dừng mọi thứ ở lỗi đầu tiên | Đơn giản, an toàn | Lãng phí phần việc đã xong của nhánh khác |
+| Chuỗi lỗi chung chung | Dễ viết | Coordinator không quyết định được gì |
+| Lỗi có cấu trúc + kết quả một phần | Quyết định đúng, báo cáo trung thực | Phải định nghĩa và test hợp đồng |
+| Escalate theo cảm xúc/độ tự tin | Có vẻ "cẩn thận" | Hiệu chỉnh kém; hàng đợi nhiễu, bỏ sót ca thật |
+| Escalate theo tiêu chí rõ ràng | Dự đoán được, audit được | Phải cập nhật tiêu chí khi chính sách đổi |
+
+</Section>
+
+<Section id="code">
+
+<CodeTabs labels={["TypeScript", "Python"]}>
+
+```ts
+import Anthropic from "@anthropic-ai/sdk";
+
+type ErrorCategory = "transient" | "access_denied" | "invalid_query" | "not_found";
+
+export type SubagentResult = {
+  status: "ok" | "partial" | "failed";
+  findings: Finding[];                       // partial results survive failures
+  coverage: { checked: string[]; unchecked: { source: string; reason: ErrorCategory }[] };
+  error?: { category: ErrorCategory; retryable: boolean; message: string; attempted: string[] };
+};
+
+function classify(err: unknown): { category: ErrorCategory; retryable: boolean } {
+  if (err instanceof Anthropic.RateLimitError || err instanceof Anthropic.APIConnectionTimeoutError)
+    return { category: "transient", retryable: true };
+  if (err instanceof Anthropic.InternalServerError) return { category: "transient", retryable: true };
+  if (err instanceof SourceHttpError && (err.status === 401 || err.status === 403))
+    return { category: "access_denied", retryable: false };
+  if (err instanceof SourceHttpError && err.status === 400) return { category: "invalid_query", retryable: false };
+  return { category: "transient", retryable: false };
+}
+
+export async function searchRegion(region: string, sources: string[]): Promise<SubagentResult> {
+  const findings: Finding[] = [];
+  const checked: string[] = [];
+  const unchecked: SubagentResult["coverage"]["unchecked"] = [];
+  const attempted: string[] = [];
+
+  for (const source of sources) {
+    attempted.push(source);
+    try {
+      const hits = await withBackoff(() => searchSource(source, region), { tries: 3, baseMs: 500 }); // local recovery
+      findings.push(...hits);       // an empty array here is a VALID empty result
+      checked.push(source);
+    } catch (err) {
+      const c = classify(err);
+      unchecked.push({ source, reason: c.category }); // NOT checked: never reported as "nothing found"
+      log.warn("source_failed", { region, source, ...c });
+    }
+  }
+
+  const status = unchecked.length === 0 ? "ok" : checked.length > 0 ? "partial" : "failed";
+  return {
+    status,
+    findings,
+    coverage: { checked, unchecked },
+    ...(status !== "ok" && {
+      error: {
+        category: unchecked[0].reason,
+        retryable: unchecked.every((u) => u.reason === "transient"),
+        message: `${unchecked.length}/${sources.length} sources not checked for ${region}`,
+        attempted,
+      },
+    }),
+  };
+}
+```
+
+```python
+from dataclasses import dataclass, field
+
+ESCALATION_POLICY = {
+    "explicit_request": "User explicitly asks for a human",
+    "policy_gap": "No policy covers the request, or it is outside policy",
+    "no_progress": "3 consecutive turns without progress on the same goal",
+    "irreversible_high_impact": "Action is irreversible and above the approval threshold",
+}
+
+
+@dataclass
+class TurnState:
+    asked_for_human: bool
+    policy_match: str | None      # id of the matching policy, from a deterministic lookup
+    turns_without_progress: int
+    pending_action_amount: int = 0
+    reasons: list[str] = field(default_factory=list)
+
+
+def escalation_reasons(s: TurnState, approval_threshold: int = 5_000_000) -> list[str]:
+    """Explicit, auditable triggers. Deliberately NOT: sentiment scores or the model's self-rated confidence."""
+    reasons = []
+    if s.asked_for_human:
+        reasons.append("explicit_request")
+    if s.policy_match is None:
+        reasons.append("policy_gap")
+    if s.turns_without_progress >= 3:
+        reasons.append("no_progress")
+    if s.pending_action_amount > approval_threshold:
+        reasons.append("irreversible_high_impact")
+    return reasons
+
+
+def coverage_section(results: dict[str, dict]) -> str:
+    """The final report states what was and wasn't covered."""
+    lines = ["## Coverage"]
+    for region, r in results.items():
+        cov = r["coverage"]
+        if cov["unchecked"]:
+            gaps = ", ".join(f'{u["source"]} ({u["reason"]})' for u in cov["unchecked"])
+            lines.append(f"- {region}: partially covered; NOT checked: {gaps}")
+        else:
+            lines.append(f"- {region}: fully covered ({len(cov['checked'])} sources)")
+    return "\n".join(lines)
+```
+
+</CodeTabs>
+
+Điểm reviewer senior sẽ hỏi:
+
+- **Kết quả một phần được giữ lại** — lỗi ở một nguồn không làm mất các nguồn khác.
+- **"Chưa kiểm tra" được theo dõi tách khỏi "đã kiểm tra, rỗng"**, xuyên suốt tới báo cáo cuối.
+- **Chỉ retry tại chỗ cho lỗi tạm thời**; lỗi vĩnh viễn được lan truyền kèm phân loại.
+- **Trigger escalation rõ ràng và được log**, không suy ra từ cảm xúc hay độ tự tin tự báo.
+
+</Section>
+
+<Section id="failures">
+
+| Failure mode | Triệu chứng | Phát hiện bằng | Khắc phục |
+|---|---|---|---|
+| Lỗi bị nuốt thành kết quả rỗng | "X không tồn tại" dù chưa từng tìm X | Audit coverage | Tách unchecked khỏi rỗng |
+| Exception làm mất phần việc | Nguồn đã tìm biến mất | So log với báo cáo | Gom findings trước khi lỗi |
+| Chuỗi lỗi chung chung | Coordinator retry mù hoặc bỏ cuộc | Mẫu retry trong trace | Lỗi có cấu trúc kèm phân loại |
+| Dừng cả workflow | Một khu vực lỗi → không có báo cáo | Tỷ lệ lỗi mỗi lần chạy | Cô lập theo nhánh, trạng thái partial |
+| Báo cáo che lỗ hổng | Trông đầy đủ | Reviewer kiểm tra | Mục coverage bắt buộc |
+| Escalate theo cảm xúc | Ca giận nhưng đơn giản bị escalate; ca bình tĩnh nhưng ngoài chính sách thì không | Review escalation | Tiêu chí rõ ràng |
+
+</Section>
+
+<Section id="checklist">
+
+- [ ] Subagent trả status, loại lỗi, khả năng retry, các lần thử và kết quả một phần?
+- [ ] "Chưa kiểm tra" được giữ tách khỏi "đã kiểm tra, không thấy"?
+- [ ] Lỗi tạm thời được retry tại chỗ có backoff, phần còn lại được lan truyền?
+- [ ] Báo cáo cuối có mục coverage?
+- [ ] Trigger escalation rõ ràng, được log, không dựa vào cảm xúc/độ tự tin?
+
+</Section>
+
+<Section id="examTips">
+
+<Callout kind="warn" title="Bẫy hay gặp">
+
+- "Subagent trả danh sách rỗng sau timeout" → cách sửa là **lan truyền lỗi có cấu trúc**, không phải tăng timeout hay "dặn coordinator cẩn thận".
+- Đừng chọn "dừng cả workflow" hay "lặng lẽ tiếp tục" — chọn **lan truyền kèm kết quả một phần và tiếp tục với lỗ hổng được ghi chú**.
+- Escalation: chọn **tiêu chí rõ ràng** (yêu cầu gặp người, khoảng trống chính sách, không tiến triển) thay vì phân tích cảm xúc hay độ tự tin tự báo.
+
+</Callout>
+
+</Section>
+
+<Section id="quiz">
+
+<Quiz ids={["d5-q-0011", "d5-q-0012", "d5-q-0013", "d5-q-0014", "d5-q-0015"]} />
+
+</Section>

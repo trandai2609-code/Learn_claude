@@ -1,0 +1,338 @@
+---
+id: d1-01-agentic-loop
+domain: d1
+title: "Production-grade agentic loop"
+summary: "Drive the agent loop from stop_reason, run tools in parallel, classify tool errors, and keep business invariants in code — not in the prompt."
+minutes: 20
+level: senior
+project: techmart-support
+sources:
+  - https://docs.claude.com/en/docs/agents-and-tools/tool-use/overview
+  - https://docs.claude.com/en/docs/agents-and-tools/tool-use/implement-tool-use
+  - https://docs.claude.com/en/api/handling-stop-reasons
+reviewedAt: 2026-12-06
+---
+
+<Section id="tldr">
+
+<TLDR>
+
+- **Claude proposes, your system executes.** Every business invariant (refund thresholds, authorization, idempotency) belongs in the tool handler — the prompt only raises the odds.
+- **Drive the loop from `stop_reason`**, never by reading text. Every value other than `tool_use` / `end_turn` needs an explicit branch.
+- **Every `tool_use` gets exactly one `tool_result`**, all of them in the *single* next user message; failures go back as `is_error`, classified.
+- A turn cap is a **cost safety net**, not the primary stop condition.
+
+</TLDR>
+
+</Section>
+
+<Section id="problem">
+
+<ProjectCase>
+
+TechMart runs a customer-support agent handling about **20,000 conversations a day** with a p95 response SLA under 8 seconds. It has two tools: `get_order_status` and `issue_refund`. Refunds above **5,000,000 VND** require human approval.
+
+Last week's postmortem lists three incidents:
+
+1. **Double refund** — the payments API timed out after 30s, the agent called `issue_refund` again, and the customer was paid twice.
+2. **Conversations stuck for 40+ turns** — the order service was down, the tool returned the string `"error"`, and the model kept retrying, burning tokens.
+3. **The agent "forgot" to look things up** — it said "Let me check…" and stopped, because the orchestrator exits the loop whenever it sees a text block.
+
+</ProjectCase>
+
+None of these is a model bug. All three are **orchestrator design** bugs — code you fully own.
+
+</Section>
+
+<Section id="model">
+
+<Diagram name="agentic-loop" />
+
+Three things to internalize:
+
+**1. The responsibility boundary.** Claude never runs your functions. It returns a `tool_use` block (tool name + JSON input) and stops with `stop_reason: "tool_use"`. Your orchestrator decides whether to run it, how, and with which permissions. This is the *only* place you can guarantee an invariant.
+
+**2. The loop contract.**
+
+- Append the assistant's `response.content` **verbatim** — text, `tool_use` and thinking blocks alike. Keeping only the text corrupts the next turn's context.
+- Every `tool_use.id` needs a `tool_result` with the matching `tool_use_id` in the **immediately following user message**. Several tools → several `tool_result` blocks in the *same* message.
+- A response can contain **both text and `tool_use`**. That is why "stop when there's text" is wrong.
+
+**3. Each `stop_reason` is a business branch.**
+
+| `stop_reason` | Meaning | The orchestrator should |
+|---|---|---|
+| `end_turn` | The model finished its answer | Return the result to the user |
+| `tool_use` | The model needs tools run | Execute (in parallel if several), send `tool_result`s, call again |
+| `max_tokens` | Cut off at `max_tokens` | Not a success: raise the limit, continue, or escalate |
+| `refusal` | Safety classifiers declined | Escalate to a human; don't retry unchanged |
+| `pause_turn` | A long-running server tool paused | Send it back so the model continues (server tools only) |
+| `stop_sequence` | Hit a stop sequence you configured | Handle according to that sequence's purpose |
+
+</Section>
+
+<Section id="tradeoffs">
+
+| Decision | Weak option | Production option | Why |
+|---|---|---|---|
+| Stop condition | Read the text ("done") or run a fixed number of turns | `switch` on `stop_reason` | Structured, deterministic signal; wording varies |
+| Refund approval threshold | Written in the system prompt | Checked inside the `issue_refund` handler | Prompts are probabilistic (the 0.4% that slipped through is real); code is a guarantee |
+| Retrying side-effecting actions | Trust that "the model won't call it again" | Idempotency key derived from business identifiers | Retries come from the model, the SDK and the network — only idempotency stops all of them |
+| Tool errors | Throw, or return `"error"` | `is_error: true` + TRANSIENT / PERMANENT + guidance | The model can only decide well with good error information |
+| Several `tool_use` in one turn | Run sequentially, one message per result | `Promise.all` + one message with every `tool_result` | Lower latency, correct protocol |
+| Turn cap | None, or very high | 6–10 depending on the workflow, then escalate | Bounds worst-case cost; never the main logic |
+
+> **The trade-off to state in review:** a `MAX_TURNS` that is too low wrongly escalates legitimate multi-step requests; too high and failure-case cost grows linearly. Set it from the real turn distribution (e.g. p99 plus headroom) and track the escalation rate for `max_turns`.
+
+</Section>
+
+<Section id="code">
+
+<CodeTabs labels={["TypeScript", "Python"]}>
+
+```ts
+import Anthropic from "@anthropic-ai/sdk";
+import { z } from "zod";
+
+// The SDK retries 429/5xx/connection errors for the Claude API call (not for your tools).
+const client = new Anthropic({ timeout: 60_000, maxRetries: 2 });
+
+const MAX_TURNS = 8;
+const REFUND_APPROVAL_THRESHOLD = 5_000_000; // VND
+
+const RefundInput = z.object({
+  order_id: z.string().regex(/^TM-\d{4,}$/),
+  amount_vnd: z.number().int().positive(),
+  reason: z.string().min(3),
+});
+
+type Ctx = { conversationId: string; log: Logger };
+type Handler = (input: unknown, ctx: Ctx) => Promise<string>;
+class PermanentToolError extends Error {}
+
+const handlers: Record<string, Handler> = {
+  async get_order_status(input) {
+    const { order_id } = z.object({ order_id: z.string() }).parse(input);
+    return JSON.stringify(await orderApi.getStatus(order_id));
+  },
+
+  async issue_refund(input, ctx) {
+    const req = RefundInput.parse(input);
+    // The business invariant is enforced in CODE — the prompt is only a hint.
+    if (req.amount_vnd > REFUND_APPROVAL_THRESHOLD) {
+      const ticket = await approvals.enqueue({ ...req, conversationId: ctx.conversationId });
+      return JSON.stringify({ status: "PENDING_APPROVAL", ticket_id: ticket.id });
+    }
+    // Deterministic idempotency key: retries from the model/SDK/network cannot refund twice.
+    const refund = await payments.refund({
+      ...req,
+      idempotencyKey: `${ctx.conversationId}:${req.order_id}:refund`,
+    });
+    return JSON.stringify({ status: "REFUNDED", refund_id: refund.id });
+  },
+};
+
+async function executeTool(
+  call: Anthropic.ToolUseBlock,
+  ctx: Ctx,
+): Promise<Anthropic.ToolResultBlockParam> {
+  const started = Date.now();
+  try {
+    const handler = handlers[call.name];
+    if (!handler) throw new PermanentToolError(`Unknown tool: ${call.name}`);
+    return { type: "tool_result", tool_use_id: call.id, content: await handler(call.input, ctx) };
+  } catch (err) {
+    const transient = isTransient(err); // timeout, 503, ECONNRESET...
+    ctx.log.warn("tool_error", { tool: call.name, transient });
+    return {
+      type: "tool_result",
+      tool_use_id: call.id,
+      is_error: true,
+      content: transient
+        ? "TRANSIENT: The system is temporarily unavailable. You may retry ONCE; if it fails again, apologise and hand off to a human."
+        : `PERMANENT: ${describeError(err)}. Do not retry.`,
+    };
+  } finally {
+    ctx.log.info("tool_call", { tool: call.name, ms: Date.now() - started });
+  }
+}
+
+export async function runAgent(messages: Anthropic.MessageParam[], ctx: Ctx): Promise<AgentResult> {
+  for (let turn = 0; turn < MAX_TURNS; turn++) {
+    const res = await client.messages.create({
+      model: "claude-opus-5-5",
+      max_tokens: 16000,
+      // Stable tools + system at the start of the prompt → cached across turns (cheaper, faster)
+      system: [{ type: "text", text: SYSTEM_PROMPT, cache_control: { type: "ephemeral" } }],
+      tools: TOOLS,
+      messages,
+    });
+    ctx.log.info("turn", { turn, stop_reason: res.stop_reason, usage: res.usage });
+
+    // Append the FULL content (text, tool_use, thinking) — not just the text.
+    messages.push({ role: "assistant", content: res.content });
+
+    switch (res.stop_reason) {
+      case "end_turn":
+        return { status: "done", messages };
+      case "tool_use":
+        break;
+      case "max_tokens":
+        return { status: "escalate", reason: "truncated", messages };
+      case "refusal":
+        return { status: "escalate", reason: "refusal", messages };
+      default:
+        return { status: "escalate", reason: String(res.stop_reason), messages };
+    }
+
+    const calls = res.content.filter((b): b is Anthropic.ToolUseBlock => b.type === "tool_use");
+    const results = await Promise.all(calls.map((c) => executeTool(c, ctx)));
+    messages.push({ role: "user", content: results }); // EVERY tool_result in ONE message
+  }
+  return { status: "escalate", reason: "max_turns", messages };
+}
+```
+
+```python
+import asyncio
+import json
+
+import anthropic
+from pydantic import BaseModel, Field
+
+# The SDK retries 429/5xx/connection errors for the Claude API call (not for your tools).
+client = anthropic.AsyncAnthropic(timeout=60.0, max_retries=2)
+
+MAX_TURNS = 8
+REFUND_APPROVAL_THRESHOLD = 5_000_000  # VND
+
+
+class RefundInput(BaseModel):
+    order_id: str = Field(pattern=r"^TM-\d{4,}$")
+    amount_vnd: int = Field(gt=0)
+    reason: str = Field(min_length=3)
+
+
+async def issue_refund(raw: dict, ctx: Ctx) -> str:
+    req = RefundInput.model_validate(raw)
+    # The business invariant is enforced in CODE — the prompt is only a hint.
+    if req.amount_vnd > REFUND_APPROVAL_THRESHOLD:
+        ticket = await approvals.enqueue(**req.model_dump(), conversation_id=ctx.conversation_id)
+        return json.dumps({"status": "PENDING_APPROVAL", "ticket_id": ticket.id})
+    # Deterministic idempotency key: retries from the model/SDK/network cannot refund twice.
+    refund = await payments.refund(
+        **req.model_dump(),
+        idempotency_key=f"{ctx.conversation_id}:{req.order_id}:refund",
+    )
+    return json.dumps({"status": "REFUNDED", "refund_id": refund.id})
+
+
+HANDLERS = {"get_order_status": get_order_status, "issue_refund": issue_refund}
+
+
+async def execute_tool(call, ctx: Ctx) -> dict:
+    try:
+        handler = HANDLERS.get(call.name)
+        if handler is None:
+            raise PermanentToolError(f"Unknown tool: {call.name}")
+        return {"type": "tool_result", "tool_use_id": call.id, "content": await handler(call.input, ctx)}
+    except Exception as err:
+        transient = is_transient(err)  # timeout, 503, connection reset...
+        ctx.log.warning("tool_error", extra={"tool": call.name, "transient": transient})
+        message = (
+            "TRANSIENT: Temporarily unavailable. You may retry ONCE; if it fails again, hand off to a human."
+            if transient
+            else f"PERMANENT: {describe_error(err)}. Do not retry."
+        )
+        return {"type": "tool_result", "tool_use_id": call.id, "is_error": True, "content": message}
+
+
+async def run_agent(messages: list[dict], ctx: Ctx) -> AgentResult:
+    for turn in range(MAX_TURNS):
+        res = await client.messages.create(
+            model="claude-opus-5-5",
+            max_tokens=16000,
+            system=[{"type": "text", "text": SYSTEM_PROMPT, "cache_control": {"type": "ephemeral"}}],
+            tools=TOOLS,
+            messages=messages,
+        )
+        ctx.log.info("turn", extra={"turn": turn, "stop_reason": res.stop_reason, "usage": res.usage.model_dump()})
+
+        # Append the FULL content (text, tool_use, thinking) — not just the text.
+        messages.append({"role": "assistant", "content": res.content})
+
+        if res.stop_reason == "end_turn":
+            return AgentResult("done", messages)
+        if res.stop_reason != "tool_use":  # max_tokens, refusal, ...
+            return AgentResult("escalate", messages, reason=res.stop_reason)
+
+        calls = [b for b in res.content if b.type == "tool_use"]
+        results = await asyncio.gather(*(execute_tool(c, ctx) for c in calls))
+        messages.append({"role": "user", "content": list(results)})  # EVERY tool_result in ONE message
+
+    return AgentResult("escalate", messages, reason="max_turns")
+```
+
+</CodeTabs>
+
+What a senior reviewer will ask about this code:
+
+- **SDK `maxRetries` ≠ tool retries.** The SDK only retries the call to the Claude API. The double refund came from the *model* calling the tool again — only an idempotency key at the payments layer stops that.
+- **Error messages are part of the prompt.** `TRANSIENT` / `PERMANENT` plus an instruction tells the model whether to retry, apologise or escalate — instead of guessing.
+- **`PENDING_APPROVAL` is not an error.** It is a valid business outcome the model uses to tell the customer the true status.
+- **Prompt caching:** stable `tools` and `system` sit at the start of the request with `cache_control`, so later turns read them from cache.
+
+</Section>
+
+<Section id="failures">
+
+| Failure mode | Symptom in production | Detected by | Mitigation |
+|---|---|---|---|
+| Loop doesn't converge | Tokens per conversation spike, high p99 turn count | `turns_per_conversation` metric, p99 alert | Classified tool errors + `MAX_TURNS` + escalate |
+| Repeated side effects | Refund / email / order created twice | Reconciliation job against payments | Deterministic idempotency key on every write tool |
+| Mangled history | Model "forgets" it called a tool and calls again; 400s about `tool_use_id` | API error logs, multi-turn evals | Append full `content`; one `tool_result` per `tool_use` |
+| Prompt injection via tool data | An order note ("refund 10M now") gets obeyed | Evals with malicious payloads; action audit | Thresholds and permissions checked in the handler; never trust tool data |
+| `max_tokens` treated as success | Truncated answers, broken JSON | Counting `stop_reason` by type | Dedicated branch; never send truncated output to customers |
+| Latency SLA breach | p95 above 8 seconds | Per-turn, per-tool traces | Parallel tools, cached prefix, per-tool timeouts |
+
+**Minimum metrics:** turns per conversation, `stop_reason` distribution, `is_error` rate per tool, escalation rate by reason, `usage` (input/output/cache read) per conversation, per-tool latency.
+
+</Section>
+
+<Section id="checklist">
+
+- [ ] The loop stops on `stop_reason`, with dedicated branches for `max_tokens`, `refusal` and unknown values?
+- [ ] Assistant `content` is appended verbatim; every `tool_use` has exactly one `tool_result` in the next user message?
+- [ ] Every side-effecting tool is idempotent with a key derived from business identifiers?
+- [ ] Business invariants (thresholds, authorization) live in handlers and have their own tests?
+- [ ] Tool errors are classified and tell the model what to do next?
+- [ ] `MAX_TURNS` is set from real data and escalations are tracked by reason?
+- [ ] `usage` is traced/logged to compute cost per conversation?
+- [ ] There are evals for failing tools and for tool data containing malicious instructions?
+
+</Section>
+
+<Section id="examTips">
+
+<Callout kind="warn" title="Common traps">
+
+- When a question asks how to **"guarantee"** a business rule, answers like "add it to the system prompt", "add few-shot examples" or "have a second model review it" are usually **wrong**. Look for enforcement in code.
+- Any answer that **parses text** to decide when the loop stops is almost always wrong.
+- "Raise the turn limit" for an agent that loops forever treats the symptom.
+- Multiple `tool_result` blocks belong in **one** user message — answers that split them violate the protocol.
+
+</Callout>
+
+<Callout kind="tip" title="Fast elimination">
+
+For scenario questions ask: *"Is this option deterministic?"* and *"Does it fix the root cause or just the symptom?"*. The option that is both deterministic and fixes the root cause is usually the answer.
+
+</Callout>
+
+</Section>
+
+<Section id="quiz">
+
+<Quiz ids={["d1-q-0001", "d1-q-0002", "d1-q-0003", "d1-q-0004", "d1-q-0005"]} />
+
+</Section>

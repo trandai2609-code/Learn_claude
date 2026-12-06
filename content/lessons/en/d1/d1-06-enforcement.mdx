@@ -1,0 +1,250 @@
+---
+id: d1-06-enforcement
+domain: d1
+title: "Enforce in code, not in prompts"
+summary: "Put deterministic checkpoints before and after every tool call: prerequisites, policies, normalization and redaction — the same model as PreToolUse/PostToolUse hooks."
+minutes: 20
+level: senior
+project: techmart-support
+sources:
+  - https://docs.claude.com/en/docs/claude-code/hooks
+  - https://docs.claude.com/en/docs/agents-and-tools/tool-use/implement-tool-use
+  - https://docs.claude.com/en/docs/build-with-claude/prompt-caching
+reviewedAt: 2026-12-06
+---
+
+<Section id="tldr">
+
+<TLDR>
+
+- **Prompts guide, code guarantees.** Anything mandatory — compliance, money, security, step ordering — needs a deterministic checkpoint.
+- Two standard checkpoints: **before a tool runs** (allow / block / modify input, check prerequisites) and **after it runs** (normalize, redact before the model sees it).
+- **Prerequisites are a state machine in code**, not "remember to do step 1 first".
+- When you block, **return a specific reason and the next step** so the model can adjust — silent blocks cause loops.
+
+</TLDR>
+
+</Section>
+
+<Section id="problem">
+
+<ProjectCase>
+
+TechMart's quarterly audit:
+
+1. **12% of refunds** were issued to customers who had **not verified their identity** (`verify_customer` + OTP), even though the system prompt says "ALWAYS verify first".
+2. Three backends return dates three ways: epoch, ISO 8601, `dd/mm/yyyy`; order status is a numeric code. The model read `3` as "delivered" and made wrong promises to customers.
+3. Tool results contain **full card numbers and phone numbers**, flowing straight into the model's context and the logs.
+4. The first patch returned `"not allowed"` when blocking; the agent called the same tool **6 times in a row**.
+
+</ProjectCase>
+
+</Section>
+
+<Section id="model">
+
+<Flow
+  steps={[
+    { title: "tool_use", sub: "proposed by the model" },
+    { title: "Pre-tool policy", sub: "prerequisites · policy · input fixes", accent: true },
+    { title: "Handler", sub: "calls the real system" },
+    { title: "Post-tool", sub: "normalize · redact PII", accent: true },
+    { title: "tool_result", sub: "clean data for the model" },
+  ]}
+  caption="Two deterministic checkpoints wrap every tool execution"
+/>
+
+Claude Code and the Claude Agent SDK provide exactly this model through **hooks**: `PreToolUse` runs before a tool executes (it can block or adjust), `PostToolUse` runs after (it processes the result). When you write your own orchestrator on the Messages API, you build these two layers yourself.
+
+**What belongs in the prompt, what belongs in code:**
+
+| Prompt (guidance) | Code (guarantees) |
+|---|---|
+| Tone, how to apologise, how to explain policy | Money thresholds, count limits, authorization |
+| Suggested order when investigating | Mandatory order (verify before refund) |
+| When to ask for more information | The data format the model receives |
+| Preference between valid options | Which sensitive data may leave the system |
+
+</Section>
+
+<Section id="tradeoffs">
+
+| Option | Guarantee? | Cost / risk | Use when |
+|---|---|---|---|
+| Emphasis in the prompt | No | Cheap; a percentage still slips through | Desired, non-mandatory behaviour |
+| Few-shot examples | No | More tokens per request | Improving default behaviour |
+| Second model as checker | No | Double cost, extra latency | Soft quality checks (tone) |
+| Pre-tool gate in code | **Yes** | You must write and test the policy | Every mandatory rule |
+| Hide the tool until conditions are met | Yes | Changing the tool list **breaks the prompt cache** (tools sit at the start of the prefix); the model may not know the capability exists | Dangerous, rarely used tools |
+| Post-tool normalization & redaction | **Yes** | Mapping per source | Inconsistent data, PII |
+
+> **The trade-off worth raising in review:** showing/hiding tools by state sounds "safer", but changing the `tools` list between turns invalidates the prompt cache from the start of the prefix. Keeping the tool list stable and blocking with a pre-tool gate is usually cheaper and just as deterministic.
+
+</Section>
+
+<Section id="code">
+
+<CodeTabs labels={["TypeScript", "Python"]}>
+
+```ts
+import Anthropic from "@anthropic-ai/sdk";
+
+type SessionState = { verifiedCustomerId: string | null; refundsThisSession: number };
+type Decision = { allow: true; input: Record<string, unknown> } | { allow: false; reason: string };
+type PreToolPolicy = (input: Record<string, unknown>, s: SessionState) => Decision;
+
+// 1) Pre-tool: prerequisites & policy — deterministic and unit-tested
+const preToolPolicies: Record<string, PreToolPolicy> = {
+  issue_refund(input, s) {
+    if (!s.verifiedCustomerId)
+      return { allow: false, reason: "PREREQUISITE_MISSING: The customer is not verified. Call verify_customer first." };
+    if (input.customer_id !== s.verifiedCustomerId)
+      return { allow: false, reason: "FORBIDDEN: This order does not belong to the verified customer. Do not retry." };
+    if (s.refundsThisSession >= 2)
+      return { allow: false, reason: "LIMIT_REACHED: 2 refunds per session reached. Call escalate_to_human." };
+    return { allow: true, input };
+  },
+};
+
+// 2) Post-tool: normalize formats and redact sensitive data BEFORE the model sees it
+const ORDER_STATUS: Record<number, string> = { 1: "PLACED", 2: "PACKED", 3: "IN_TRANSIT", 4: "DELIVERED", 9: "CANCELLED" };
+const postToolTransforms: Record<string, (raw: any) => unknown> = {
+  get_order_status: (raw) => ({
+    ...raw,
+    status: ORDER_STATUS[raw.status_code] ?? "UNKNOWN",
+    updated_at: toIso8601(raw.updated_at), // epoch | ISO | dd/mm/yyyy → ISO 8601
+  }),
+};
+const SENSITIVE = new Set(["card_number", "phone", "email", "national_id"]);
+const redact = (v: unknown) => JSON.parse(JSON.stringify(v), (k, val) => (SENSITIVE.has(k) ? "[REDACTED]" : val));
+
+export async function executeWithPolicy(
+  call: Anthropic.ToolUseBlock,
+  state: SessionState,
+  ctx: Ctx,
+): Promise<Anthropic.ToolResultBlockParam> {
+  const input = call.input as Record<string, unknown>;
+  const decision = preToolPolicies[call.name]?.(input, state) ?? { allow: true as const, input };
+  if (!decision.allow) {
+    ctx.log.info("policy_block", { tool: call.name, reason: decision.reason });
+    // A specific reason + next step → the model adjusts instead of retrying
+    return { type: "tool_result", tool_use_id: call.id, is_error: true, content: decision.reason };
+  }
+
+  const raw = await handlers[call.name](decision.input, ctx);
+
+  // Update the state machine from real results, never from what the model says
+  if (call.name === "verify_customer" && raw.verified) state.verifiedCustomerId = raw.customer_id;
+  if (call.name === "issue_refund") state.refundsThisSession += 1;
+
+  const shaped = redact((postToolTransforms[call.name] ?? ((x: unknown) => x))(raw));
+  return { type: "tool_result", tool_use_id: call.id, content: JSON.stringify(shaped) };
+}
+```
+
+```python
+from dataclasses import dataclass
+from typing import Any, Callable
+
+ORDER_STATUS = {1: "PLACED", 2: "PACKED", 3: "IN_TRANSIT", 4: "DELIVERED", 9: "CANCELLED"}
+SENSITIVE = {"card_number", "phone", "email", "national_id"}
+
+
+@dataclass
+class SessionState:
+    verified_customer_id: str | None = None
+    refunds_this_session: int = 0
+
+
+def refund_policy(inp: dict, s: SessionState) -> tuple[bool, str | None]:
+    if not s.verified_customer_id:
+        return False, "PREREQUISITE_MISSING: The customer is not verified. Call verify_customer first."
+    if inp.get("customer_id") != s.verified_customer_id:
+        return False, "FORBIDDEN: This order does not belong to the verified customer. Do not retry."
+    if s.refunds_this_session >= 2:
+        return False, "LIMIT_REACHED: 2 refunds per session reached. Call escalate_to_human."
+    return True, None
+
+
+PRE_TOOL: dict[str, Callable[[dict, SessionState], tuple[bool, str | None]]] = {"issue_refund": refund_policy}
+POST_TOOL: dict[str, Callable[[dict], dict]] = {
+    "get_order_status": lambda raw: {**raw, "status": ORDER_STATUS.get(raw["status_code"], "UNKNOWN"),
+                                     "updated_at": to_iso8601(raw["updated_at"])},
+}
+
+
+def redact(v: Any) -> Any:
+    if isinstance(v, dict):
+        return {k: "[REDACTED]" if k in SENSITIVE else redact(x) for k, x in v.items()}
+    if isinstance(v, list):
+        return [redact(x) for x in v]
+    return v
+
+
+async def execute_with_policy(call, state: SessionState, ctx) -> dict:
+    allowed, reason = PRE_TOOL.get(call.name, lambda *_: (True, None))(call.input, state)
+    if not allowed:
+        ctx.log.info("policy_block", extra={"tool": call.name, "reason": reason})
+        return {"type": "tool_result", "tool_use_id": call.id, "is_error": True, "content": reason}
+
+    raw = await HANDLERS[call.name](call.input, ctx)
+    if call.name == "verify_customer" and raw.get("verified"):
+        state.verified_customer_id = raw["customer_id"]
+    if call.name == "issue_refund":
+        state.refunds_this_session += 1
+
+    shaped = redact(POST_TOOL.get(call.name, lambda x: x)(raw))
+    return {"type": "tool_result", "tool_use_id": call.id, "content": json.dumps(shaped)}
+```
+
+</CodeTabs>
+
+What a senior reviewer will ask:
+
+- **State is updated from real tool results**, never from the model "saying" it verified.
+- **Policies are pure functions** → unit-test every rule in CI; you can't test a prompt that way.
+- **Redact in post-tool**, not on output: sensitive data never enters the model's context or the logs.
+
+</Section>
+
+<Section id="failures">
+
+| Failure mode | Symptom | Detected by | Mitigation |
+|---|---|---|---|
+| Skipped mandatory step | Refund without verification | Auditing tool-call sequences per session | Prerequisite in a pre-tool gate |
+| Silent block | Agent retries a blocked tool repeatedly | Repeated `policy_block` in a session | Specific reason + next step in the `tool_result` |
+| Inconsistent data | The model misreads status or dates | Evals with data from each backend | Post-tool normalization to one format |
+| PII leakage | Card numbers in logs or replies | Pattern scans over logs | Redact in post-tool, before the model and logs |
+| Policy drifts from the real rules | Wrongful blocks or wrongful passes | Policy tests driven by the business rule table | Policies as reviewed, tested code |
+| Cache loss from changing tools | Input cost rises, `cache_read` drops | Tracking `usage.cache_read_input_tokens` | Keep `tools` stable; block with gates |
+
+</Section>
+
+<Section id="checklist">
+
+- [ ] Does every "mandatory" rule have a checkpoint in code, with unit tests?
+- [ ] Are prerequisites tracked with state derived from real tool results?
+- [ ] When blocking, does the `tool_result` state the reason and the next step?
+- [ ] Is backend data normalized before it reaches the model?
+- [ ] Is PII redacted before it enters the model's context and the logs?
+- [ ] Is the tool list stable across turns (no prompt-cache breakage)?
+
+</Section>
+
+<Section id="examTips">
+
+<Callout kind="warn" title="Common traps">
+
+- Scenarios with **"guarantee", "must", "always", "compliance"** → look for enforcement in code (pre-tool hooks, prerequisites), not prompt wording or few-shot.
+- Data from several sources in different formats → **PostToolUse / post-tool normalization**, not explaining the formats in the prompt.
+- "Use another model to check" is still probabilistic — not a guarantee.
+
+</Callout>
+
+</Section>
+
+<Section id="quiz">
+
+<Quiz ids={["d1-q-0026", "d1-q-0027", "d1-q-0028", "d1-q-0029", "d1-q-0030"]} />
+
+</Section>

@@ -1,0 +1,102 @@
+---
+id: d5-lab
+domain: d5
+title: "Design Review: the agent that forgets"
+summary: "TechMart customers complain that the support agent forgets orders and promises, contradicts itself, and sometimes says real orders don't exist — while costs keep rising. Review the agent's context, caching, error handling, escalation, budgets and evals, then compare with the rubric."
+minutes: 25
+level: senior
+project: techmart-support
+sources:
+  - https://docs.claude.com/en/docs/build-with-claude/context-windows
+  - https://docs.claude.com/en/docs/build-with-claude/prompt-caching
+  - https://www.anthropic.com/engineering/multi-agent-research-system
+reviewedAt: 2026-12-06
+---
+
+<Section id="brief">
+
+<ProjectCase>
+
+Complaints about the TechMart support agent over the last quarter:
+
+1. In long conversations the agent **forgets order IDs and the refund amount it promised**, and sometimes contradicts an earlier commitment.
+2. A few customers were told "**this order doesn't exist**" for orders that do exist — always during order-service incidents.
+3. Angry customers with simple questions get transferred to humans; a calm customer asking for something outside policy got an improvised answer from the bot.
+4. Input cost per conversation tripled, and one conversation alone cost as much as thousands of normal ones.
+5. Every release passed the eval with an average CSAT of 4.7/5.
+
+</ProjectCase>
+
+**Your task:** review the design below, find the root causes, rank their severity and propose fixes. There are real defects and sound decisions.
+
+</Section>
+
+<Section id="artifact">
+
+**Agent design:**
+
+| Area | Current design |
+|---|---|
+| Model | `claude-opus-5-5`, 12 tools, SDK client with `maxRetries: 4` |
+| System prompt | Rebuilt every turn: `Current time: …` + latest summary + 9,000 tokens of policies |
+| Memory | Every 20 turns the model rewrites the history into a free-text summary; older turns are dropped |
+| Tool results | `get_order` / `get_shipment` return their full 60-field JSON |
+| Tool errors | Wrapper catches exceptions and returns `{ "order": null }` |
+| Refunds | `issue_refund` checks verification and refundable balance in code |
+| Escalation | When sentiment is below -0.6 or Claude reports confidence below 0.7; sends a structured handoff (customer, orders, verification, attempts, open question) |
+| Loop | Runs until the model stops calling tools; reply sent as-is |
+| Telemetry | Logs `request_id`, model and usage (including cache fields) per call |
+| Eval | 50 short single-turn conversations, average CSAT from an LLM judge |
+
+**Turn builder:**
+
+```ts
+async function turn(conv: Conv, userText: string) {
+  conv.history.push({ role: "user", content: userText });
+  if (conv.history.length > 40) {
+    conv.summary = await summarize(conv.history); // free-text, written by the model
+    conv.history = conv.history.slice(-6);
+  }
+  const system = `Current time: ${new Date().toISOString()}\n${conv.summary}\n${POLICIES}`;
+  let res = await client.messages.create({ model: "claude-opus-5-5", max_tokens: 1024, system, tools: TOOLS, messages: conv.history });
+  while (res.stop_reason === "tool_use") {
+    conv.history.push({ role: "assistant", content: res.content });
+    conv.history.push({ role: "user", content: await runTools(res.content) });
+    res = await client.messages.create({ model: "claude-opus-5-5", max_tokens: 1024, system, tools: TOOLS, messages: conv.history });
+  }
+  return textOf(res);
+}
+```
+
+</Section>
+
+<Section id="review">
+
+<DesignReview />
+
+</Section>
+
+<Section id="debrief">
+
+**Priority order:**
+
+| Priority | Issue | Why |
+|---|---|---|
+| 1 | Tool errors returned as "not found" | Confidently wrong answers to customers during every incident |
+| 2 | Summary as the only memory | The direct cause of forgotten orders and broken promises |
+| 3 | No budgets, no `stop_reason` check | Runaway cost and truncated replies |
+| 4 | Rebuilt system prompt | Zero cache reads; the policy block is paid in full every turn |
+| 5 | Full tool payloads | Fill the context and force earlier, lossier summaries |
+| 6 | Sentiment/confidence escalation | Wrong cases go to humans; out-of-policy cases don't |
+| 7 | Short-conversation eval | None of the above could have been caught before release |
+
+**Patterns to take away from D5:**
+
+- Transactional truth lives in **case facts maintained by code**, never only in a model-written summary.
+- A **frozen, cacheable prefix**; dynamic information is appended, not rewritten.
+- **Errors are data**: access failures are never "not found".
+- **Escalate on explicit criteria**, with a structured handoff.
+- **Budgets, stop reasons and telemetry in code**; **evals that cover long conversations**.
+- Call out what's right: SDK retries, request-ID logging, refund checks in code, structured handoffs.
+
+</Section>

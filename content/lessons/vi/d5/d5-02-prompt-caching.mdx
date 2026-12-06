@@ -1,0 +1,210 @@
+---
+id: d5-02-prompt-caching
+domain: d5
+title: "Thiết kế cho prompt caching"
+summary: "Prompt caching là so khớp prefix: một byte khác ở đầu làm mất cache mọi thứ phía sau. Sắp xếp prompt theo độ ổn định, đặt breakpoint đúng ranh giới, loại bỏ \"kẻ phá cache\" âm thầm, và kiểm chứng bằng usage — liên tục."
+minutes: 20
+level: senior
+project: techmart-support
+sources:
+  - https://docs.claude.com/en/docs/build-with-claude/prompt-caching
+  - https://docs.claude.com/en/docs/about-claude/pricing
+  - https://docs.claude.com/en/docs/build-with-claude/context-windows
+reviewedAt: 2026-12-06
+---
+
+<Section id="tldr">
+
+<TLDR>
+
+- Cache là **so khớp prefix** theo thứ tự `tools` → `system` → `messages`. Thay đổi một byte ở vị trí N làm mất cache mọi thứ từ N trở đi.
+- Sắp xếp theo **độ ổn định**: không đổi (tools, system cốt lõi) → theo phiên → theo lượt. Không nhét thời gian, user ID, cờ tính năng vào system prompt.
+- Tối đa **4 breakpoint**; TTL mặc định 5 phút, có `ttl: "1h"`. Ghi cache tốn khoảng 1,25× (5 phút) hoặc 2× (1 giờ); đọc cache rất rẻ (khoảng 0,1× giá input, thấp hơn nữa trên một số model mới như Opus 5.5). Prefix quá ngắn (dưới mức tối thiểu của model) **không được cache và không báo lỗi**.
+- Kiểm chứng bằng `usage.cache_read_input_tokens` — đặt **kiểm tra tự động**, vì lỗi cache là lỗi âm thầm: request vẫn thành công, chỉ hoá đơn tăng.
+
+</TLDR>
+
+</Section>
+
+<Section id="problem">
+
+<ProjectCase>
+
+Agent TechMart có system prompt 9.000 token (chính sách, quy trình, ví dụ) và 14 tool. Chi phí input cao bất thường:
+
+1. System prompt bắt đầu bằng `Current time: 2026-12-06T09:41:07Z` → **mỗi request một prefix khác**.
+2. Danh sách tool được dựng theo quyền của nhân viên → thứ tự và số tool khác nhau giữa người dùng.
+3. Một PR thêm `if (vipCustomer) system += VIP_RULES` vào giữa system prompt → mỗi tổ hợp cờ là một prefix riêng.
+4. Không ai biết cache hỏng suốt 3 tháng — mọi request vẫn trả kết quả bình thường.
+
+</ProjectCase>
+
+</Section>
+
+<Section id="model">
+
+**Bố cục theo độ ổn định:**
+
+<Flow
+  steps={[
+    { title: "tools", sub: "cố định, sắp xếp theo tên" },
+    { title: "system cốt lõi", sub: "không đổi · breakpoint 1", accent: true },
+    { title: "Lịch sử hội thoại", sub: "tăng dần · breakpoint tự động", accent: true },
+    { title: "Ngữ cảnh động", sub: "system message giữa hội thoại" },
+    { title: "Lượt hiện tại", sub: "không cache" },
+  ]}
+  caption="Thứ ổn định nằm trước, thứ thay đổi nằm sau"
+/>
+
+**Kẻ phá cache âm thầm:**
+
+| Mẫu | Vì sao phá cache | Cách sửa |
+|---|---|---|
+| Thời gian/UUID trong system prompt | Prefix khác mỗi request | Bỏ, hoặc đưa vào cuối (system message giữa hội thoại) |
+| `JSON.stringify` không ổn định thứ tự key | Byte khác nhau dù cùng dữ liệu | Serialize xác định (sắp xếp key) |
+| Tool theo người dùng | Tool đứng ở vị trí 0 | Một bộ tool cố định; kiểm soát quyền trong code |
+| Điều kiện trong system (`if flag`) | Mỗi tổ hợp một prefix | Đưa phần động ra sau breakpoint |
+| Sửa system prompt giữa phiên | Mất cache cả lịch sử | Append system message giữa hội thoại |
+| Đổi model giữa phiên | Cache theo model | Giữ model cố định trong phiên |
+
+**Chọn TTL theo khoảng cách giữa các request dùng chung prefix:** dưới 5 phút → TTL 5 phút (mỗi lần đọc làm mới); 5–60 phút → cân nhắc `1h`; trên 1 giờ → chấp nhận miss hoặc làm ấm định kỳ.
+
+</Section>
+
+<Section id="tradeoffs">
+
+| Quyết định | Lựa chọn | Đánh đổi |
+|---|---|---|
+| Breakpoint | 1 explicit cuối system + caching tự động cho phần hội thoại | Bền với thay đổi ở messages; dùng 2/4 slot |
+| TTL 1 giờ | Cho người dùng trả lời chậm (5–60 phút) | Ghi đắt gấp đôi, cần nhiều lần đọc hơn để hoà vốn |
+| Tool cố định cho mọi người | Cache chung | Quyền phải kiểm soát trong code tool, không bằng cách ẩn tool |
+| Phần động ở cuối | Prefix ổn định | Model đọc chỉ dẫn động ở vị trí sau — thường vẫn tốt |
+| Compaction | Giữ ngữ cảnh gọn | Mỗi lần compaction reset cache |
+
+</Section>
+
+<Section id="code">
+
+<CodeTabs labels={["TypeScript", "Kiểm tra cache (test)"]}>
+
+```ts
+import Anthropic from "@anthropic-ai/sdk";
+
+const client = new Anthropic({ maxRetries: 3 });
+
+// 1) Tools: one fixed, deterministically ordered set for everyone (permissions are enforced inside each tool)
+const TOOLS = [...ALL_TOOLS].sort((a, b) => a.name.localeCompare(b.name));
+
+// 2) System: frozen core text, no timestamps, IDs or feature flags
+const SYSTEM: Anthropic.TextBlockParam[] = [
+  { type: "text", text: CORE_POLICY_AND_EXAMPLES, cache_control: { type: "ephemeral" } }, // explicit breakpoint
+];
+
+export async function respond(conv: Conversation, userText: string, dynamic: { now: string; vip: boolean }) {
+  conv.messages.push({ role: "user", content: userText });
+  // 3) Dynamic context goes AFTER the history, as a mid-conversation system message (append-only)
+  conv.messages.push({
+    role: "system",
+    content: `Current time: ${dynamic.now}.${dynamic.vip ? " Customer tier: VIP (apply VIP refund window)." : ""}`,
+  } as Anthropic.MessageParam);
+
+  const res = await client.messages.create({
+    model: "claude-opus-5-5",
+    max_tokens: 4096,
+    tools: TOOLS,
+    system: SYSTEM,
+    messages: conv.messages,
+    cache_control: { type: "ephemeral" }, // automatic breakpoint that moves forward with the conversation
+  });
+  conv.messages.push({ role: "assistant", content: res.content });
+
+  const u = res.usage;
+  const total = u.input_tokens + (u.cache_creation_input_tokens ?? 0) + (u.cache_read_input_tokens ?? 0);
+  metrics.histogram("prompt_tokens_total", total);
+  metrics.histogram("cache_read_ratio", total ? (u.cache_read_input_tokens ?? 0) / total : 0);
+  return res;
+}
+```
+
+```ts
+// test/cache.integration.test.ts — a standing check; caching regressions are silent otherwise
+import { describe, it, expect } from "vitest";
+import Anthropic from "@anthropic-ai/sdk";
+import { TOOLS, SYSTEM } from "../src/prompt";
+
+const client = new Anthropic();
+
+describe("prompt prefix is cacheable", () => {
+  it("second identical request reads the shared prefix from cache", async () => {
+    const req = {
+      model: "claude-opus-5-5" as const,
+      max_tokens: 16,
+      tools: TOOLS,
+      system: SYSTEM,
+      messages: [{ role: "user" as const, content: "ping" }],
+    };
+    await client.messages.create(req);
+    const second = await client.messages.create(req);
+    expect(second.usage.cache_read_input_tokens ?? 0).toBeGreaterThan(5000); // tools + core system
+  }, 60_000);
+
+  it("rendered prefix is byte-stable across users and flags", () => {
+    const a = JSON.stringify({ tools: TOOLS, system: SYSTEM });
+    const b = JSON.stringify({ tools: TOOLS, system: SYSTEM });
+    expect(a).toBe(b);
+    expect(a).not.toMatch(/\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/); // no timestamps in the prefix
+  });
+});
+```
+
+</CodeTabs>
+
+Điểm reviewer senior sẽ hỏi:
+
+- **Tool cố định, sắp xếp xác định**; quyền kiểm soát trong code tool chứ không bằng cách đổi danh sách tool.
+- **Thời gian và cờ VIP đi sau lịch sử** bằng system message giữa hội thoại.
+- **Một breakpoint explicit + caching tự động** cho phần hội thoại tăng dần.
+- **Test tích hợp và metric `cache_read_ratio`** để lỗi cache không còn âm thầm.
+
+</Section>
+
+<Section id="failures">
+
+| Failure mode | Triệu chứng | Phát hiện bằng | Khắc phục |
+|---|---|---|---|
+| Timestamp trong system | `cache_read` luôn bằng 0 | Usage, diff prompt giữa 2 request | Đưa ra sau lịch sử |
+| Tool theo người dùng | Cache không chia sẻ được | Hash prefix theo người dùng | Một bộ tool cố định |
+| Prefix dưới mức tối thiểu | Không cache, không lỗi | `cache_creation_input_tokens` = 0 | Gộp nội dung ổn định, kiểm tra mức tối thiểu của model |
+| Breakpoint sau phần duy nhất | Trả phí ghi mỗi request, không đọc | Ghi cao, đọc thấp | Breakpoint cuối phần dùng chung |
+| Hồi quy sau thay đổi code | Hoá đơn tăng dần | Metric + test | Kiểm tra cache thường trực |
+| TTL không hợp nhịp | Miss khi người dùng trả lời chậm | Tỷ lệ đọc theo khoảng cách | TTL 1 giờ khi phù hợp |
+
+</Section>
+
+<Section id="checklist">
+
+- [ ] Prompt sắp xếp theo độ ổn định; không có thời gian/ID/cờ trong prefix?
+- [ ] Tool cố định và serialize xác định?
+- [ ] Breakpoint đặt ở ranh giới ổn định (tối đa 4)?
+- [ ] TTL chọn theo nhịp request thật?
+- [ ] Có test/metric thường trực cho `cache_read_input_tokens`?
+
+</Section>
+
+<Section id="examTips">
+
+<Callout kind="warn" title="Bẫy hay gặp">
+
+- "Cache read luôn bằng 0" → tìm **thứ thay đổi ở đầu prefix** (timestamp, tool động), không phải tăng TTL.
+- Thứ tự render: **tools → system → messages**; đổi tool làm mất cache toàn bộ.
+- Thông tin động giữa phiên → **system message giữa hội thoại**, không sửa system prompt.
+
+</Callout>
+
+</Section>
+
+<Section id="quiz">
+
+<Quiz ids={["d5-q-0006", "d5-q-0007", "d5-q-0008", "d5-q-0009", "d5-q-0010"]} />
+
+</Section>

@@ -1,0 +1,266 @@
+---
+id: d1-07-session-state
+domain: d1
+title: "Session state: resume, restart và fork"
+summary: "Lưu checkpoint ở ranh giới lượt, chọn đúng giữa resume, restart kèm tóm tắt và fork; không bao giờ chạy lại side effect khi khôi phục."
+minutes: 20
+level: senior
+project: researchhub
+sources:
+  - https://docs.claude.com/en/docs/claude-code/sdk/sdk-sessions
+  - https://docs.claude.com/en/docs/claude-code/common-workflows
+  - https://docs.claude.com/en/docs/build-with-claude/prompt-caching
+reviewedAt: 2026-12-06
+---
+
+<Section id="tldr">
+
+<TLDR>
+
+- **Checkpoint ở ranh giới lượt** (sau khi mọi `tool_result` của lượt đã được ghi), không phải giữa chừng một tool call.
+- **Resume** khi ngữ cảnh cũ vẫn đúng; **restart kèm tóm tắt có cấu trúc** khi kết quả tool cũ đã lỗi thời; **fork** khi muốn thử nhiều hướng từ cùng một baseline.
+- **History là append-only**: thông tin mới (file đã đổi, dữ liệu đã cập nhật) được thêm vào cuối, không sửa lượt cũ — vừa đúng ngữ nghĩa vừa giữ prompt cache.
+- **Side effect có sổ cái (ledger) + idempotency key**: khôi phục không bao giờ gửi email hay ghi dữ liệu lần thứ hai.
+
+</TLDR>
+
+</Section>
+
+<Section id="problem">
+
+<ProjectCase>
+
+ResearchHub chạy các phiên nghiên cứu dài 40–90 phút. Một tuần vận hành:
+
+1. Worker bị khởi động lại lúc deploy → **phiên mất trắng**, người dùng phải chạy lại từ đầu (và trả tiền token lần nữa).
+2. Bản vá đầu tiên resume từ log; nhưng log dừng ở một `tool_use` **chưa có `tool_result`** → API trả lỗi 400.
+3. Người dùng mở lại phiên của hôm qua: agent trích dẫn số liệu từ bảng giá **đã thay đổi sáng nay** như thể vẫn đúng.
+4. Một phiên được resume và **gửi lại email báo cáo** cho khách hàng lần thứ hai.
+5. Nhóm muốn so sánh hai hướng phân tích từ cùng 30 phút nghiên cứu ban đầu — hiện phải chạy lại phần chung hai lần.
+
+</ProjectCase>
+
+</Section>
+
+<Section id="model">
+
+**Ba thao tác, ba tình huống:**
+
+| Thao tác | Khi nào | Cơ chế |
+|---|---|---|
+| **Resume** | Gián đoạn ngắn, dữ liệu nguồn chưa đổi | Nạp lại history từ checkpoint, tiếp tục lượt kế |
+| **Restart kèm tóm tắt** | Kết quả tool cũ đã lỗi thời, hoặc history quá dài | Phiên mới, đưa vào bản tóm tắt có cấu trúc + ghi chú cái gì cần kiểm tra lại |
+| **Fork** | Thử nhiều hướng từ một baseline chung | Sao chép history tới điểm fork, mỗi nhánh có ID riêng |
+
+<Flow
+  steps={[
+    { title: "Nạp checkpoint", sub: "lượt cuối đã hoàn tất" },
+    { title: "Kiểm tra staleness", sub: "nguồn nào đã đổi?", accent: true },
+    { title: "Quyết định", sub: "resume · restart · thêm ghi chú" },
+    { title: "Đối chiếu ledger", sub: "side effect nào đã chạy?", accent: true },
+    { title: "Tiếp tục vòng lặp", sub: "append-only" },
+  ]}
+  caption="Khôi phục phiên một cách an toàn"
+/>
+
+Claude Code và Claude Agent SDK đã có sẵn các khái niệm này: tiếp tục phiên trước (`--continue`, `--resume` trong CLI; tuỳ chọn `resume` trong SDK) và tách phiên (`forkSession`) để thử hướng khác mà không làm bẩn phiên gốc. Khi tự viết orchestrator trên Messages API — vốn **stateless** — bạn tự lưu và quản lý history.
+
+**Staleness có ba mức xử lý:**
+
+- Nguồn không đổi → resume nguyên trạng.
+- Một vài nguồn đổi → resume và **thêm một thông báo ở cuối** liệt kê cái gì đã đổi, yêu cầu gọi lại tool tương ứng.
+- Phần lớn nguồn đổi, hoặc history gần chạm giới hạn ngữ cảnh → restart với tóm tắt.
+
+</Section>
+
+<Section id="tradeoffs">
+
+| Lựa chọn | Ưu | Nhược | Dùng khi |
+|---|---|---|---|
+| Resume nguyên trạng | Rẻ nhất (prompt cache còn), giữ mọi chi tiết | Mang theo dữ liệu có thể lỗi thời | Gián đoạn ngắn, nguồn ổn định |
+| Resume + ghi chú thay đổi | Giữ ngữ cảnh, sửa đúng phần lỗi thời | Model phải tự gọi lại tool | Một số nguồn đã đổi |
+| Restart kèm tóm tắt | Ngữ cảnh gọn, sạch | Mất chi tiết không có trong tóm tắt; mất cache | Nhiều nguồn đổi, history quá dài |
+| Sửa lượt cũ trong history | Trông "gọn" | Sai lịch sử thật, phá cache, model khó suy luận | **Không nên** |
+| Fork | Thử song song, không làm bẩn phiên gốc | Tốn lưu trữ, nhánh tiêu thụ token riêng | So sánh hướng phân tích, A/B prompt |
+| Chạy lại từ đầu | Đơn giản | Đắt, chậm, side effect có thể lặp | Chỉ khi không có checkpoint |
+
+</Section>
+
+<Section id="code">
+
+<CodeTabs labels={["TypeScript", "Python"]}>
+
+```ts
+import Anthropic from "@anthropic-ai/sdk";
+
+type Checkpoint = {
+  sessionId: string;
+  turn: number;
+  messages: Anthropic.MessageParam[]; // chỉ lưu khi lượt đã đủ tool_result
+  sourceVersions: Record<string, string>; // nguồn → version/etag lúc đọc
+  createdAt: string;
+};
+
+// 1) Checkpoint tại ranh giới lượt — ghi atomically
+export async function saveCheckpoint(cp: Checkpoint) {
+  assertNoDanglingToolUse(cp.messages);
+  await store.put(`sessions/${cp.sessionId}/turn-${String(cp.turn).padStart(5, "0")}.json`, cp, { ifNoneMatch: "*" });
+}
+
+function assertNoDanglingToolUse(messages: Anthropic.MessageParam[]) {
+  const last = messages.at(-1);
+  if (last?.role === "assistant" && Array.isArray(last.content) && last.content.some((b) => b.type === "tool_use"))
+    throw new Error("Checkpoint giữa chừng: tool_use chưa có tool_result");
+}
+
+// 2) Khôi phục: kiểm tra staleness rồi chọn chiến lược
+export async function resumeSession(sessionId: string, ctx: Ctx) {
+  const cp = await store.latest<Checkpoint>(`sessions/${sessionId}/`);
+  const changed = await findChangedSources(cp.sourceVersions); // so etag hiện tại
+  const ratio = changed.length / Math.max(1, Object.keys(cp.sourceVersions).length);
+
+  if (ratio > 0.5 || (await countTokens(cp.messages)) > 150_000) {
+    ctx.log.info("restart_with_summary", { sessionId, changed: changed.length });
+    return restartWithSummary(cp, changed, ctx);
+  }
+
+  const messages = [...cp.messages]; // append-only: không sửa lượt cũ
+  if (changed.length) {
+    messages.push({
+      role: "user",
+      content: `[SYSTEM EVENT] Phiên được tiếp tục. Các nguồn sau đã thay đổi kể từ lần đọc trước: ${changed.join(", ")}. Gọi lại tool tương ứng trước khi dùng số liệu từ chúng.`,
+    });
+  }
+  return runAgent(messages, { ...ctx, sessionId, ledger: await loadLedger(sessionId) });
+}
+
+// 3) Fork: sao chép tới điểm fork, ID mới, ledger riêng
+export async function forkSession(sessionId: string, atTurn: number, instruction: string) {
+  const cp = await store.get<Checkpoint>(`sessions/${sessionId}/turn-${String(atTurn).padStart(5, "0")}.json`);
+  const forkId = `${sessionId}.fork-${crypto.randomUUID().slice(0, 8)}`;
+  await saveCheckpoint({ ...cp, sessionId: forkId, turn: 0, messages: [...cp.messages, { role: "user", content: instruction }] });
+  return forkId;
+}
+
+// 4) Side effect qua ledger — khôi phục không bao giờ gửi lần hai
+export async function sendReportEmail(input: { to: string; reportId: string }, ctx: Ctx) {
+  const key = `${ctx.sessionId}:email:${input.reportId}`;
+  const prior = await ctx.ledger.get(key);
+  if (prior) return { status: "ALREADY_SENT", sent_at: prior.at }; // model biết đã gửi, không gửi lại
+  const r = await mailer.send({ ...input, idempotencyKey: key });
+  await ctx.ledger.put(key, { at: new Date().toISOString(), messageId: r.id });
+  return { status: "SENT", message_id: r.id };
+}
+```
+
+```python
+import json
+import uuid
+from dataclasses import dataclass, field, replace
+
+
+@dataclass
+class Checkpoint:
+    session_id: str
+    turn: int
+    messages: list[dict]
+    source_versions: dict[str, str] = field(default_factory=dict)
+
+
+def assert_no_dangling_tool_use(messages: list[dict]) -> None:
+    last = messages[-1] if messages else None
+    if last and last["role"] == "assistant" and isinstance(last["content"], list) \
+            and any(b.get("type") == "tool_use" for b in last["content"]):
+        raise ValueError("Checkpoint giữa chừng: tool_use chưa có tool_result")
+
+
+async def save_checkpoint(cp: Checkpoint) -> None:
+    assert_no_dangling_tool_use(cp.messages)
+    await store.put(f"sessions/{cp.session_id}/turn-{cp.turn:05d}.json", cp, if_none_match="*")
+
+
+async def resume_session(session_id: str, ctx) -> None:
+    cp = await store.latest(f"sessions/{session_id}/")
+    changed = await find_changed_sources(cp.source_versions)
+    ratio = len(changed) / max(1, len(cp.source_versions))
+
+    if ratio > 0.5 or await count_tokens(cp.messages) > 150_000:
+        ctx.log.info("restart_with_summary", extra={"session_id": session_id, "changed": len(changed)})
+        return await restart_with_summary(cp, changed, ctx)
+
+    messages = list(cp.messages)  # append-only
+    if changed:
+        messages.append({"role": "user", "content":
+            f"[SYSTEM EVENT] Phiên được tiếp tục. Các nguồn sau đã thay đổi: {', '.join(changed)}. "
+            "Gọi lại tool tương ứng trước khi dùng số liệu từ chúng."})
+    await run_agent(messages, ctx.with_session(session_id, ledger=await load_ledger(session_id)))
+
+
+async def fork_session(session_id: str, at_turn: int, instruction: str) -> str:
+    cp = await store.get(f"sessions/{session_id}/turn-{at_turn:05d}.json")
+    fork_id = f"{session_id}.fork-{uuid.uuid4().hex[:8]}"
+    await save_checkpoint(replace(cp, session_id=fork_id, turn=0,
+                                  messages=[*cp.messages, {"role": "user", "content": instruction}]))
+    return fork_id
+
+
+async def send_report_email(inp: dict, ctx) -> dict:
+    key = f"{ctx.session_id}:email:{inp['report_id']}"
+    if prior := await ctx.ledger.get(key):
+        return {"status": "ALREADY_SENT", "sent_at": prior["at"]}
+    r = await mailer.send(**inp, idempotency_key=key)
+    await ctx.ledger.put(key, {"at": now_iso(), "message_id": r.id})
+    return {"status": "SENT", "message_id": r.id}
+```
+
+</CodeTabs>
+
+Điểm reviewer senior sẽ hỏi:
+
+- **Checkpoint không bao giờ kết thúc bằng `tool_use` treo** — nếu crash giữa lượt, khôi phục từ checkpoint trước đó và để ledger chặn side effect lặp.
+- **Ledger thuộc về phiên, fork có ledger riêng** nhưng idempotency key ở hệ thống ngoài vẫn chặn trùng nếu hai nhánh cùng gửi một thứ.
+- **Staleness dựa trên version/etag của nguồn**, không dựa trên tuổi của phiên — phiên 2 ngày tuổi có thể vẫn đúng, phiên 10 phút có thể đã sai.
+
+</Section>
+
+<Section id="failures">
+
+| Failure mode | Triệu chứng | Phát hiện bằng | Khắc phục |
+|---|---|---|---|
+| Mất phiên khi restart worker | Người dùng chạy lại từ đầu | Tỉ lệ phiên dở dang sau deploy | Checkpoint mỗi lượt vào storage bền |
+| `tool_use` treo | Lỗi 400 khi resume | Lỗi validate khi nạp checkpoint | Chỉ checkpoint tại ranh giới lượt |
+| Dữ liệu lỗi thời sau resume | Trích số liệu cũ như hiện tại | So version nguồn lúc resume | Ghi chú thay đổi hoặc restart kèm tóm tắt |
+| Side effect lặp | Email/ghi dữ liệu hai lần | Đếm trùng theo idempotency key | Ledger + idempotency key ở hệ thống ngoài |
+| Sửa history cũ | Model mâu thuẫn, cache tụt | `cache_read_input_tokens` giảm sau resume | Append-only, thêm sự kiện ở cuối |
+| Tóm tắt làm mất chi tiết | Agent hỏi lại điều đã biết | Eval so sánh trước/sau restart | Tóm tắt theo schema: kết luận, bằng chứng, câu hỏi mở |
+
+</Section>
+
+<Section id="checklist">
+
+- [ ] Checkpoint được ghi sau mỗi lượt hoàn chỉnh, vào storage bền?
+- [ ] Có kiểm tra không còn `tool_use` thiếu `tool_result` trước khi lưu?
+- [ ] Resume kiểm tra version nguồn và có chiến lược cho dữ liệu đã đổi?
+- [ ] History append-only; sự kiện hệ thống được thêm ở cuối?
+- [ ] Mọi side effect đi qua ledger + idempotency key?
+- [ ] Fork có ID và ledger riêng, không ghi đè phiên gốc?
+
+</Section>
+
+<Section id="examTips">
+
+<Callout kind="warn" title="Bẫy hay gặp">
+
+- Kết quả tool cũ **đã lỗi thời** → đáp án tốt thường là **phiên mới kèm tóm tắt có cấu trúc** (hoặc báo cho agent biết cái gì đã đổi), không phải resume nguyên trạng.
+- "So sánh hai hướng từ cùng một phân tích ban đầu" → **fork**, không phải chạy lại hai lần.
+- Thông báo file/dữ liệu thay đổi khi resume → **báo cụ thể cái gì đổi** để agent đọc lại có chọn lọc, không bắt nó khám phá lại toàn bộ.
+
+</Callout>
+
+</Section>
+
+<Section id="quiz">
+
+<Quiz ids={["d1-q-0031", "d1-q-0032", "d1-q-0033", "d1-q-0034", "d1-q-0035"]} />
+
+</Section>

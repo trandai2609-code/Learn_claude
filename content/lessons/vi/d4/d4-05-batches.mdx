@@ -1,0 +1,259 @@
+---
+id: d4-05-batches
+domain: d4
+title: "Message Batches trên production"
+summary: "Message Batches API xử lý bất đồng bộ với chi phí bằng một nửa — cho khối lượng lớn không cần kết quả ngay. Thiết kế quanh custom_id, kết quả không theo thứ tự, bốn loại kết quả và việc gửi lại phần lỗi một cách idempotent."
+minutes: 20
+level: senior
+project: invoice-extract
+sources:
+  - https://docs.claude.com/en/docs/build-with-claude/batch-processing
+  - https://docs.claude.com/en/api/creating-message-batches
+  - https://docs.claude.com/en/docs/build-with-claude/prompt-caching
+reviewedAt: 2026-12-06
+---
+
+<Section id="tldr">
+
+<TLDR>
+
+- **Batches**: gửi tới 100.000 request (hoặc 256 MB) một lần, **chi phí 50%**, đa số xong trong 1 giờ, tối đa 24 giờ; kết quả giữ 29 ngày.
+- Chỉ dùng cho việc **không cần kết quả ngay**: xử lý tồn đọng hằng đêm, chạy eval, tái xử lý dữ liệu cũ. Người dùng đang chờ → API thường.
+- Kết quả **không theo thứ tự gửi** → ghép bằng `custom_id`. Bốn loại kết quả: `succeeded`, `errored`, `canceled`, `expired` — mỗi loại một cách xử lý.
+- **Idempotent**: `custom_id` suy ra từ ID tài liệu, lưu batch ID trước khi chờ, chỉ gửi lại phần lỗi/hết hạn. Kết hợp **prompt caching** cho system prompt dùng chung.
+
+</TLDR>
+
+</Section>
+
+<Section id="problem">
+
+<ProjectCase>
+
+InvoiceExtract cần xử lý lại 120.000 hoá đơn cũ sau khi đổi schema:
+
+1. Lần đầu dùng API thường với 50 luồng song song → liên tục 429, chạy 2 ngày, chi phí gấp đôi dự kiến.
+2. Chuyển sang batch, `custom_id` là số thứ tự, code giả định kết quả trả về đúng thứ tự → **dữ liệu hoá đơn bị ghép nhầm**.
+3. Các request `errored` bị bỏ qua; job crash giữa chừng → chạy lại **toàn bộ** → trùng dữ liệu và trả tiền hai lần.
+4. Một kỹ sư dùng luôn batch cho tính năng "tải hoá đơn lên và xem ngay" → người dùng chờ 40 phút.
+
+</ProjectCase>
+
+</Section>
+
+<Section id="model">
+
+**Batch hay API thường:**
+
+| Tiêu chí | API thường | Batches |
+|---|---|---|
+| Độ trễ | Giây | Phút tới 24 giờ |
+| Chi phí | 100% | **50%** |
+| Rate limit | Theo request/phút | Hàng đợi riêng, ít áp lực hơn |
+| Phù hợp | Tương tác, người dùng đang chờ | Backfill, eval, báo cáo đêm |
+| Streaming | Có | Không |
+
+**Vòng đời một batch:**
+
+<Flow
+  steps={[
+    { title: "Tạo", sub: "custom_id từ ID tài liệu" },
+    { title: "Lưu batch ID", sub: "trước khi chờ", accent: true },
+    { title: "Chờ ended", sub: "poll có backoff" },
+    { title: "Đọc kết quả", sub: "ghép theo custom_id" },
+    { title: "Gửi lại phần lỗi", sub: "errored/expired", accent: true },
+  ]}
+  caption="Mọi bước đều chạy lại được mà không trùng dữ liệu"
+/>
+
+**Xử lý theo loại kết quả:**
+
+| Loại | Ý nghĩa | Xử lý |
+|---|---|---|
+| `succeeded` | Có message | Validate như mọi output (D4-03/04) |
+| `errored` – `invalid_request` | Request sai | Sửa request, **không** gửi lại y nguyên |
+| `errored` – lỗi server | Tạm thời | Gửi lại trong batch sau |
+| `canceled` | Batch bị huỷ | Gửi lại nếu vẫn cần |
+| `expired` | Hết 24 giờ chưa xử lý | Gửi lại, có thể chia nhỏ |
+
+Lưu ý: tham số request trong batch giống Messages API — ví dụ `tool_choice` bắt buộc vẫn bị từ chối trên Opus 5.5; structured outputs dùng được.
+
+</Section>
+
+<Section id="tradeoffs">
+
+| Quyết định | Lựa chọn | Đánh đổi |
+|---|---|---|
+| Kích thước batch | Chia ~10.000 request/batch | Dễ theo dõi, gửi lại phần nhỏ; nhiều batch hơn phải quản lý |
+| `custom_id` | Hash/ID tài liệu + version schema | Idempotent; phải trong giới hạn độ dài và ký tự cho phép |
+| Chờ kết quả | Poll mỗi 1–5 phút có backoff | Đơn giản; tốn vài lời gọi |
+| Caching | System prompt + ví dụ dùng chung có `cache_control` | Giảm thêm chi phí input; cache trong batch là best-effort |
+| Model | Model rẻ hơn cho việc đơn giản | Kết hợp với 50% batch → chi phí rất thấp; cần eval |
+
+</Section>
+
+<Section id="code">
+
+<CodeTabs labels={["TypeScript", "Python"]}>
+
+```ts
+import Anthropic from "@anthropic-ai/sdk";
+import { createHash } from "node:crypto";
+
+const client = new Anthropic({ maxRetries: 5 });
+const SCHEMA_VERSION = "inv-v4";
+const CHUNK = 10_000;
+
+const customIdFor = (docId: string) =>
+  `${SCHEMA_VERSION}-${createHash("sha256").update(docId).digest("hex").slice(0, 40)}`; // stable, [a-zA-Z0-9_-]
+
+export async function submitBackfill(docs: { id: string; text: string }[]) {
+  // Idempotency: skip docs already extracted with this schema version
+  const todo = await db.filterNotExtracted(docs, SCHEMA_VERSION);
+  for (let i = 0; i < todo.length; i += CHUNK) {
+    const chunk = todo.slice(i, i + CHUNK);
+    const batch = await client.messages.batches.create({
+      requests: chunk.map((d) => ({
+        custom_id: customIdFor(d.id),
+        params: {
+          model: "claude-opus-5-5",
+          max_tokens: 16000,
+          system: [{ type: "text", text: EXTRACTION_SYSTEM, cache_control: { type: "ephemeral" } }],
+          output_config: { format: { type: "json_schema", schema: INVOICE_JSON_SCHEMA } },
+          messages: [{ role: "user", content: `<invoice>\n${d.text}\n</invoice>` }],
+        },
+      })),
+    });
+    // Persist BEFORE waiting, so a crash never leads to resubmitting the same chunk
+    await db.batches.insert({ batchId: batch.id, customIds: chunk.map((d) => customIdFor(d.id)), status: "submitted" });
+  }
+}
+
+export async function collect(batchId: string) {
+  const batch = await client.messages.batches.retrieve(batchId);
+  if (batch.processing_status !== "ended") return { pending: true, counts: batch.request_counts };
+
+  const retry: string[] = [];
+  for await (const r of await client.messages.batches.results(batchId)) {
+    const docId = await db.docIdForCustomId(r.custom_id); // results arrive in ANY order — always key by custom_id
+    switch (r.result.type) {
+      case "succeeded": {
+        const msg = r.result.message;
+        const text = msg.content.find((b) => b.type === "text")?.text;
+        if (msg.stop_reason !== "end_turn" || !text) { await humanQueue.add(docId, `stop_reason=${msg.stop_reason}`); break; }
+        const issues = validate(JSON.parse(text)); // same business validation as the online path
+        if (issues.length) await repairQueue.add(docId, issues); // online repair loop (D4-04) for the few failures
+        else await db.upsertExtraction(docId, SCHEMA_VERSION, JSON.parse(text)); // idempotent upsert
+        break;
+      }
+      case "errored":
+        if (r.result.error.type === "invalid_request") await humanQueue.add(docId, "invalid request — fix, don't resend");
+        else retry.push(docId);
+        break;
+      case "canceled":
+      case "expired":
+        retry.push(docId);
+        break;
+    }
+  }
+  await db.batches.update(batchId, { status: "collected", retryCount: retry.length });
+  return { pending: false, retry }; // the caller submits only these in a new batch
+}
+```
+
+```python
+import hashlib
+import json
+
+import anthropic
+
+client = anthropic.Anthropic(max_retries=5)
+SCHEMA_VERSION = "inv-v4"
+
+
+def custom_id_for(doc_id: str) -> str:
+    return f"{SCHEMA_VERSION}-{hashlib.sha256(doc_id.encode()).hexdigest()[:40]}"
+
+
+def collect(batch_id: str) -> list[str]:
+    batch = client.messages.batches.retrieve(batch_id)
+    if batch.processing_status != "ended":
+        return []
+    retry: list[str] = []
+    for r in client.messages.batches.results(batch_id):
+        doc_id = db.doc_id_for_custom_id(r.custom_id)  # never rely on order
+        match r.result.type:
+            case "succeeded":
+                msg = r.result.message
+                text = next((b.text for b in msg.content if b.type == "text"), None)
+                if msg.stop_reason != "end_turn" or text is None:
+                    human_queue.add(doc_id, f"stop_reason={msg.stop_reason}")
+                    continue
+                data = json.loads(text)
+                issues = validate(data)
+                if issues:
+                    repair_queue.add(doc_id, issues)
+                else:
+                    db.upsert_extraction(doc_id, SCHEMA_VERSION, data)
+            case "errored":
+                if r.result.error.type == "invalid_request":
+                    human_queue.add(doc_id, "invalid request")
+                else:
+                    retry.append(doc_id)
+            case "canceled" | "expired":
+                retry.append(doc_id)
+    db.batches.update(batch_id, status="collected", retry_count=len(retry))
+    return retry
+```
+
+</CodeTabs>
+
+Điểm reviewer senior sẽ hỏi:
+
+- **`custom_id` ổn định từ ID tài liệu + version** và upsert → chạy lại không trùng, không ghép nhầm.
+- **Batch ID được lưu trước khi chờ** → crash không dẫn tới gửi lại.
+- **Mỗi loại kết quả có đường đi riêng**; `invalid_request` không được gửi lại y nguyên.
+- **Output batch vẫn qua validate nghiệp vụ**; phần ít lỗi đi vòng sửa online.
+
+</Section>
+
+<Section id="failures">
+
+| Failure mode | Triệu chứng | Phát hiện bằng | Khắc phục |
+|---|---|---|---|
+| Giả định kết quả theo thứ tự | Dữ liệu ghép nhầm | Đối chiếu mẫu | Ghép theo `custom_id` |
+| Bỏ qua `errored`/`expired` | Thiếu dữ liệu âm thầm | Đếm succeeded so với đã gửi | Gửi lại phần lỗi, chuyển người phần invalid |
+| Gửi lại toàn bộ khi crash | Trùng dữ liệu, trả tiền hai lần | Đếm bản ghi trùng | Lưu batch ID, lọc tài liệu đã xử lý |
+| Batch cho việc tương tác | Người dùng chờ lâu | Phản hồi người dùng | API thường cho luồng tương tác |
+| Request sai lặp lại | `invalid_request` mỗi lần | Log lỗi | Sửa request; ví dụ bỏ `tool_choice` bắt buộc trên Opus 5.5 |
+| Không validate output batch | Dữ liệu sai vào hệ thống | Đối soát | Cùng validate như luồng online |
+
+</Section>
+
+<Section id="checklist">
+
+- [ ] Việc này thực sự không cần kết quả ngay?
+- [ ] `custom_id` ổn định, suy ra từ ID tài liệu + version?
+- [ ] Batch ID được lưu trước khi chờ; tài liệu đã xử lý được lọc?
+- [ ] Xử lý đủ bốn loại kết quả, gửi lại chỉ phần cần?
+- [ ] Output batch qua cùng validate nghiệp vụ; có caching cho prefix dùng chung?
+
+</Section>
+
+<Section id="examTips">
+
+<Callout kind="warn" title="Bẫy hay gặp">
+
+- "Khối lượng lớn, không gấp, cần giảm chi phí" → **Message Batches** (50%).
+- "Người dùng đang chờ kết quả" → **không** dùng batch.
+- Kết quả batch **không theo thứ tự** — đáp án dựa vào thứ tự là sai; dùng `custom_id`.
+
+</Callout>
+
+</Section>
+
+<Section id="quiz">
+
+<Quiz ids={["d4-q-0021", "d4-q-0022", "d4-q-0023", "d4-q-0024", "d4-q-0025"]} />
+
+</Section>

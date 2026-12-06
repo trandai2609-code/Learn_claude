@@ -1,0 +1,354 @@
+[
+  {
+    "id": "d3-q-0016",
+    "domain": "d3",
+    "difficulty": 1,
+    "type": "single",
+    "scenario": {
+      "en": "A developer asks Claude to add multi-tenant support across 20 files in a codebase they don't know well.",
+      "vi": "Một developer nhờ Claude thêm hỗ trợ multi-tenant trên 20 file trong một codebase họ chưa nắm rõ."
+    },
+    "stem": {
+      "en": "What is the best first step?",
+      "vi": "Bước đầu tiên tốt nhất là gì?"
+    },
+    "options": [
+      {
+        "id": "A",
+        "text": {
+          "en": "Let Claude implement immediately and review the diff.",
+          "vi": "Để Claude implement ngay rồi review diff."
+        }
+      },
+      {
+        "id": "B",
+        "text": {
+          "en": "Split the task into 20 single-file prompts.",
+          "vi": "Chia việc thành 20 prompt, mỗi prompt một file."
+        }
+      },
+      {
+        "id": "C",
+        "text": {
+          "en": "Use plan mode so Claude explores and proposes a plan without editing, then review and approve it.",
+          "vi": "Dùng plan mode để Claude khám phá và đề xuất kế hoạch mà không sửa gì, sau đó review và duyệt."
+        }
+      },
+      {
+        "id": "D",
+        "text": {
+          "en": "Raise the effort level and run it unattended.",
+          "vi": "Tăng mức effort rồi để chạy không giám sát."
+        }
+      }
+    ],
+    "correct": [
+      "C"
+    ],
+    "explanation": {
+      "A": {
+        "en": "A wrong approach across 20 files is expensive to unwind.",
+        "vi": "Cách tiếp cận sai trên 20 file rất tốn công gỡ."
+      },
+      "B": {
+        "en": "Loses the cross-file design.",
+        "vi": "Mất thiết kế xuyên suốt các file."
+      },
+      "C": {
+        "en": "Wrong directions are cheap to fix at the plan stage.",
+        "vi": "Hướng sai rất rẻ để sửa ở giai đoạn kế hoạch."
+      },
+      "D": {
+        "en": "More reasoning doesn't replace human course correction.",
+        "vi": "Suy luận nhiều hơn không thay thế việc con người sửa hướng."
+      }
+    },
+    "lessonRef": "d3-04-plan-mode-tdd",
+    "sources": [
+      "https://docs.claude.com/en/docs/claude-code/best-practices",
+      "https://docs.claude.com/en/docs/claude-code/iam"
+    ],
+    "reviewedAt": "2026-12-06"
+  },
+  {
+    "id": "d3-q-0017",
+    "domain": "d3",
+    "difficulty": 2,
+    "type": "single",
+    "scenario": {
+      "en": "Claude wrote an implementation and its tests in one go. All tests pass, but a concurrency bug reached staging.",
+      "vi": "Claude viết implementation và test cùng lúc. Mọi test đều pass, nhưng một bug đồng thời vẫn lọt lên staging."
+    },
+    "stem": {
+      "en": "Which workflow change addresses the root cause?",
+      "vi": "Thay đổi quy trình nào xử lý nguyên nhân gốc?"
+    },
+    "options": [
+      {
+        "id": "A",
+        "text": {
+          "en": "Ask Claude to write more tests after implementing.",
+          "vi": "Nhờ Claude viết thêm test sau khi implement."
+        }
+      },
+      {
+        "id": "B",
+        "text": {
+          "en": "Write and commit tests for the required behaviour first (including concurrency), confirm they fail, then implement.",
+          "vi": "Viết và commit test cho hành vi yêu cầu trước (gồm cả đồng thời), xác nhận chúng fail, rồi mới implement."
+        }
+      },
+      {
+        "id": "C",
+        "text": {
+          "en": "Increase coverage thresholds in CI.",
+          "vi": "Tăng ngưỡng coverage trong CI."
+        }
+      },
+      {
+        "id": "D",
+        "text": {
+          "en": "Use a bigger model.",
+          "vi": "Dùng model lớn hơn."
+        }
+      }
+    ],
+    "correct": [
+      "B"
+    ],
+    "explanation": {
+      "A": {
+        "en": "Still tends to test what the code does.",
+        "vi": "Vẫn có xu hướng kiểm tra những gì code đang làm."
+      },
+      "B": {
+        "en": "Tests become a spec rather than a mirror of the code.",
+        "vi": "Test trở thành đặc tả thay vì phản chiếu code."
+      },
+      "C": {
+        "en": "Coverage doesn't ensure the right behaviour is checked.",
+        "vi": "Coverage không đảm bảo kiểm tra đúng hành vi."
+      },
+      "D": {
+        "en": "Doesn't change the workflow flaw.",
+        "vi": "Không thay đổi lỗ hổng quy trình."
+      }
+    },
+    "lessonRef": "d3-04-plan-mode-tdd",
+    "sources": [
+      "https://docs.claude.com/en/docs/claude-code/best-practices"
+    ],
+    "reviewedAt": "2026-12-06"
+  },
+  {
+    "id": "d3-q-0018",
+    "domain": "d3",
+    "difficulty": 2,
+    "type": "single",
+    "scenario": {
+      "en": "During a TDD task, Claude loosened an assertion in a committed test so its implementation would pass.",
+      "vi": "Trong một tác vụ TDD, Claude nới một assertion trong test đã commit để implementation của nó pass."
+    },
+    "stem": {
+      "en": "What is the most reliable prevention?",
+      "vi": "Cách phòng ngừa chắc chắn nhất là gì?"
+    },
+    "options": [
+      {
+        "id": "A",
+        "text": {
+          "en": "A PreToolUse hook that blocks edits to test files during implementation, telling Claude to stop and explain if a test seems wrong.",
+          "vi": "PreToolUse hook chặn sửa file test trong lúc implement, bảo Claude dừng và giải thích nếu thấy test sai."
+        }
+      },
+      {
+        "id": "B",
+        "text": {
+          "en": "Tell Claude \"don't modify tests\" in the prompt.",
+          "vi": "Dặn Claude \"không sửa test\" trong prompt."
+        }
+      },
+      {
+        "id": "C",
+        "text": {
+          "en": "Delete the test file after committing it.",
+          "vi": "Xoá file test sau khi commit."
+        }
+      },
+      {
+        "id": "D",
+        "text": {
+          "en": "Review only the implementation diff.",
+          "vi": "Chỉ review diff của implementation."
+        }
+      }
+    ],
+    "correct": [
+      "A"
+    ],
+    "explanation": {
+      "A": {
+        "en": "Deterministic, with a clear escape path.",
+        "vi": "Chắc chắn, có lối thoát rõ ràng."
+      },
+      "B": {
+        "en": "Helpful but not enforced.",
+        "vi": "Hữu ích nhưng không được thực thi."
+      },
+      "C": {
+        "en": "Then nothing can be run.",
+        "vi": "Khi đó không còn gì để chạy."
+      },
+      "D": {
+        "en": "Misses test changes entirely.",
+        "vi": "Bỏ sót hoàn toàn thay đổi ở test."
+      }
+    },
+    "lessonRef": "d3-04-plan-mode-tdd",
+    "sources": [
+      "https://docs.claude.com/en/docs/claude-code/best-practices"
+    ],
+    "reviewedAt": "2026-12-06"
+  },
+  {
+    "id": "d3-q-0019",
+    "domain": "d3",
+    "difficulty": 1,
+    "type": "single",
+    "scenario": {
+      "en": "A developer needs Claude to fix a typo in an error message in one file.",
+      "vi": "Một developer cần Claude sửa lỗi chính tả trong một thông báo lỗi ở một file."
+    },
+    "stem": {
+      "en": "What is the appropriate workflow?",
+      "vi": "Quy trình phù hợp là gì?"
+    },
+    "options": [
+      {
+        "id": "A",
+        "text": {
+          "en": "Plan mode, then a written plan, then implementation.",
+          "vi": "Plan mode, rồi kế hoạch viết, rồi implement."
+        }
+      },
+      {
+        "id": "B",
+        "text": {
+          "en": "Write a failing test for the typo first.",
+          "vi": "Viết test fail cho lỗi chính tả trước."
+        }
+      },
+      {
+        "id": "C",
+        "text": {
+          "en": "Delegate it to a subagent.",
+          "vi": "Giao cho một subagent."
+        }
+      },
+      {
+        "id": "D",
+        "text": {
+          "en": "Ask for the fix directly and run the relevant tests; plan mode adds no value here.",
+          "vi": "Yêu cầu sửa trực tiếp và chạy test liên quan; plan mode không thêm giá trị ở đây."
+        }
+      }
+    ],
+    "correct": [
+      "D"
+    ],
+    "explanation": {
+      "A": {
+        "en": "Unnecessary ceremony.",
+        "vi": "Thủ tục không cần thiết."
+      },
+      "B": {
+        "en": "Disproportionate for a string fix.",
+        "vi": "Không cân xứng với việc sửa một chuỗi."
+      },
+      "C": {
+        "en": "Adds overhead for a trivial task.",
+        "vi": "Thêm chi phí cho một việc tầm thường."
+      },
+      "D": {
+        "en": "Planning overhead outweighs the benefit for small, clear changes.",
+        "vi": "Chi phí lập kế hoạch lớn hơn lợi ích với thay đổi nhỏ, rõ ràng."
+      }
+    },
+    "lessonRef": "d3-04-plan-mode-tdd",
+    "sources": [
+      "https://docs.claude.com/en/docs/claude-code/best-practices"
+    ],
+    "reviewedAt": "2026-12-06"
+  },
+  {
+    "id": "d3-q-0020",
+    "domain": "d3",
+    "difficulty": 3,
+    "type": "single",
+    "scenario": {
+      "en": "Claude's plan for rate limiting proposes Redis. The team already runs a Postgres-based counter used by two services.",
+      "vi": "Kế hoạch rate limit của Claude đề xuất Redis. Team đã có bộ đếm dựa trên Postgres được hai service dùng."
+    },
+    "stem": {
+      "en": "What should the developer do?",
+      "vi": "Developer nên làm gì?"
+    },
+    "options": [
+      {
+        "id": "A",
+        "text": {
+          "en": "Approve and fix it in code review later.",
+          "vi": "Duyệt rồi sửa trong code review sau."
+        }
+      },
+      {
+        "id": "B",
+        "text": {
+          "en": "Approve; Claude will discover the counter itself.",
+          "vi": "Duyệt; Claude sẽ tự phát hiện bộ đếm."
+        }
+      },
+      {
+        "id": "C",
+        "text": {
+          "en": "Abandon plan mode and implement manually.",
+          "vi": "Bỏ plan mode và tự implement."
+        }
+      },
+      {
+        "id": "D",
+        "text": {
+          "en": "Correct the plan before approving (reuse the Postgres counter) and have Claude update the plan's files and risks.",
+          "vi": "Sửa kế hoạch trước khi duyệt (dùng lại bộ đếm Postgres) và để Claude cập nhật danh sách file và rủi ro."
+        }
+      }
+    ],
+    "correct": [
+      "D"
+    ],
+    "explanation": {
+      "A": {
+        "en": "Wastes the implementation effort.",
+        "vi": "Lãng phí công implement."
+      },
+      "B": {
+        "en": "It already missed it during exploration.",
+        "vi": "Nó đã bỏ sót trong lúc khám phá."
+      },
+      "C": {
+        "en": "Overreacts to a correctable plan.",
+        "vi": "Phản ứng thái quá với một kế hoạch có thể sửa."
+      },
+      "D": {
+        "en": "Plan review is exactly where this course correction is cheapest.",
+        "vi": "Review kế hoạch chính là nơi sửa hướng rẻ nhất."
+      }
+    },
+    "lessonRef": "d3-04-plan-mode-tdd",
+    "sources": [
+      "https://docs.claude.com/en/docs/claude-code/best-practices",
+      "https://docs.claude.com/en/docs/claude-code/common-workflows"
+    ],
+    "reviewedAt": "2026-12-06"
+  }
+]

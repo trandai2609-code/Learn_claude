@@ -1,0 +1,352 @@
+[
+  {
+    "id": "d2-q-0006",
+    "domain": "d2",
+    "difficulty": 2,
+    "type": "single",
+    "scenario": {
+      "en": "search_orders returns is_error: true when no orders match the email. The agent then apologises for a \"system problem\".",
+      "vi": "search_orders trả is_error: true khi không có đơn nào khớp email. Agent sau đó xin lỗi vì \"sự cố hệ thống\"."
+    },
+    "stem": {
+      "en": "How should the tool report this case?",
+      "vi": "Tool nên báo trường hợp này thế nào?"
+    },
+    "options": [
+      {
+        "id": "A",
+        "text": {
+          "en": "Keep is_error but change the message to \"no orders\".",
+          "vi": "Giữ is_error nhưng đổi thông điệp thành \"không có đơn\"."
+        }
+      },
+      {
+        "id": "B",
+        "text": {
+          "en": "Return nothing so the model moves on.",
+          "vi": "Không trả gì để model đi tiếp."
+        }
+      },
+      {
+        "id": "C",
+        "text": {
+          "en": "Return a successful result with an empty list and a hint to ask for another identifier.",
+          "vi": "Trả kết quả thành công với danh sách rỗng và gợi ý hỏi thông tin nhận dạng khác."
+        }
+      },
+      {
+        "id": "D",
+        "text": {
+          "en": "Throw an exception so the orchestrator can escalate.",
+          "vi": "Ném exception để orchestrator escalate."
+        }
+      }
+    ],
+    "correct": [
+      "C"
+    ],
+    "explanation": {
+      "A": {
+        "en": "is_error still signals a failure, nudging the model to apologise or retry.",
+        "vi": "is_error vẫn báo hiệu thất bại, khiến model xin lỗi hoặc thử lại."
+      },
+      "B": {
+        "en": "Every tool_use needs a matching tool_result.",
+        "vi": "Mọi tool_use đều cần tool_result tương ứng."
+      },
+      "C": {
+        "en": "A valid empty query is a success; context tells the model what to ask next.",
+        "vi": "Truy vấn hợp lệ mà rỗng là thành công; ngữ cảnh cho model biết nên hỏi gì tiếp."
+      },
+      "D": {
+        "en": "Nothing is broken; escalation wastes staff time.",
+        "vi": "Không có gì hỏng; escalate làm tốn thời gian nhân viên."
+      }
+    },
+    "lessonRef": "d2-02-tool-errors",
+    "sources": [
+      "https://docs.claude.com/en/docs/agents-and-tools/tool-use/implement-tool-use"
+    ],
+    "reviewedAt": "2026-12-06"
+  },
+  {
+    "id": "d2-q-0007",
+    "domain": "d2",
+    "difficulty": 2,
+    "type": "single",
+    "scenario": {
+      "en": "The carrier API intermittently returns 503. Currently the tool returns \"error\" and the agent calls it again up to 9 times per turn.",
+      "vi": "API hãng vận chuyển thỉnh thoảng trả 503. Hiện tool trả \"error\" và agent gọi lại tới 9 lần mỗi lượt."
+    },
+    "stem": {
+      "en": "Where should retries for this error live?",
+      "vi": "Việc retry cho lỗi này nên đặt ở đâu?"
+    },
+    "options": [
+      {
+        "id": "A",
+        "text": {
+          "en": "In the agent: instruct it to retry up to 3 times.",
+          "vi": "Ở agent: hướng dẫn nó thử lại tối đa 3 lần."
+        }
+      },
+      {
+        "id": "B",
+        "text": {
+          "en": "In the tool handler: bounded retries with backoff and jitter, then a structured error with retryable status and next step.",
+          "vi": "Trong handler của tool: retry có giới hạn với backoff và jitter, sau đó trả lỗi có cấu trúc kèm trạng thái retryable và bước tiếp theo."
+        }
+      },
+      {
+        "id": "C",
+        "text": {
+          "en": "Nowhere; tell the customer immediately.",
+          "vi": "Không retry; báo khách ngay."
+        }
+      },
+      {
+        "id": "D",
+        "text": {
+          "en": "In the client SDK by raising max_retries for the Claude API.",
+          "vi": "Trong SDK bằng cách tăng max_retries cho Claude API."
+        }
+      }
+    ],
+    "correct": [
+      "B"
+    ],
+    "explanation": {
+      "A": {
+        "en": "Uses expensive model turns as a retry loop and is not deterministic.",
+        "vi": "Dùng lượt model đắt tiền làm vòng retry và không xác định."
+      },
+      "B": {
+        "en": "Transient failures are handled cheaply near the source; the model only decides what to tell the customer.",
+        "vi": "Lỗi tạm thời được xử lý rẻ, gần nguồn; model chỉ quyết định nói gì với khách."
+      },
+      "C": {
+        "en": "Many 503s recover within seconds; one short retry improves outcomes.",
+        "vi": "Nhiều lỗi 503 tự hồi phục trong vài giây; retry ngắn cải thiện kết quả."
+      },
+      "D": {
+        "en": "That retries calls to Claude, not to the carrier.",
+        "vi": "Cái đó retry lời gọi tới Claude, không phải tới hãng vận chuyển."
+      }
+    },
+    "lessonRef": "d2-02-tool-errors",
+    "sources": [
+      "https://docs.claude.com/en/docs/agents-and-tools/tool-use/implement-tool-use"
+    ],
+    "reviewedAt": "2026-12-06"
+  },
+  {
+    "id": "d2-q-0008",
+    "domain": "d2",
+    "difficulty": 2,
+    "type": "single",
+    "scenario": {
+      "en": "issue_refund fails because the order was already refunded. The agent retries with a smaller amount.",
+      "vi": "issue_refund thất bại vì đơn đã được hoàn tiền. Agent thử lại với số tiền nhỏ hơn."
+    },
+    "stem": {
+      "en": "What should the error result communicate?",
+      "vi": "Kết quả lỗi nên truyền đạt điều gì?"
+    },
+    "options": [
+      {
+        "id": "A",
+        "text": {
+          "en": "A BUSINESS_RULE category, retryable: false, the reason, and the alternative (explain the prior refund or escalate).",
+          "vi": "Category BUSINESS_RULE, retryable: false, lý do, và phương án thay thế (giải thích lần hoàn trước hoặc escalate)."
+        }
+      },
+      {
+        "id": "B",
+        "text": {
+          "en": "A generic failure so the model doesn't learn internal rules.",
+          "vi": "Lỗi chung chung để model không biết luật nội bộ."
+        }
+      },
+      {
+        "id": "C",
+        "text": {
+          "en": "The full stack trace for transparency.",
+          "vi": "Nguyên stack trace cho minh bạch."
+        }
+      },
+      {
+        "id": "D",
+        "text": {
+          "en": "retryable: true so the model can try again later.",
+          "vi": "retryable: true để model thử lại sau."
+        }
+      }
+    ],
+    "correct": [
+      "A"
+    ],
+    "explanation": {
+      "A": {
+        "en": "Marking it non-retryable with a reason and alternative stops attempts to work around the rule.",
+        "vi": "Đánh dấu không thể retry kèm lý do và phương án thay thế giúp ngăn việc lách luật."
+      },
+      "B": {
+        "en": "A vague error invites retries with varied parameters.",
+        "vi": "Lỗi mơ hồ khuyến khích thử lại với tham số khác."
+      },
+      "C": {
+        "en": "Leaks internals and doesn't tell the model what to do.",
+        "vi": "Lộ chi tiết nội bộ và không cho model biết phải làm gì."
+      },
+      "D": {
+        "en": "The rule won't change on retry.",
+        "vi": "Thử lại thì luật cũng không đổi."
+      }
+    },
+    "lessonRef": "d2-02-tool-errors",
+    "sources": [
+      "https://www.anthropic.com/engineering/writing-tools-for-agents"
+    ],
+    "reviewedAt": "2026-12-06"
+  },
+  {
+    "id": "d2-q-0009",
+    "domain": "d2",
+    "difficulty": 3,
+    "type": "single",
+    "scenario": {
+      "en": "In one turn the model calls get_order, get_shipment and get_payment in parallel. get_shipment times out after retries. The developer sends back only the two successful tool_result blocks.",
+      "vi": "Trong một lượt, model gọi song song get_order, get_shipment và get_payment. get_shipment timeout sau khi đã retry. Lập trình viên chỉ gửi lại hai khối tool_result thành công."
+    },
+    "stem": {
+      "en": "What is wrong, and what is the fix?",
+      "vi": "Sai ở đâu, và cách sửa là gì?"
+    },
+    "options": [
+      {
+        "id": "A",
+        "text": {
+          "en": "Nothing; omitting a failed result is fine.",
+          "vi": "Không sai; bỏ kết quả lỗi là được."
+        }
+      },
+      {
+        "id": "B",
+        "text": {
+          "en": "Send each result in its own user message so the failure is isolated.",
+          "vi": "Gửi mỗi kết quả trong một message user riêng để cô lập lỗi."
+        }
+      },
+      {
+        "id": "C",
+        "text": {
+          "en": "Disable parallel tool use so failures can't overlap.",
+          "vi": "Tắt gọi tool song song để lỗi không chồng nhau."
+        }
+      },
+      {
+        "id": "D",
+        "text": {
+          "en": "Every tool_use needs a tool_result; return all three in a single user message, the failed one with is_error: true.",
+          "vi": "Mọi tool_use cần tool_result; trả cả ba trong một message user, cái lỗi có is_error: true."
+        }
+      }
+    ],
+    "correct": [
+      "D"
+    ],
+    "explanation": {
+      "A": {
+        "en": "The next request fails validation when a tool_use has no matching tool_result.",
+        "vi": "Request tiếp theo sẽ lỗi validate khi một tool_use không có tool_result tương ứng."
+      },
+      "B": {
+        "en": "Splitting results across messages discourages future parallel calls.",
+        "vi": "Tách kết quả ra nhiều message khiến model ít gọi song song về sau."
+      },
+      "C": {
+        "en": "Gives up latency gains to avoid a simple handling rule.",
+        "vi": "Bỏ lợi ích độ trễ chỉ để né một quy tắc xử lý đơn giản."
+      },
+      "D": {
+        "en": "All results, including errors, go back together in one message.",
+        "vi": "Mọi kết quả, kể cả lỗi, được gửi lại cùng nhau trong một message."
+      }
+    },
+    "lessonRef": "d2-02-tool-errors",
+    "sources": [
+      "https://docs.claude.com/en/docs/agents-and-tools/tool-use/implement-tool-use"
+    ],
+    "reviewedAt": "2026-12-06"
+  },
+  {
+    "id": "d2-q-0010",
+    "domain": "d2",
+    "difficulty": 2,
+    "type": "single",
+    "scenario": {
+      "en": "A handler bug throws a NullPointerException. The current wrapper puts the full stack trace into the tool_result, and the agent sometimes quotes table names to customers.",
+      "vi": "Một bug trong handler ném NullPointerException. Wrapper hiện tại đưa nguyên stack trace vào tool_result, và agent đôi khi nhắc tên bảng cho khách."
+    },
+    "stem": {
+      "en": "What is the right handling?",
+      "vi": "Cách xử lý đúng là gì?"
+    },
+    "options": [
+      {
+        "id": "A",
+        "text": {
+          "en": "Tell the model not to repeat technical details.",
+          "vi": "Dặn model không nhắc lại chi tiết kỹ thuật."
+        }
+      },
+      {
+        "id": "B",
+        "text": {
+          "en": "Log the full error server-side and return a normalized is_error result with a next step (apologise and escalate).",
+          "vi": "Log đầy đủ lỗi ở server và trả kết quả is_error đã chuẩn hoá kèm bước tiếp theo (xin lỗi và escalate)."
+        }
+      },
+      {
+        "id": "C",
+        "text": {
+          "en": "Let the exception crash the turn so it gets noticed.",
+          "vi": "Để exception làm sập lượt cho dễ phát hiện."
+        }
+      },
+      {
+        "id": "D",
+        "text": {
+          "en": "Truncate the stack trace to the first line.",
+          "vi": "Cắt stack trace còn dòng đầu."
+        }
+      }
+    ],
+    "correct": [
+      "B"
+    ],
+    "explanation": {
+      "A": {
+        "en": "The details still enter the context; the instruction is probabilistic.",
+        "vi": "Chi tiết vẫn vào ngữ cảnh; chỉ dẫn chỉ mang tính xác suất."
+      },
+      "B": {
+        "en": "Engineers get the detail via logs; the model gets only what it needs to act.",
+        "vi": "Kỹ sư có chi tiết qua log; model chỉ nhận đủ để hành động."
+      },
+      "C": {
+        "en": "Fails the customer; monitoring should catch bugs, not users.",
+        "vi": "Làm hỏng trải nghiệm khách; monitoring mới là nơi bắt bug, không phải người dùng."
+      },
+      "D": {
+        "en": "Still leaks internals and gives no guidance.",
+        "vi": "Vẫn lộ nội bộ và không có hướng dẫn."
+      }
+    },
+    "lessonRef": "d2-02-tool-errors",
+    "sources": [
+      "https://www.anthropic.com/engineering/writing-tools-for-agents"
+    ],
+    "reviewedAt": "2026-12-06"
+  }
+]

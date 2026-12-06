@@ -1,0 +1,353 @@
+[
+  {
+    "id": "d3-q-0006",
+    "domain": "d3",
+    "difficulty": 1,
+    "type": "single",
+    "scenario": {
+      "en": "SQL naming and indexing conventions should apply whenever Claude edits files under db/ but shouldn't consume context when it edits frontend code.",
+      "vi": "Quy ước đặt tên và index SQL cần áp dụng khi Claude sửa file trong db/, nhưng không được tốn ngữ cảnh khi Claude sửa code frontend."
+    },
+    "stem": {
+      "en": "Which mechanism fits best?",
+      "vi": "Cơ chế nào phù hợp nhất?"
+    },
+    "options": [
+      {
+        "id": "A",
+        "text": {
+          "en": "A section in the root CLAUDE.md.",
+          "vi": "Một mục trong CLAUDE.md gốc."
+        }
+      },
+      {
+        "id": "B",
+        "text": {
+          "en": "A PostToolUse hook that prints the conventions.",
+          "vi": "Một PostToolUse hook in ra quy ước."
+        }
+      },
+      {
+        "id": "C",
+        "text": {
+          "en": "A user-level CLAUDE.md on each machine.",
+          "vi": "CLAUDE.md cấp user trên từng máy."
+        }
+      },
+      {
+        "id": "D",
+        "text": {
+          "en": "A .claude/rules file with paths: [\"db/**/*.sql\"].",
+          "vi": "Một file .claude/rules với paths: [\"db/**/*.sql\"]."
+        }
+      }
+    ],
+    "correct": [
+      "D"
+    ],
+    "explanation": {
+      "A": {
+        "en": "Loads in every session regardless of the files touched.",
+        "vi": "Nạp ở mọi phiên bất kể file nào được sửa."
+      },
+      "B": {
+        "en": "Fires after edits, too late to guide them, and adds noise.",
+        "vi": "Chạy sau khi sửa, quá muộn để hướng dẫn, và thêm nhiễu."
+      },
+      "C": {
+        "en": "Not shared and still loads everywhere.",
+        "vi": "Không chia sẻ và vẫn nạp ở mọi nơi."
+      },
+      "D": {
+        "en": "Path-scoped rules apply only when matching files are involved.",
+        "vi": "Rule theo path chỉ áp dụng khi liên quan tới file khớp."
+      }
+    },
+    "lessonRef": "d3-02-rules-commands-skills",
+    "sources": [
+      "https://docs.claude.com/en/docs/claude-code/memory"
+    ],
+    "reviewedAt": "2026-12-06"
+  },
+  {
+    "id": "d3-q-0007",
+    "domain": "d3",
+    "difficulty": 2,
+    "type": "single",
+    "scenario": {
+      "en": "A deploy-staging skill was invoked automatically when a developer only asked which build was running on staging.",
+      "vi": "Skill deploy-staging bị gọi tự động khi developer chỉ hỏi bản nào đang chạy trên staging."
+    },
+    "stem": {
+      "en": "What is the most appropriate fix?",
+      "vi": "Cách sửa phù hợp nhất là gì?"
+    },
+    "options": [
+      {
+        "id": "A",
+        "text": {
+          "en": "Set disable-model-invocation: true so only the user can trigger it with /deploy-staging, and keep allowed-tools narrow.",
+          "vi": "Đặt disable-model-invocation: true để chỉ người dùng kích hoạt bằng /deploy-staging, và giữ allowed-tools hẹp."
+        }
+      },
+      {
+        "id": "B",
+        "text": {
+          "en": "Add \"don't deploy unless asked\" to CLAUDE.md.",
+          "vi": "Thêm \"đừng deploy nếu không được yêu cầu\" vào CLAUDE.md."
+        }
+      },
+      {
+        "id": "C",
+        "text": {
+          "en": "Delete the skill and deploy by hand.",
+          "vi": "Xoá skill và deploy thủ công."
+        }
+      },
+      {
+        "id": "D",
+        "text": {
+          "en": "Rename the skill so it is less likely to match.",
+          "vi": "Đổi tên skill để ít khớp hơn."
+        }
+      }
+    ],
+    "correct": [
+      "A"
+    ],
+    "explanation": {
+      "A": {
+        "en": "Side-effecting actions should require an explicit user trigger.",
+        "vi": "Hành động có side effect nên cần người dùng kích hoạt rõ ràng."
+      },
+      "B": {
+        "en": "Probabilistic; the skill remains auto-invocable.",
+        "vi": "Mang tính xác suất; skill vẫn tự gọi được."
+      },
+      "C": {
+        "en": "Loses a useful, consistent workflow.",
+        "vi": "Mất một quy trình hữu ích và đồng nhất."
+      },
+      "D": {
+        "en": "Still relies on chance matching.",
+        "vi": "Vẫn dựa vào khả năng khớp ngẫu nhiên."
+      }
+    },
+    "lessonRef": "d3-02-rules-commands-skills",
+    "sources": [
+      "https://docs.claude.com/en/docs/claude-code/skills"
+    ],
+    "reviewedAt": "2026-12-06"
+  },
+  {
+    "id": "d3-q-0008",
+    "domain": "d3",
+    "difficulty": 2,
+    "type": "single",
+    "scenario": {
+      "en": "A team has 40 skills. They worry that installing all of them will fill Claude's context at the start of every session.",
+      "vi": "Một team có 40 skill. Họ lo cài hết sẽ làm đầy ngữ cảnh của Claude ở đầu mỗi phiên."
+    },
+    "stem": {
+      "en": "What actually loads at session start?",
+      "vi": "Thực tế thứ gì được nạp khi bắt đầu phiên?"
+    },
+    "options": [
+      {
+        "id": "A",
+        "text": {
+          "en": "The full SKILL.md of every skill.",
+          "vi": "Toàn bộ SKILL.md của mọi skill."
+        }
+      },
+      {
+        "id": "B",
+        "text": {
+          "en": "Each skill's name and description; the body and bundled files load only when a skill is used.",
+          "vi": "Tên và mô tả của mỗi skill; nội dung và file đi kèm chỉ nạp khi skill được dùng."
+        }
+      },
+      {
+        "id": "C",
+        "text": {
+          "en": "Nothing until the user types a slash command.",
+          "vi": "Không gì cả cho tới khi người dùng gõ slash command."
+        }
+      },
+      {
+        "id": "D",
+        "text": {
+          "en": "All bundled scripts, compiled into the system prompt.",
+          "vi": "Mọi script đi kèm, biên dịch vào system prompt."
+        }
+      }
+    ],
+    "correct": [
+      "B"
+    ],
+    "explanation": {
+      "A": {
+        "en": "That's what progressive disclosure avoids.",
+        "vi": "Đó chính là điều progressive disclosure tránh."
+      },
+      "B": {
+        "en": "Progressive disclosure keeps many skills cheap.",
+        "vi": "Progressive disclosure giúp nhiều skill vẫn rẻ."
+      },
+      "C": {
+        "en": "Descriptions are loaded so Claude can choose skills itself.",
+        "vi": "Mô tả được nạp để Claude tự chọn skill."
+      },
+      "D": {
+        "en": "Scripts run when needed; they aren't loaded as context.",
+        "vi": "Script chạy khi cần; không bị nạp làm ngữ cảnh."
+      }
+    },
+    "lessonRef": "d3-02-rules-commands-skills",
+    "sources": [
+      "https://docs.claude.com/en/docs/claude-code/skills"
+    ],
+    "reviewedAt": "2026-12-06"
+  },
+  {
+    "id": "d3-q-0009",
+    "domain": "d3",
+    "difficulty": 2,
+    "type": "single",
+    "scenario": {
+      "en": "A db-migration skill exists, but Claude keeps writing migrations its own way without using it.",
+      "vi": "Đã có skill db-migration, nhưng Claude vẫn tự viết migration theo cách riêng mà không dùng skill."
+    },
+    "stem": {
+      "en": "What should be changed first?",
+      "vi": "Nên thay đổi gì trước?"
+    },
+    "options": [
+      {
+        "id": "A",
+        "text": {
+          "en": "Move the skill's content into CLAUDE.md.",
+          "vi": "Chuyển nội dung skill vào CLAUDE.md."
+        }
+      },
+      {
+        "id": "B",
+        "text": {
+          "en": "Set disable-model-invocation: true.",
+          "vi": "Đặt disable-model-invocation: true."
+        }
+      },
+      {
+        "id": "C",
+        "text": {
+          "en": "Rewrite the skill's description to state what it does and when to use it, using the words developers actually say.",
+          "vi": "Viết lại description của skill nêu rõ làm gì và khi nào dùng, dùng đúng từ developer hay nói."
+        }
+      },
+      {
+        "id": "D",
+        "text": {
+          "en": "Add more steps to the skill body.",
+          "vi": "Thêm bước vào nội dung skill."
+        }
+      }
+    ],
+    "correct": [
+      "C"
+    ],
+    "explanation": {
+      "A": {
+        "en": "Pays the context cost in every session.",
+        "vi": "Trả chi phí ngữ cảnh ở mọi phiên."
+      },
+      "B": {
+        "en": "Prevents Claude from invoking it at all.",
+        "vi": "Ngăn Claude gọi skill hoàn toàn."
+      },
+      "C": {
+        "en": "Claude chooses skills from their descriptions.",
+        "vi": "Claude chọn skill dựa trên description."
+      },
+      "D": {
+        "en": "The body isn't read until the skill is chosen.",
+        "vi": "Nội dung chưa được đọc cho tới khi skill được chọn."
+      }
+    },
+    "lessonRef": "d3-02-rules-commands-skills",
+    "sources": [
+      "https://docs.claude.com/en/docs/claude-code/skills"
+    ],
+    "reviewedAt": "2026-12-06"
+  },
+  {
+    "id": "d3-q-0010",
+    "domain": "d3",
+    "difficulty": 3,
+    "type": "single",
+    "scenario": {
+      "en": "Developers share a \"release notes\" prompt through Slack. Results vary, and the prompt sometimes makes Claude create git tags.",
+      "vi": "Developer chia sẻ prompt \"release notes\" qua Slack. Kết quả không đồng nhất, và đôi khi prompt khiến Claude tạo git tag."
+    },
+    "stem": {
+      "en": "Which design is best?",
+      "vi": "Thiết kế nào tốt nhất?"
+    },
+    "options": [
+      {
+        "id": "A",
+        "text": {
+          "en": "A committed /release-notes skill, manual-only, whose allowed-tools permit only read commands such as git log and gh pr view.",
+          "vi": "Một skill /release-notes được commit, chỉ gọi thủ công, với allowed-tools chỉ cho lệnh đọc như git log và gh pr view."
+        }
+      },
+      {
+        "id": "B",
+        "text": {
+          "en": "Pin the Slack message.",
+          "vi": "Ghim tin nhắn Slack."
+        }
+      },
+      {
+        "id": "C",
+        "text": {
+          "en": "Put the prompt in ~/.claude/CLAUDE.md on everyone's machine.",
+          "vi": "Đặt prompt vào ~/.claude/CLAUDE.md trên máy mọi người."
+        }
+      },
+      {
+        "id": "D",
+        "text": {
+          "en": "A model-invoked skill with full Bash access.",
+          "vi": "Một skill model-invoked có toàn quyền Bash."
+        }
+      }
+    ],
+    "correct": [
+      "A"
+    ],
+    "explanation": {
+      "A": {
+        "en": "Versioned, consistent and limited to read-only actions.",
+        "vi": "Có version, đồng nhất và giới hạn ở thao tác chỉ đọc."
+      },
+      "B": {
+        "en": "Still copy-pasted and unversioned.",
+        "vi": "Vẫn copy-paste và không có version."
+      },
+      "C": {
+        "en": "Drifts per person and loads every session.",
+        "vi": "Lệch theo từng người và nạp ở mọi phiên."
+      },
+      "D": {
+        "en": "Can trigger unexpectedly and can still create tags.",
+        "vi": "Có thể bị gọi bất ngờ và vẫn tạo được tag."
+      }
+    },
+    "lessonRef": "d3-02-rules-commands-skills",
+    "sources": [
+      "https://docs.claude.com/en/docs/claude-code/skills",
+      "https://docs.claude.com/en/docs/claude-code/slash-commands"
+    ],
+    "reviewedAt": "2026-12-06"
+  }
+]

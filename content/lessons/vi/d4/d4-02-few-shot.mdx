@@ -1,0 +1,206 @@
+---
+id: d4-02-few-shot
+domain: d4
+title: "Few-shot cho ca biên"
+summary: "Ví dụ là cách nhanh nhất để truyền đạt phán đoán ở ca mơ hồ mà quy tắc khó diễn đạt. Chọn ít ví dụ, đa dạng, lấy từ lỗi thật, đúng định dạng đầu ra — và kiểm chứng bằng eval rằng chúng giúp chứ không hại."
+minutes: 18
+level: senior
+project: invoice-extract
+sources:
+  - https://docs.claude.com/en/docs/build-with-claude/prompt-engineering/multishot-prompting
+  - https://docs.claude.com/en/docs/build-with-claude/prompt-engineering/claude-prompting-best-practices
+  - https://docs.claude.com/en/docs/build-with-claude/prompt-caching
+reviewedAt: 2026-12-06
+---
+
+<Section id="tldr">
+
+<TLDR>
+
+- Quy tắc nói **cái gì**; ví dụ cho thấy **áp dụng thế nào** ở ca mơ hồ (credit note, hoá đơn đa tiền tệ, giá đã gồm VAT hay chưa).
+- **3–5 ví dụ đa dạng**, bọc trong thẻ `<example>`, đúng định dạng đầu ra thật. Model bắt chước **mọi thứ** trong ví dụ — kể cả đặc điểm bề mặt bạn không chủ ý.
+- Lấy ví dụ từ **lỗi thật trong eval**, mỗi ví dụ dạy một điểm; thêm lời giải thích ngắn cho ca khó.
+- Ví dụ nằm trong phần prompt ổn định → **cache được**. Mỗi thay đổi bộ ví dụ phải chạy lại eval.
+
+</TLDR>
+
+</Section>
+
+<Section id="problem">
+
+<ProjectCase>
+
+Sau khi có tiêu chí tường minh, InvoiceExtract vẫn sai ở ba nhóm:
+
+1. **Credit note** (giấy báo có) được trích xuất với số tiền dương → sổ sách ghi tăng công nợ thay vì giảm.
+2. Hoá đơn ghi "Đơn giá (đã gồm VAT)" → model cộng thêm VAT lần nữa.
+3. Team thêm 12 ví dụ, tất cả là hoá đơn của cùng một nhà cung cấp lớn → model bắt đầu **điền tên nhà cung cấp đó** cho hoá đơn thiếu tên.
+
+</ProjectCase>
+
+</Section>
+
+<Section id="model">
+
+**Khi nào dùng ví dụ, khi nào dùng quy tắc:**
+
+| Nhu cầu | Quy tắc | Ví dụ |
+|---|---|---|
+| Định dạng đầu ra chính xác | Schema/structured output | Hỗ trợ thêm |
+| Ranh giới phán đoán ("đã gồm VAT?") | Khó diễn đạt đủ | **Hiệu quả nhất** |
+| Ràng buộc cứng (tổng = dòng + thuế) | Code kiểm tra | Không thay thế được code |
+| Ca hiếm nhưng tốn kém (credit note) | Một dòng quy tắc | Một ví dụ + giải thích |
+
+**Thiết kế bộ ví dụ:**
+
+| Nguyên tắc | Lý do |
+|---|---|
+| Đa dạng nhà cung cấp, bố cục, ngôn ngữ | Tránh model học đặc điểm bề mặt |
+| Mỗi ví dụ dạy một điểm rõ ràng | Dễ biết ví dụ nào đang giúp/hại |
+| Có ví dụ "bình thường" bên cạnh ca biên | Tránh model coi mọi thứ là ca biên |
+| Dữ liệu giả/ẩn danh | Không đưa PII thật vào prompt |
+| Định dạng y hệt đầu ra thật | Model sao chép định dạng ví dụ |
+| Giải thích ngắn ở ca khó | Model hiểu *vì sao*, khái quát tốt hơn |
+
+</Section>
+
+<Section id="tradeoffs">
+
+| Lựa chọn | Lợi | Hại |
+|---|---|---|
+| Zero-shot + tiêu chí | Prompt ngắn | Ca mơ hồ thiếu định hướng |
+| 3–5 ví dụ đa dạng | Cải thiện rõ ca biên | Tốn token (giảm nhờ cache) |
+| Hàng chục ví dụ | Bao phủ rộng | Tốn token, dễ học đặc điểm bề mặt, khó bảo trì |
+| Ví dụ động (chọn theo nhà cung cấp/loại) | Liên quan hơn | Prefix thay đổi → mất cache; cần hệ thống truy xuất |
+| Ví dụ cố định trong system | Cache được | Ít liên quan từng ca |
+
+Mặc định: **bộ ví dụ cố định nhỏ** trong phần được cache; chỉ chuyển sang ví dụ động khi eval cho thấy lợi ích vượt chi phí cache.
+
+</Section>
+
+<Section id="code">
+
+<CodeTabs labels={["TypeScript", "Python (eval)"]}>
+
+```ts
+import Anthropic from "@anthropic-ai/sdk";
+import { readFileSync } from "node:fs";
+import { zodOutputFormat } from "@anthropic-ai/sdk/helpers/zod";
+import { Invoice } from "./schema"; // the same Zod schema used for real output
+
+const client = new Anthropic({ maxRetries: 3 });
+
+type Shot = { teaches: string; input: string; output: unknown; note?: string };
+
+// Curated, versioned file — every shot is validated against the real output schema at startup
+const shots: Shot[] = JSON.parse(readFileSync("prompts/invoice-shots.v7.json", "utf8"));
+for (const s of shots) Invoice.parse(s.output);
+if (new Set(shots.map((s) => s.teaches)).size !== shots.length) throw new Error("each shot must teach one distinct point");
+
+const examples = shots.map((s, i) => `<example index="${i + 1}">
+<invoice>${s.input}</invoice>
+${s.note ? `<why>${s.note}</why>\n` : ""}<output>${JSON.stringify(s.output)}</output>
+</example>`).join("\n");
+
+const SYSTEM = `You extract supplier invoices into the given JSON schema for accounts payable.
+Rules: amounts are integers in minor units; credit notes have negative totals; if prices already include VAT,
+do not add VAT again; unreadable fields are null. Never fill a field from the examples — they show the method, not data.
+
+<examples>
+${examples}
+</examples>`;
+
+export async function extract(invoiceText: string) {
+  const res = await client.messages.parse({
+    model: "claude-opus-5-5",
+    max_tokens: 8192,
+    system: [{ type: "text", text: SYSTEM, cache_control: { type: "ephemeral" } }], // stable prefix: rules + shots
+    output_config: { format: zodOutputFormat(Invoice) },
+    messages: [{ role: "user", content: `<invoice>\n${invoiceText}\n</invoice>` }],
+  });
+  if (res.stop_reason !== "end_turn" || !res.parsed_output) throw new Error(`extract failed: ${res.stop_reason}`);
+  log.info("extract", { cache_read: res.usage.cache_read_input_tokens, input: res.usage.input_tokens });
+  return res.parsed_output;
+}
+```
+
+```python
+"""Compare shot sets on the labeled eval set before shipping a new version."""
+import json
+from statistics import mean
+
+FIELDS = ["vendor_name", "invoice_number", "currency", "total_minor", "tax_minor", "is_credit_note"]
+
+
+def field_accuracy(predicted: list[dict], gold: list[dict]) -> dict[str, float]:
+    return {f: mean(1.0 if p.get(f) == g.get(f) else 0.0 for p, g in zip(predicted, gold)) for f in FIELDS}
+
+
+def leakage_rate(predicted: list[dict], shots: list[dict]) -> float:
+    """How often a value that only appears in the shots shows up in outputs (copying, not extracting)."""
+    shot_vendors = {s["output"]["vendor_name"] for s in shots}
+    gold_vendors = {p.get("vendor_name") for p in predicted}
+    leaked = [p for p in predicted if p.get("vendor_name") in shot_vendors - gold_vendors]
+    return len(leaked) / max(len(predicted), 1)
+
+
+def compare(run_a: str, run_b: str, gold_path: str) -> None:
+    gold = [json.loads(l) for l in open(gold_path, encoding="utf-8")]
+    for name in (run_a, run_b):
+        pred = [json.loads(l) for l in open(name, encoding="utf-8")]
+        acc = field_accuracy(pred, gold)
+        print(name, {k: round(v, 3) for k, v in acc.items()})
+        # Ship only if no field regresses by more than 1 point and credit notes improve
+```
+
+</CodeTabs>
+
+Điểm reviewer senior sẽ hỏi:
+
+- **Mỗi ví dụ được validate bằng chính schema đầu ra** — ví dụ sai định dạng dạy model sai.
+- **Mỗi ví dụ ghi rõ "dạy điểm gì"**, có kiểm tra trùng → bộ ví dụ có chủ đích, dễ bảo trì.
+- **Chỉ dẫn "không điền dữ liệu từ ví dụ"** + đo tỷ lệ rò rỉ trong eval.
+- **Ví dụ nằm trong prefix được cache**, có version (`v7`) và so sánh eval trước khi đổi.
+
+</Section>
+
+<Section id="failures">
+
+| Failure mode | Triệu chứng | Phát hiện bằng | Khắc phục |
+|---|---|---|---|
+| Ví dụ quá giống nhau | Model học đặc điểm bề mặt | Đo rò rỉ giá trị từ ví dụ | Đa dạng nhà cung cấp/bố cục |
+| Rò dữ liệu từ ví dụ | Điền tên/số từ ví dụ | `leakage_rate` | Chỉ dẫn rõ + dữ liệu ví dụ khác biệt |
+| Ví dụ sai định dạng | Output lệch schema | Validate ví dụ khi khởi động | Validate bằng schema thật |
+| Quá nhiều ví dụ | Tốn token, chậm | Theo dõi token | 3–5 ví dụ, mỗi ví dụ một điểm |
+| Đổi ví dụ không kiểm chứng | Hồi quy ở trường khác | Eval theo trường | Chạy eval trước khi đổi version |
+| Ví dụ động phá cache | Chi phí tăng | `cache_read_input_tokens` | Giữ ví dụ cố định ở prefix |
+
+</Section>
+
+<Section id="checklist">
+
+- [ ] 3–5 ví dụ đa dạng, mỗi ví dụ dạy một điểm?
+- [ ] Ví dụ đúng định dạng đầu ra và được validate bằng schema?
+- [ ] Có ví dụ "bình thường" bên cạnh ca biên?
+- [ ] Không có PII thật; có chỉ dẫn không sao chép dữ liệu ví dụ?
+- [ ] Bộ ví dụ có version, nằm trong phần cache, đổi phải qua eval?
+
+</Section>
+
+<Section id="examTips">
+
+<Callout kind="warn" title="Bẫy hay gặp">
+
+- "Model xử lý sai ca mơ hồ dù quy tắc đã rõ" → **few-shot cho ca biên**, có giải thích.
+- "Output sao chép giá trị từ ví dụ / bám đặc điểm của một nhà cung cấp" → ví dụ **thiếu đa dạng**.
+- Few-shot **không thay** kiểm tra bằng code cho ràng buộc cứng.
+
+</Callout>
+
+</Section>
+
+<Section id="quiz">
+
+<Quiz ids={["d4-q-0006", "d4-q-0007", "d4-q-0008", "d4-q-0009", "d4-q-0010"]} />
+
+</Section>

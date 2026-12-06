@@ -1,0 +1,352 @@
+[
+  {
+    "id": "d1-q-0001",
+    "domain": "d1",
+    "difficulty": 2,
+    "type": "single",
+    "scenario": {
+      "en": "TechMart's support agent sometimes replies \"Let me check that order for you\" and then the conversation ends without any lookup. The orchestrator exits the loop as soon as a response contains a text block.",
+      "vi": "Agent hỗ trợ của TechMart đôi khi trả lời \"Để tôi kiểm tra đơn hàng cho bạn\" rồi hội thoại kết thúc mà không tra cứu gì. Orchestrator thoát vòng lặp ngay khi response có một text block."
+    },
+    "stem": {
+      "en": "Which change fixes the root cause?",
+      "vi": "Thay đổi nào xử lý đúng nguyên nhân gốc?"
+    },
+    "options": [
+      {
+        "id": "A",
+        "text": {
+          "en": "Drive the loop from stop_reason: execute tools on \"tool_use\", finish on \"end_turn\", escalate on anything else.",
+          "vi": "Điều khiển vòng lặp bằng stop_reason: chạy tool khi \"tool_use\", kết thúc khi \"end_turn\", escalate với các giá trị khác."
+        }
+      },
+      {
+        "id": "B",
+        "text": {
+          "en": "Exit only when the text block does not end with a phrase like \"let me check\".",
+          "vi": "Chỉ thoát khi text block không kết thúc bằng câu kiểu \"để tôi kiểm tra\"."
+        }
+      },
+      {
+        "id": "C",
+        "text": {
+          "en": "Instruct the model in the system prompt never to write text before calling a tool.",
+          "vi": "Yêu cầu model trong system prompt không bao giờ viết text trước khi gọi tool."
+        }
+      },
+      {
+        "id": "D",
+        "text": {
+          "en": "Always run a fixed three iterations so tools get a chance to execute.",
+          "vi": "Luôn chạy cố định 3 vòng để tool có cơ hội được gọi."
+        }
+      }
+    ],
+    "correct": [
+      "A"
+    ],
+    "explanation": {
+      "A": {
+        "en": "A response can contain text AND tool_use blocks. stop_reason is the structured, deterministic signal for loop control.",
+        "vi": "Một response có thể chứa cả text LẪN tool_use. stop_reason là tín hiệu có cấu trúc, xác định để điều khiển vòng lặp."
+      },
+      "B": {
+        "en": "Pattern-matching natural language is brittle; phrasing varies and will break again.",
+        "vi": "So khớp ngôn ngữ tự nhiên rất mong manh; cách diễn đạt thay đổi và sẽ lại hỏng."
+      },
+      "C": {
+        "en": "Text before a tool call is normal and useful; suppressing it treats the symptom, not the broken loop logic.",
+        "vi": "Text trước khi gọi tool là bình thường và hữu ích; cấm nó chỉ chữa triệu chứng, logic vòng lặp vẫn sai."
+      },
+      "D": {
+        "en": "A fixed count ignores whether the work is finished: it wastes turns on simple requests and truncates complex ones.",
+        "vi": "Số vòng cố định bỏ qua việc tác vụ đã xong hay chưa: lãng phí với yêu cầu đơn giản, cắt ngang yêu cầu phức tạp."
+      }
+    },
+    "lessonRef": "d1-01-agentic-loop",
+    "sources": [
+      "https://docs.claude.com/en/docs/agents-and-tools/tool-use/implement-tool-use"
+    ],
+    "reviewedAt": "2026-12-06"
+  },
+  {
+    "id": "d1-q-0002",
+    "domain": "d1",
+    "difficulty": 3,
+    "type": "single",
+    "scenario": {
+      "en": "TechMart's agent can call issue_refund. Policy: refunds above 5,000,000 VND need human approval. The rule is in the system prompt, yet an audit shows 0.4% of large refunds went through without approval.",
+      "vi": "Agent TechMart có thể gọi issue_refund. Chính sách: hoàn tiền trên 5.000.000đ phải có người duyệt. Quy tắc đã nằm trong system prompt, nhưng kiểm toán cho thấy 0,4% khoản hoàn tiền lớn được thực hiện không qua duyệt."
+    },
+    "stem": {
+      "en": "What is the most effective way to guarantee compliance?",
+      "vi": "Cách hiệu quả nhất để đảm bảo tuân thủ là gì?"
+    },
+    "options": [
+      {
+        "id": "A",
+        "text": {
+          "en": "Repeat the rule in bold at the start and end of the system prompt.",
+          "vi": "Nhắc lại quy tắc in đậm ở đầu và cuối system prompt."
+        }
+      },
+      {
+        "id": "B",
+        "text": {
+          "en": "Check the threshold inside the issue_refund handler and route large amounts to an approval queue.",
+          "vi": "Kiểm tra ngưỡng trong handler của issue_refund và chuyển khoản lớn vào hàng đợi duyệt."
+        }
+      },
+      {
+        "id": "C",
+        "text": {
+          "en": "Add few-shot examples of correctly escalated refunds.",
+          "vi": "Thêm ví dụ few-shot về các ca hoàn tiền được chuyển duyệt đúng."
+        }
+      },
+      {
+        "id": "D",
+        "text": {
+          "en": "Have a second model call review every refund decision before it executes.",
+          "vi": "Dùng một lần gọi model thứ hai để review mọi quyết định hoàn tiền trước khi thực hiện."
+        }
+      }
+    ],
+    "correct": [
+      "B"
+    ],
+    "explanation": {
+      "A": {
+        "en": "Emphasis improves the odds, but prompt compliance is still probabilistic.",
+        "vi": "Nhấn mạnh tăng xác suất tuân thủ, nhưng prompt vẫn mang tính xác suất."
+      },
+      "B": {
+        "en": "Business invariants must be enforced deterministically in code; the model only proposes the call.",
+        "vi": "Bất biến nghiệp vụ phải được kiểm soát xác định bằng code; model chỉ đề xuất lời gọi."
+      },
+      "C": {
+        "en": "Few-shot shapes behaviour but cannot guarantee it.",
+        "vi": "Few-shot định hướng hành vi nhưng không đảm bảo."
+      },
+      "D": {
+        "en": "Adds cost and latency while remaining probabilistic — two probabilistic checks are not a guarantee.",
+        "vi": "Tăng chi phí và độ trễ mà vẫn là xác suất — hai lớp xác suất không tạo thành đảm bảo."
+      }
+    },
+    "lessonRef": "d1-01-agentic-loop",
+    "sources": [
+      "https://docs.claude.com/en/docs/agents-and-tools/tool-use/overview"
+    ],
+    "reviewedAt": "2026-12-06"
+  },
+  {
+    "id": "d1-q-0003",
+    "domain": "d1",
+    "difficulty": 3,
+    "type": "single",
+    "scenario": {
+      "en": "The payments API sometimes takes 30s. After a timeout, the agent called issue_refund again and the customer was refunded twice. Payments supports idempotency keys.",
+      "vi": "API thanh toán đôi khi mất 30 giây. Sau một lần timeout, agent gọi lại issue_refund và khách được hoàn tiền hai lần. Dịch vụ thanh toán có hỗ trợ idempotency key."
+    },
+    "stem": {
+      "en": "Which fix prevents duplicate refunds regardless of who retries?",
+      "vi": "Cách nào ngăn hoàn tiền trùng bất kể ai là bên thử lại?"
+    },
+    "options": [
+      {
+        "id": "A",
+        "text": {
+          "en": "Set the SDK's maxRetries to 0.",
+          "vi": "Đặt maxRetries của SDK về 0."
+        }
+      },
+      {
+        "id": "B",
+        "text": {
+          "en": "Tell the model in the system prompt never to call issue_refund twice.",
+          "vi": "Dặn model trong system prompt không bao giờ gọi issue_refund hai lần."
+        }
+      },
+      {
+        "id": "C",
+        "text": {
+          "en": "Pass a deterministic idempotency key, e.g. conversationId + orderId + \"refund\", to the payments API.",
+          "vi": "Truyền idempotency key xác định, vd. conversationId + orderId + \"refund\", cho API thanh toán."
+        }
+      },
+      {
+        "id": "D",
+        "text": {
+          "en": "Generate a fresh random UUID as the idempotency key on each call.",
+          "vi": "Sinh UUID ngẫu nhiên mới làm idempotency key ở mỗi lần gọi."
+        }
+      }
+    ],
+    "correct": [
+      "C"
+    ],
+    "explanation": {
+      "A": {
+        "en": "SDK retries are for the Claude API call, not the payment; the duplicate came from the model re-issuing the tool call.",
+        "vi": "Retry của SDK áp dụng cho lời gọi Claude API, không phải thanh toán; bản trùng đến từ việc model gọi lại tool."
+      },
+      "B": {
+        "en": "Probabilistic, and the model may legitimately retry after a transient error.",
+        "vi": "Mang tính xác suất, và model có thể thử lại hợp lý sau lỗi tạm thời."
+      },
+      "C": {
+        "en": "A key derived from stable business identifiers makes every retry — by the model, your code or the network — a no-op.",
+        "vi": "Key sinh từ định danh nghiệp vụ ổn định khiến mọi lần thử lại — từ model, code hay mạng — đều vô hại."
+      },
+      "D": {
+        "en": "A new key per call defeats idempotency: every retry looks like a new refund.",
+        "vi": "Key mới mỗi lần làm mất tác dụng idempotency: mỗi lần thử lại trông như một lần hoàn tiền mới."
+      }
+    },
+    "lessonRef": "d1-01-agentic-loop",
+    "sources": [
+      "https://docs.claude.com/en/docs/agents-and-tools/tool-use/implement-tool-use"
+    ],
+    "reviewedAt": "2026-12-06"
+  },
+  {
+    "id": "d1-q-0004",
+    "domain": "d1",
+    "difficulty": 2,
+    "type": "single",
+    "scenario": {
+      "en": "A single response contains three tool_use blocks (order status, shipping ETA, voucher check). The orchestrator runs them one by one and sends each tool_result in its own user message. Latency is high and later turns rarely use parallel calls.",
+      "vi": "Một response chứa ba tool_use (trạng thái đơn, ETA giao hàng, kiểm tra voucher). Orchestrator chạy lần lượt và gửi mỗi tool_result trong một user message riêng. Độ trễ cao và các lượt sau hiếm khi gọi song song."
+    },
+    "stem": {
+      "en": "What should the orchestrator do instead?",
+      "vi": "Orchestrator nên làm gì thay vào đó?"
+    },
+    "options": [
+      {
+        "id": "A",
+        "text": {
+          "en": "Disable parallel tool use so the model only ever asks for one tool.",
+          "vi": "Tắt parallel tool use để model chỉ gọi một tool mỗi lượt."
+        }
+      },
+      {
+        "id": "B",
+        "text": {
+          "en": "Return only the first result and let the model ask again for the rest.",
+          "vi": "Chỉ trả kết quả đầu tiên, để model hỏi lại phần còn lại."
+        }
+      },
+      {
+        "id": "C",
+        "text": {
+          "en": "Merge the three results into one text message without tool_use_ids.",
+          "vi": "Gộp ba kết quả thành một text message không kèm tool_use_id."
+        }
+      },
+      {
+        "id": "D",
+        "text": {
+          "en": "Execute the three tools concurrently and return all three tool_result blocks in ONE user message.",
+          "vi": "Chạy đồng thời ba tool và trả cả ba tool_result trong MỘT user message."
+        }
+      }
+    ],
+    "correct": [
+      "D"
+    ],
+    "explanation": {
+      "A": {
+        "en": "Removes the latency benefit and adds turns; it fixes nothing about the protocol misuse.",
+        "vi": "Mất lợi ích độ trễ và tăng số lượt; không sửa việc dùng sai giao thức."
+      },
+      "B": {
+        "en": "Every tool_use must get a tool_result in the next user message; dropping results breaks the contract.",
+        "vi": "Mỗi tool_use phải có tool_result ở user message kế tiếp; bỏ kết quả là vi phạm hợp đồng."
+      },
+      "C": {
+        "en": "Results must be tool_result blocks keyed by tool_use_id, not free text.",
+        "vi": "Kết quả phải là tool_result gắn tool_use_id, không phải text tự do."
+      },
+      "D": {
+        "en": "Concurrent execution cuts latency; one message with every matching tool_result keeps the protocol correct and preserves parallel calling.",
+        "vi": "Chạy đồng thời giảm độ trễ; một message chứa đủ tool_result tương ứng giữ đúng giao thức và duy trì hành vi gọi song song."
+      }
+    },
+    "lessonRef": "d1-01-agentic-loop",
+    "sources": [
+      "https://docs.claude.com/en/docs/agents-and-tools/tool-use/implement-tool-use"
+    ],
+    "reviewedAt": "2026-12-06"
+  },
+  {
+    "id": "d1-q-0005",
+    "domain": "d1",
+    "difficulty": 3,
+    "type": "single",
+    "scenario": {
+      "en": "When the order service is down, get_order_status returns the string \"error\". Some conversations then run 40+ turns, retrying the same call and burning tokens, before the customer gives up.",
+      "vi": "Khi order service sập, get_order_status trả về chuỗi \"error\". Một số hội thoại sau đó chạy hơn 40 lượt, gọi lại cùng một tool và đốt token, đến khi khách bỏ cuộc."
+    },
+    "stem": {
+      "en": "Which design best fixes this?",
+      "vi": "Thiết kế nào xử lý tốt nhất?"
+    },
+    "options": [
+      {
+        "id": "A",
+        "text": {
+          "en": "Return is_error: true with a classified, actionable message (transient: retry once; permanent: don't retry, escalate), plus a hard turn cap as a backstop.",
+          "vi": "Trả is_error: true kèm thông điệp phân loại, có hướng dẫn (tạm thời: thử lại 1 lần; vĩnh viễn: không thử lại, escalate), cộng giới hạn số lượt làm lưới an toàn."
+        }
+      },
+      {
+        "id": "B",
+        "text": {
+          "en": "Throw the exception up to the HTTP layer and show the customer a 500 page.",
+          "vi": "Ném exception lên tầng HTTP và hiển thị trang lỗi 500 cho khách."
+        }
+      },
+      {
+        "id": "C",
+        "text": {
+          "en": "Return an empty tool_result so the model moves on.",
+          "vi": "Trả tool_result rỗng để model bỏ qua."
+        }
+      },
+      {
+        "id": "D",
+        "text": {
+          "en": "Raise the turn cap to 50 so the model has time to recover.",
+          "vi": "Tăng giới hạn lên 50 lượt để model có thời gian tự phục hồi."
+        }
+      }
+    ],
+    "correct": [
+      "A"
+    ],
+    "explanation": {
+      "A": {
+        "en": "The model can only make a good decision with good error information; the cap bounds cost when it doesn't.",
+        "vi": "Model chỉ quyết định đúng khi có thông tin lỗi tốt; giới hạn lượt chặn chi phí khi điều đó không xảy ra."
+      },
+      "B": {
+        "en": "Turns a recoverable situation into a hard failure; the agent could have apologised or escalated.",
+        "vi": "Biến tình huống có thể xử lý thành lỗi cứng; lẽ ra agent có thể xin lỗi hoặc chuyển nhân viên."
+      },
+      "C": {
+        "en": "An empty result is ambiguous; the model may hallucinate a status or keep retrying.",
+        "vi": "Kết quả rỗng mơ hồ; model có thể bịa trạng thái hoặc tiếp tục thử lại."
+      },
+      "D": {
+        "en": "Treats the symptom and makes the cost problem worse.",
+        "vi": "Chữa triệu chứng và làm vấn đề chi phí tệ hơn."
+      }
+    },
+    "lessonRef": "d1-01-agentic-loop",
+    "sources": [
+      "https://docs.claude.com/en/docs/agents-and-tools/tool-use/implement-tool-use"
+    ],
+    "reviewedAt": "2026-12-06"
+  }
+]

@@ -1,0 +1,248 @@
+---
+id: d4-03-structured-output
+domain: d4
+title: "Structured output with schemas"
+summary: "output_config.format and strict tool use guarantee output that is syntactically valid against a JSON schema — not business-correct. Design schemas that can express \"unknown\", use enums with an escape hatch, and still validate semantics in code."
+minutes: 20
+level: senior
+project: invoice-extract
+sources:
+  - https://docs.claude.com/en/docs/build-with-claude/structured-outputs
+  - https://docs.claude.com/en/docs/agents-and-tools/tool-use/implement-tool-use
+  - https://docs.claude.com/en/api/messages
+reviewedAt: 2026-12-06
+---
+
+<Section id="tldr">
+
+<TLDR>
+
+- **JSON outputs** (`output_config.format` with `json_schema`): the response is valid JSON matching the schema. **Strict tool use** (`strict: true`): tool inputs match the schema. Use JSON outputs when you need *data*, strict tools when you need *actions*.
+- The schema guarantees **syntax**, not **semantics**: totals can still be wrong and dates misread → validate business rules in code.
+- Design for "unknown": fields that are **required but nullable** instead of forcing the model to fill them; enums with an `other` value plus a detail field.
+- Check `stop_reason`: `refusal` or `max_tokens` can yield output that doesn't match the schema. Some constraints (min/max, lengths) aren't supported by the API — the SDK strips them and validates client-side.
+
+</TLDR>
+
+</Section>
+
+<Section id="problem">
+
+<ProjectCase>
+
+The first version of InvoiceExtract asked for "JSON" in the prompt, then ran `JSON.parse`:
+
+1. 0.8% of responses had extra text before the JSON → parse errors, jobs stopping midway.
+2. The schema required `due_date: string` → invoices with no due date got an **invented date**.
+3. `category` was free text → 140 variants ("IT", "it services", "Dịch vụ CNTT"...), reports couldn't aggregate.
+4. After switching to structured outputs, the team **dropped validation entirely** — wrong totals still reached the ledger.
+
+</ProjectCase>
+
+</Section>
+
+<Section id="model">
+
+**Choosing the mechanism:**
+
+| Mechanism | Guarantees | Use when |
+|---|---|---|
+| Prompt instruction only | Nothing | Never for pipelines |
+| `output_config.format` (JSON outputs) | The response is schema-valid JSON | Extraction, classification — you need data |
+| `strict: true` on a tool | Tool input matches the schema | Agents calling actions with valid parameters |
+| Both | Valid tool calls + a schema-valid final answer | Agents that use tools and then return structured results |
+
+**Schema design for real data:**
+
+| Problem | Design |
+|---|---|
+| A field may not exist | Required + `null` allowed (`anyOf` with null) — the model must *decide* presence, not skip it |
+| Categorical values | Closed `enum` + `other` + an `other_detail` field |
+| Money | Integer minor units + a `currency` enum (ISO 4217) |
+| Dates | `format: "date"` |
+| Potentially huge arrays | Limit in the prompt and check in code |
+| Traceability | A `source_quote` field for key values |
+
+**Limits to remember:** no recursive schemas, numeric constraints (`minimum`/`maximum`) or string lengths; every object needs `additionalProperties: false`. Not combinable with **citations** (400 error). New schemas have a one-time compilation latency, then they're cached.
+
+</Section>
+
+<Section id="tradeoffs">
+
+| Option | Pros | Cons |
+|---|---|---|
+| Required, non-nullable fields | Always a value | Forces invention when absent |
+| Required + nullable | Correctly expresses "absent" | Downstream code must handle null |
+| Optional fields | Flexible | Can't tell "absent" from "forgot to extract" |
+| Closed enums | Aggregatable reports | New values forced into wrong buckets → add `other` |
+| Very detailed schemas | Rich data | More places to be wrong, more output tokens |
+| Semantic validation in code | Catches business errors | Rules to write and maintain |
+
+</Section>
+
+<Section id="code">
+
+<CodeTabs labels={["TypeScript", "Python"]}>
+
+```ts
+import Anthropic from "@anthropic-ai/sdk";
+import { z } from "zod";
+import { zodOutputFormat } from "@anthropic-ai/sdk/helpers/zod";
+
+const client = new Anthropic({ maxRetries: 3 });
+
+export const Invoice = z.object({
+  vendor_name: z.string().nullable(),
+  invoice_number: z.string().nullable(),
+  issue_date: z.string().date().nullable(),
+  due_date: z.string().date().nullable(), // null when the invoice has no due date — never invent one
+  currency: z.enum(["VND", "USD", "EUR", "JPY"]),
+  category: z.enum(["IT_SERVICES", "LOGISTICS", "OFFICE", "MARKETING", "OTHER"]),
+  category_other_detail: z.string().nullable(),
+  is_credit_note: z.boolean(),
+  line_items: z.array(z.object({
+    description: z.string(),
+    quantity: z.number(),
+    unit_price_minor: z.number().int(),
+    amount_minor: z.number().int(),
+  })),
+  tax_minor: z.number().int().nullable(),
+  total_minor: z.number().int(),
+  total_source_quote: z.string(), // exact text where the total was read
+});
+export type Invoice = z.infer<typeof Invoice>;
+
+export type Extraction =
+  | { ok: true; invoice: Invoice; warnings: string[] }
+  | { ok: false; reason: "REFUSED" | "TRUNCATED" | "SCHEMA" | "BUSINESS_RULES"; detail: string };
+
+export async function extractInvoice(text: string): Promise<Extraction> {
+  const res = await client.messages.parse({
+    model: "claude-opus-5-5",
+    max_tokens: 16000,
+    output_config: { format: zodOutputFormat(Invoice) },
+    messages: [{ role: "user", content: `Extract this invoice. Use null for anything not present.\n<invoice>\n${text}\n</invoice>` }],
+  });
+  if (res.stop_reason === "refusal") return { ok: false, reason: "REFUSED", detail: res._request_id ?? "" };
+  if (res.stop_reason === "max_tokens") return { ok: false, reason: "TRUNCATED", detail: "raise max_tokens or split the document" };
+  if (!res.parsed_output) return { ok: false, reason: "SCHEMA", detail: "parsed_output is null" };
+
+  const inv = res.parsed_output;
+  const errors = businessErrors(inv, text);
+  if (errors.length) return { ok: false, reason: "BUSINESS_RULES", detail: errors.join("; ") };
+  return { ok: true, invoice: inv, warnings: inv.due_date ? [] : ["no due date on invoice"] };
+}
+
+// Syntax is guaranteed by the schema; semantics are checked here
+function businessErrors(inv: Invoice, source: string): string[] {
+  const errs: string[] = [];
+  const lines = inv.line_items.reduce((s, l) => s + l.amount_minor, 0);
+  if (Math.abs(lines + (inv.tax_minor ?? 0) - inv.total_minor) > 1000) errs.push("lines + tax != total");
+  if (inv.is_credit_note !== inv.total_minor < 0) errs.push("credit note sign mismatch");
+  if (inv.category === "OTHER" && !inv.category_other_detail) errs.push("OTHER without detail");
+  if (!source.includes(inv.total_source_quote)) errs.push("total quote not found in source");
+  if (inv.issue_date && inv.due_date && inv.due_date < inv.issue_date) errs.push("due date before issue date");
+  return errs;
+}
+```
+
+```python
+from datetime import date
+from typing import Literal
+
+import anthropic
+from pydantic import BaseModel
+
+client = anthropic.Anthropic(max_retries=3)
+
+
+class LineItem(BaseModel):
+    description: str
+    quantity: float
+    unit_price_minor: int
+    amount_minor: int
+
+
+class Invoice(BaseModel):
+    vendor_name: str | None
+    invoice_number: str | None
+    issue_date: date | None
+    due_date: date | None  # null when absent — never invented
+    currency: Literal["VND", "USD", "EUR", "JPY"]
+    category: Literal["IT_SERVICES", "LOGISTICS", "OFFICE", "MARKETING", "OTHER"]
+    category_other_detail: str | None
+    is_credit_note: bool
+    line_items: list[LineItem]
+    tax_minor: int | None
+    total_minor: int
+    total_source_quote: str
+
+
+def extract_invoice(text: str) -> Invoice:
+    res = client.messages.parse(
+        model="claude-opus-5-5",
+        max_tokens=16000,
+        output_format=Invoice,  # SDK helper for output_config.format
+        messages=[{"role": "user", "content": f"Extract this invoice. Use null for anything not present.\n<invoice>\n{text}\n</invoice>"}],
+    )
+    if res.stop_reason in ("refusal", "max_tokens") or res.parsed_output is None:
+        raise ExtractionError(res.stop_reason, request_id=res._request_id)
+    inv = res.parsed_output
+    lines = sum(l.amount_minor for l in inv.line_items)
+    if abs(lines + (inv.tax_minor or 0) - inv.total_minor) > 1000:
+        raise BusinessRuleError("lines + tax != total", invoice=inv)
+    if inv.is_credit_note != (inv.total_minor < 0):
+        raise BusinessRuleError("credit note sign mismatch", invoice=inv)
+    return inv
+```
+
+</CodeTabs>
+
+What a senior reviewer will ask:
+
+- **Nullable instead of invented**: `due_date` may be null, with a warning to the user.
+- **Failures are classified** (`REFUSED`, `TRUNCATED`, `SCHEMA`, `BUSINESS_RULES`) → each has its own handling (retry, split the document, route to a human).
+- **Business rules live in code**: totals, credit-note sign, `OTHER` needs a detail, quotes must exist.
+
+</Section>
+
+<Section id="failures">
+
+| Failure mode | Symptom | Detected by | Mitigation |
+|---|---|---|---|
+| JSON via the prompt | Random parse errors | Parse error rate | `output_config.format` |
+| Required, non-nullable fields | Invented values | Comparison with documents | Nullable + warnings |
+| Free text for categories | Hundreds of variants | Distinct value counts | Enum + `other` + detail |
+| Trusting schema = correct | Wrong numbers in the system | Reconciliation | Business validation in code |
+| Ignoring `stop_reason` | Truncated/non-matching output | Downstream errors | Handle `refusal`, `max_tokens` |
+| Combining with citations | 400 errors | API error logs | Pick one: citations or JSON outputs |
+
+</Section>
+
+<Section id="checklist">
+
+- [ ] Using `output_config.format`/strict tools instead of asking for JSON in the prompt?
+- [ ] Are fields that may be absent required + nullable?
+- [ ] Do categories use an enum with `other` + detail?
+- [ ] Is `stop_reason` checked before using the output?
+- [ ] Are business rules validated in code?
+
+</Section>
+
+<Section id="examTips">
+
+<Callout kind="warn" title="Common traps">
+
+- "Guarantee the output always parses" → **structured outputs** (`output_config.format` or `strict: true`), not "insist in the prompt".
+- "The model invents values for absent fields" → **allow null**; don't force a value.
+- Structured output does **not** guarantee business correctness — validation is still needed.
+
+</Callout>
+
+</Section>
+
+<Section id="quiz">
+
+<Quiz ids={["d4-q-0011", "d4-q-0012", "d4-q-0013", "d4-q-0014", "d4-q-0015"]} />
+
+</Section>

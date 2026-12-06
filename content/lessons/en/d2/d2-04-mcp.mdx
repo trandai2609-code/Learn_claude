@@ -1,0 +1,247 @@
+---
+id: d2-04-mcp
+domain: d2
+title: "MCP servers, scopes and secrets"
+summary: "Choose correctly between tools, resources and prompts when designing an MCP server; put configuration in the right scope (local, project, user); never commit secrets — use environment variables and OAuth."
+minutes: 20
+level: senior
+project: devflow-ci
+sources:
+  - https://modelcontextprotocol.io/docs/getting-started/intro
+  - https://docs.claude.com/en/docs/claude-code/mcp
+  - https://docs.claude.com/en/docs/agents-and-tools/mcp-connector
+reviewedAt: 2026-12-06
+---
+
+<Section id="tldr">
+
+<TLDR>
+
+- **MCP** standardizes how capabilities reach Claude through **servers**: write once, use from Claude Code, the Agent SDK, the Messages API (MCP connector) and other clients.
+- Three kinds of capability: **tools** (actions the model calls), **resources** (read-only data the client loads into context), **prompts** (templates the user picks).
+- **Scopes in Claude Code**: `local` (just you, this project), `project` (`.mcp.json` committed for the team), `user` (just you, all projects).
+- **Secrets never live in `.mcp.json`**: use `${ENV_VAR}` expansion at runtime, or OAuth for remote servers.
+
+</TLDR>
+
+</Section>
+
+<Section id="problem">
+
+<ProjectCase>
+
+The DevFlow team (40 engineers) uses Claude Code with Jira, GitHub and a staging database:
+
+1. Everyone runs `claude mcp add` with different names and arguments → the CLAUDE.md instruction "use the jira tool" is right for only half the team.
+2. An engineer commits a `.mcp.json` containing a **real Jira token** → emergency revocation.
+3. An internal server exposes `run_sql(query)` over every table, with write access → Claude runs a `DELETE` on staging while "cleaning test data".
+4. A 300-table database schema is exposed as a `get_schema()` tool → the model calls it again every session, 40,000 tokens each time.
+
+</ProjectCase>
+
+</Section>
+
+<Section id="model">
+
+**Tool, resource or prompt?**
+
+| Capability | Initiated by | Used for | DevFlow example |
+|---|---|---|---|
+| Tool | The model decides to call it | Actions, parameterized queries | `jira_create_issue`, `query_staging_readonly` |
+| Resource | The client/user chooses to add it to context | Read-only reference data with a URI | `schema://staging/orders`, `runbook://deploy` |
+| Prompt | The user picks it (e.g. as a slash command) | Parameterized workflow templates | `/mcp__jira__triage_bug` |
+
+**Configuration scopes in Claude Code:**
+
+| Scope | Stored in | Shared | Use for |
+|---|---|---|---|
+| `local` (default) | User config, tied to the project | No | Experiments, personal servers |
+| `project` | `.mcp.json` at the repo root, committed | The whole team (Claude Code asks for approval before use) | The team's standard servers |
+| `user` | User config, all projects | No | Personal tools you use in every repo |
+
+The team's `.mcp.json` — no secrets, only environment variable references:
+
+```json
+{
+  "mcpServers": {
+    "jira": {
+      "type": "http",
+      "url": "https://mcp.devflow.internal/jira"
+    },
+    "staging-db": {
+      "type": "stdio",
+      "command": "npx",
+      "args": ["-y", "@devflow/mcp-staging-db"],
+      "env": { "STAGING_DB_URL": "${STAGING_DB_URL}", "DB_ROLE": "${DB_ROLE:-readonly}" }
+    }
+  }
+}
+```
+
+Remote HTTP servers authenticate with **OAuth** (in Claude Code, `/mcp` to sign in); stdio servers read secrets from the local environment. MCP tools appear as `mcp__server__tool`, so stable server names across the team are a precondition for shared CLAUDE.md instructions, hooks and permission rules.
+
+</Section>
+
+<Section id="tradeoffs">
+
+| Decision | Choice | Trade-off |
+|---|---|---|
+| Large reference data (schemas, runbooks) | A resource instead of a tool | No repeated calls by the model; the user/agent deliberately loads the part that's needed |
+| Database access | Read-only tool, table allowlist, timeout, row limit | Less flexible than free `run_sql`, but cannot destroy data |
+| Shared servers | Project scope + `.mcp.json` | Consistent across the team; must be reviewed like code |
+| Secrets | `${ENV}` / OAuth | One setup step per machine, in exchange for no leaks on commit |
+| Community servers | Only reviewed servers, pinned versions | Slower to add integrations; lower supply-chain risk |
+| Messages API | MCP connector (`mcp_servers` + `mcp_toolset`, beta) | No MCP client to write; remote URL servers only |
+
+</Section>
+
+<Section id="code">
+
+<CodeTabs labels={["TypeScript", "Python"]}>
+
+```ts
+import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
+import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
+import { z } from "zod";
+import pg from "pg";
+
+const url = process.env.STAGING_DB_URL;
+if (!url) throw new Error("STAGING_DB_URL is not set"); // fail fast, no default containing a secret
+
+const pool = new pg.Pool({ connectionString: url, max: 4, statement_timeout: 5000 });
+const ALLOWED_TABLES = new Set(["orders", "shipments", "refunds"]);
+const server = new McpServer({ name: "staging-db", version: "1.4.0" });
+
+// Tool: read-only query, table allowlist and row limit
+server.registerTool(
+  "query_staging_readonly",
+  {
+    title: "Read-only staging query",
+    description:
+      "Run a single SELECT against staging tables orders, shipments or refunds. Max 200 rows, 5s timeout. " +
+      "Writes are impossible. For table structure, read the schema://staging/{table} resource instead.",
+    inputSchema: {
+      table: z.enum(["orders", "shipments", "refunds"]),
+      column: z.enum(["id", "customer_id", "status"]), // filter by allowlisted columns only
+      equals: z.string().max(100),
+      limit: z.number().int().min(1).max(200),
+    },
+  },
+  async ({ table, column, equals, limit }) => {
+    if (!ALLOWED_TABLES.has(table)) return { isError: true, content: [{ type: "text", text: "NOT_ALLOWED table" }] };
+    const client = await pool.connect();
+    try {
+      await client.query("BEGIN READ ONLY"); // the DB blocks writes too — not just string checks
+      const r = await client.query(`SELECT * FROM ${table} WHERE ${column} = $1 LIMIT $2`, [equals, limit]); // identifiers from enums, values parameterized
+      await client.query("COMMIT");
+      return { content: [{ type: "text", text: JSON.stringify(r.rows) }] };
+    } catch (e) {
+      await client.query("ROLLBACK").catch(() => {});
+      return { isError: true, content: [{ type: "text", text: `QUERY_FAILED: ${(e as Error).message.slice(0, 200)}` }] };
+    } finally {
+      client.release();
+    }
+  },
+);
+
+// Resource: the schema is reference data, not an action
+server.registerResource(
+  "orders-schema",
+  "schema://staging/orders",
+  { title: "Schema of staging.orders", mimeType: "text/markdown" },
+  async (uri) => ({ contents: [{ uri: uri.href, text: await describeTable("orders") }] }),
+);
+
+await server.connect(new StdioServerTransport());
+```
+
+```python
+import json
+import os
+
+import psycopg
+from mcp.server.fastmcp import FastMCP
+
+DB_URL = os.environ["STAGING_DB_URL"]  # KeyError if missing: fail fast
+ALLOWED_TABLES = {"orders", "shipments", "refunds"}
+ALLOWED_COLUMNS = {"id", "customer_id", "status"}
+mcp = FastMCP("staging-db")
+
+
+@mcp.tool()
+def query_staging_readonly(table: str, column: str, equals: str, limit: int = 50) -> str:
+    """Run a single SELECT against staging tables orders, shipments or refunds.
+    Max 200 rows, 5s timeout. Writes are impossible.
+    For table structure, read the schema://staging/{table} resource instead."""
+    if table not in ALLOWED_TABLES or column not in ALLOWED_COLUMNS or not 1 <= limit <= 200:
+        raise ValueError("NOT_ALLOWED: table orders|shipments|refunds, column id|customer_id|status, limit 1..200")
+    with psycopg.connect(DB_URL, options="-c statement_timeout=5000") as conn:
+        conn.read_only = True  # the DB blocks writes
+        rows = conn.execute(f"SELECT * FROM {table} WHERE {column} = %s LIMIT %s", (equals, limit)).fetchall()
+    return json.dumps(rows, default=str)
+
+
+@mcp.resource("schema://staging/{table}")
+def table_schema(table: str) -> str:
+    """Column list and constraints for a staging table."""
+    if table not in ALLOWED_TABLES:
+        raise ValueError("unknown table")
+    return describe_table(table)
+
+
+if __name__ == "__main__":
+    mcp.run()  # stdio
+```
+
+</CodeTabs>
+
+What a senior reviewer will ask:
+
+- **Enforce permissions at the system layer** (read-only transaction, read-only DB role), not only in the tool description or string checks.
+- **Never interpolate raw SQL from the model**: table/column names come from enums, values are always parameterized.
+- **Fail fast when a secret is missing**, with no default embedded in code.
+- **The server is team code**: versioned, reviewed, pinned; community servers get the same review as any dependency.
+
+</Section>
+
+<Section id="failures">
+
+| Failure mode | Symptom | Detected by | Mitigation |
+|---|---|---|---|
+| Committed secret | Token in git history | Secret scanning in CI | `${ENV}` in `.mcp.json`, OAuth for remote servers |
+| Config drift between people | Different tool names, wrong instructions | Config comparison | Standard servers in project scope |
+| Over-powered tool | Unintended writes/deletes | DB audit logs | Narrow tools, read-only role, read-only transactions |
+| Reference data as a tool | Repeated calls, token cost | Call counts per tool | Make it a resource |
+| Untrusted server | Odd behaviour, data leakage | Dependency review | Approved server list, pinned versions |
+| Server outage | Mass tool failures | Health checks, error logs | Timeouts, structured errors, explicit fallback |
+
+</Section>
+
+<Section id="checklist">
+
+- [ ] Are capabilities classified correctly as tool / resource / prompt?
+- [ ] Are shared servers in a reviewed `.mcp.json` (project scope)?
+- [ ] No secrets in committed files; `${ENV}` or OAuth used instead?
+- [ ] Are permissions limited at the system layer (role, read-only, allowlist)?
+- [ ] Do tools have timeouts, result limits and structured errors?
+- [ ] Are third-party servers reviewed and version-pinned?
+
+</Section>
+
+<Section id="examTips">
+
+<Callout kind="warn" title="Common traps">
+
+- "Share an MCP server with the whole team" → **`.mcp.json` in project scope**; "just for me, across all projects" → **user scope**.
+- Secrets in `.mcp.json` are wrong; the right answer is **environment variable expansion** or OAuth.
+- Static reference data (schemas, docs) → a **resource**, not a tool.
+
+</Callout>
+
+</Section>
+
+<Section id="quiz">
+
+<Quiz ids={["d2-q-0016", "d2-q-0017", "d2-q-0018", "d2-q-0019", "d2-q-0020"]} />
+
+</Section>

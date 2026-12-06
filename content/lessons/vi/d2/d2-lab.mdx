@@ -1,0 +1,123 @@
+---
+id: d2-lab
+domain: d2
+title: "Design Review: 15 tool chồng chéo"
+summary: "Review bộ tool và cấu hình MCP của agent hỗ trợ TechMart trước khi mở cho toàn bộ khách. Tìm lỗi thiết kế tool, phân bổ, bảo mật và secret — rồi đối chiếu với rubric."
+minutes: 25
+level: senior
+project: techmart-support
+sources:
+  - https://docs.claude.com/en/docs/agents-and-tools/tool-use/implement-tool-use
+  - https://docs.claude.com/en/docs/claude-code/mcp
+  - https://docs.claude.com/en/docs/test-and-evaluate/strengthen-guardrails/mitigate-jailbreaks
+reviewedAt: 2026-12-06
+---
+
+<Section id="brief">
+
+<ProjectCase>
+
+Agent hỗ trợ TechMart đã chạy thử với 5% khách. Số liệu tuần qua:
+
+1. 18% lượt có **tool call sai** (tra đơn bằng tool không phù hợp, gọi lại nhiều lần).
+2. Agent báo "không tìm thấy đơn" trong khi thực tế là **database timeout**.
+3. Một subagent tra cứu vận chuyển đã **tự gọi `issue_refund`**.
+4. Team bảo mật cảnh báo về `fetch_url` và một file cấu hình trong repo.
+
+</ProjectCase>
+
+**Nhiệm vụ:** review bộ tool và cấu hình bên dưới như một reviewer senior trước khi mở cho 100% khách. Tự liệt kê vấn đề (mức độ, lý do, cách sửa), rồi đối chiếu với danh sách gợi ý. Có cả lỗi thật lẫn quyết định đúng.
+
+</Section>
+
+<Section id="artifact">
+
+**Danh sách tool (15):**
+
+| Nhóm | Tool | Mô tả hiện tại |
+|---|---|---|
+| Đơn hàng | `get_order`, `find_order`, `search_orders`, `lookup_order_by_email` | "Gets order data" / "Finds an order" / "Search orders" / "Lookup by email" |
+| Vận chuyển | `shipments_track`, `shipments_eta` | Có mô tả đầy đủ, giới hạn 20 kết quả + `next_cursor` |
+| Ticket | `tickets_create`, `tickets_update`, `tickets_search` | Có mô tả đầy đủ |
+| Tiền | `issue_refund`, `request_approval` | `strict: true`, `reason` là enum, có `idempotency_key` |
+| Khác | `run_sql`, `fetch_url`, `classify`, `send_email` | "Run a SELECT query" / "Fetch a web page" / ... |
+
+**Phân bổ:** coordinator và cả 3 subagent (`shipping-research`, `billing`, `triage`) đều nhận đủ 15 tool.
+
+**Xử lý lỗi trong tool:**
+
+```ts
+export async function runTool(name: string, input: unknown) {
+  try {
+    return { content: JSON.stringify(await handlers[name](input)) };
+  } catch {
+    return { content: JSON.stringify({ ok: false }) }; // không làm vỡ vòng lặp
+  }
+}
+```
+
+**Bước phân loại:**
+
+```ts
+const res = await client.messages.create({
+  model: "claude-opus-5-5",
+  max_tokens: 512,
+  tools: [classifyTool],
+  tool_choice: { type: "tool", name: "classify" },
+  messages: [{ role: "user", content: ticketText }],
+});
+```
+
+**Tool `run_sql` và `fetch_url`:**
+
+```ts
+// service account: support_rw (đọc-ghi mọi bảng)
+const run_sql = async ({ query }: { query: string }) => db.query(query);
+const fetch_url = async ({ url }: { url: string }) => (await fetch(url)).text(); // theo redirect mặc định
+```
+
+**`.mcp.json` (đã commit):**
+
+```json
+{
+  "mcpServers": {
+    "zendesk": {
+      "type": "http",
+      "url": "https://mcp.techmart.internal/zendesk",
+      "headers": { "Authorization": "Bearer zd_live_9f3c...e21" }
+    }
+  }
+}
+```
+
+</Section>
+
+<Section id="review">
+
+<DesignReview />
+
+</Section>
+
+<Section id="debrief">
+
+**Thứ tự ưu tiên trước khi mở cho 100% khách:**
+
+| Ưu tiên | Vấn đề | Vì sao chặn release |
+|---|---|---|
+| 1 | Token trong `.mcp.json` | Credential production đã lộ — thu hồi ngay, không chờ release |
+| 2 | `run_sql` với quyền ghi | Một lỗi hay injection là mất dữ liệu production |
+| 3 | `fetch_url` mở + đọc email cùng ngữ cảnh | SSRF và rò dữ liệu khách |
+| 4 | Mọi agent có mọi tool | Đã có sự cố thật: subagent chỉ đọc tự hoàn tiền |
+| 5 | Lỗi trả như thành công | Khách nhận thông tin sai khi hệ thống lỗi |
+| 6 | Tool tra đơn chồng chéo | Nguyên nhân chính của 18% tool call sai |
+| 7 | `tool_choice` bắt buộc trên Opus 5.5 | Lỗi 400 — dễ sửa nhưng phải sửa trước release |
+
+**Mẫu hình rút ra cho D2:**
+
+- Tool là API công khai cho model: ít, rõ, không chồng chéo, mô tả nói rõ khi nào dùng.
+- Lỗi phải **có cấu trúc** để model quyết định đúng (thử lại, hỏi khách, chuyển người).
+- Quyền nằm ở **tầng hệ thống** (role, allowlist, phân bổ tool), không ở mô tả tool.
+- Secret không bao giờ nằm trong file commit.
+- Ghi nhận các quyết định đúng: `strict`, namespace, phân trang, enum + idempotency key.
+
+</Section>

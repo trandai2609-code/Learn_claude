@@ -1,0 +1,250 @@
+---
+id: d2-02-tool-errors
+domain: d2
+title: "Hợp đồng lỗi của tool"
+summary: "Phân loại lỗi tạm thời, lỗi input, lỗi nghiệp vụ và 'không có kết quả'; retry ở đúng tầng; trả is_error kèm đủ thông tin để model tự sửa thay vì lặp vô ích."
+minutes: 20
+level: senior
+project: techmart-support
+sources:
+  - https://docs.claude.com/en/docs/agents-and-tools/tool-use/implement-tool-use
+  - https://www.anthropic.com/engineering/writing-tools-for-agents
+reviewedAt: 2026-12-06
+---
+
+<Section id="tldr">
+
+<TLDR>
+
+- **Mọi `tool_use` phải nhận một `tool_result`** — kể cả khi lỗi. Lỗi được báo bằng `is_error: true`, không phải bằng exception làm sập vòng lặp.
+- **Phân loại lỗi**: tạm thời (timeout, 429, 503), input sai, nghiệp vụ/quyền, và **không có kết quả** (đây là thành công rỗng, không phải lỗi).
+- **Retry lỗi tạm thời ở handler** (backoff + jitter, giới hạn) — model chỉ thấy lỗi khi đã hết cách.
+- Nội dung lỗi trả cho model gồm: **loại lỗi, có nên thử lại không, nguyên nhân, bước tiếp theo**.
+
+</TLDR>
+
+</Section>
+
+<Section id="problem">
+
+<ProjectCase>
+
+Log một tuần của agent TechMart:
+
+1. `get_shipment` timeout → handler ném exception → **cả lượt hội thoại lỗi 500**, khách thấy "đã có lỗi xảy ra".
+2. Bản vá bắt exception và trả `"error"` → model gọi lại `get_shipment` **9 lần** trong một lượt khi hãng vận chuyển đang sập.
+3. `search_orders` không tìm thấy đơn nào trả `is_error: true` → model xin lỗi khách vì "lỗi hệ thống" thay vì hỏi lại email.
+4. `issue_refund` bị từ chối vì đơn đã hoàn trước đó → model thử lại với số tiền nhỏ hơn.
+
+</ProjectCase>
+
+</Section>
+
+<Section id="model">
+
+**Bốn loại kết quả và cách xử lý:**
+
+| Loại | Ví dụ | Retry ở đâu | Trả cho model |
+|---|---|---|---|
+| Tạm thời | Timeout, 429, 503, mất kết nối | **Handler** (backoff, tối đa 2–3 lần) | Sau khi hết lượt retry: `is_error`, `retryable: true`, gợi ý báo khách thử lại sau |
+| Input sai | Sai định dạng, thiếu trường, giá trị ngoài miền | Không retry tự động | `is_error`, chỉ rõ trường nào sai và định dạng đúng → model tự sửa **một lần** |
+| Nghiệp vụ / quyền | Đã hoàn tiền, vượt hạn mức, không có quyền | **Không** retry | `is_error`, `retryable: false`, lý do và bước thay thế (escalate, giải thích chính sách) |
+| Không có kết quả | Không tìm thấy đơn theo email | Không phải lỗi | Thành công với kết quả rỗng và gợi ý (hỏi thông tin khác) |
+
+<Flow
+  steps={[
+    { title: "Handler gọi backend", sub: "timeout cụ thể" },
+    { title: "Lỗi tạm thời?", sub: "retry backoff + jitter", accent: true },
+    { title: "Phân loại", sub: "input · nghiệp vụ · rỗng" },
+    { title: "tool_result", sub: "is_error + category + next_step", accent: true },
+    { title: "Model quyết định", sub: "sửa input · giải thích · escalate" },
+  ]}
+  caption="Lỗi được xử lý ở tầng gần nguồn nhất có thể, model chỉ nhận phần nó cần để quyết định"
+/>
+
+**Vì sao "không có kết quả" không phải lỗi:** khi trả `is_error`, model hiểu là hệ thống hỏng và thường xin lỗi hoặc thử lại. Kết quả rỗng hợp lệ cần được báo là thành công kèm ngữ cảnh ("không có đơn nào với email này trong 12 tháng") để model hỏi đúng câu tiếp theo.
+
+</Section>
+
+<Section id="tradeoffs">
+
+| Quyết định | Lựa chọn yếu | Lựa chọn production | Lý do |
+|---|---|---|---|
+| Lỗi trong handler | Ném exception ra vòng lặp | Bắt, phân loại, trả `tool_result` | Một tool hỏng không được làm sập cả lượt |
+| Retry lỗi tạm thời | Để model gọi lại | Handler retry có giới hạn | Rẻ hơn, nhanh hơn, không tốn token suy luận |
+| Thông điệp lỗi | `"error"` / stack trace | Loại + retryable + lý do + bước tiếp | Model cần thông tin để chọn hành động |
+| Kết quả rỗng | `is_error: true` | Thành công, rỗng, kèm gợi ý | Tránh "lỗi hệ thống" giả |
+| Lỗi lặp lại trong lượt | Không giới hạn | Circuit breaker theo tool/phiên | Không đốt token khi dịch vụ ngoài sập |
+| Lỗi song song | Bỏ qua tool lỗi | Trả đủ mọi `tool_result` trong **một** message | API yêu cầu mọi `tool_use` có kết quả tương ứng |
+
+</Section>
+
+<Section id="code">
+
+<CodeTabs labels={["TypeScript", "Python"]}>
+
+```ts
+import Anthropic from "@anthropic-ai/sdk";
+
+type Category = "TRANSIENT" | "INVALID_ARGUMENT" | "BUSINESS_RULE" | "PERMISSION";
+class ToolError extends Error {
+  constructor(public category: Category, message: string, public nextStep: string) {
+    super(message);
+  }
+}
+
+const TRANSIENT_STATUS = new Set([408, 429, 500, 502, 503, 504]);
+
+async function withRetry<T>(fn: (signal: AbortSignal) => Promise<T>, attempts = 3, timeoutMs = 4000): Promise<T> {
+  for (let i = 1; ; i++) {
+    try {
+      return await fn(AbortSignal.timeout(timeoutMs));
+    } catch (e: any) {
+      const transient = e?.name === "TimeoutError" || TRANSIENT_STATUS.has(e?.status);
+      if (!transient) throw e;
+      if (i >= attempts) throw new ToolError("TRANSIENT", "Carrier API unavailable", "Tell the customer tracking is temporarily unavailable; do not call this tool again in this turn.");
+      const retryAfter = Number(e?.headers?.["retry-after"]) * 1000;
+      await new Promise((r) => setTimeout(r, retryAfter || 2 ** i * 200 + Math.random() * 200)); // backoff + jitter
+    }
+  }
+}
+
+// Circuit breaker đơn giản theo phiên: sau 2 lần TRANSIENT, không gọi backend nữa
+export async function runTool(call: Anthropic.ToolUseBlock, ctx: Ctx): Promise<Anthropic.ToolResultBlockParam> {
+  const failures = ctx.session.transientFailures[call.name] ?? 0;
+  if (failures >= 2) return errorResult(call, new ToolError("TRANSIENT", "Service still unavailable", "Do not retry; inform the customer or escalate."), false);
+  try {
+    const data = await handlers[call.name](call.input, ctx, withRetry);
+    return { type: "tool_result", tool_use_id: call.id, content: JSON.stringify(data) };
+  } catch (e) {
+    if (e instanceof ToolError) {
+      if (e.category === "TRANSIENT") ctx.session.transientFailures[call.name] = failures + 1;
+      ctx.log.warn("tool_error", { tool: call.name, category: e.category, msg: e.message });
+      return errorResult(call, e, e.category === "TRANSIENT");
+    }
+    ctx.log.error("tool_crash", { tool: call.name, err: String(e) }); // lỗi lập trình: log đầy đủ, KHÔNG gửi stack cho model
+    return errorResult(call, new ToolError("BUSINESS_RULE", "Internal error", "Apologise and escalate_to_human."), false);
+  }
+}
+
+function errorResult(call: Anthropic.ToolUseBlock, e: ToolError, retryable: boolean): Anthropic.ToolResultBlockParam {
+  return {
+    type: "tool_result",
+    tool_use_id: call.id,
+    is_error: true,
+    content: JSON.stringify({ category: e.category, retryable, message: e.message, next_step: e.nextStep }),
+  };
+}
+
+// "Không có kết quả" là thành công rỗng
+export async function searchOrdersByEmail(input: { email: string }, ctx: Ctx) {
+  const orders = await withRetry((signal) => ctx.orders.byEmail(input.email, { signal }));
+  return orders.length
+    ? { orders }
+    : { orders: [], note: "No orders for this email in the last 12 months. Ask for another email or an order id." };
+}
+```
+
+```python
+import asyncio
+import json
+import random
+
+TRANSIENT_STATUS = {408, 429, 500, 502, 503, 504}
+
+
+class ToolError(Exception):
+    def __init__(self, category: str, message: str, next_step: str):
+        super().__init__(message)
+        self.category, self.next_step = category, next_step
+
+
+async def with_retry(fn, attempts: int = 3, timeout: float = 4.0):
+    for i in range(1, attempts + 1):
+        try:
+            return await asyncio.wait_for(fn(), timeout)
+        except Exception as e:  # noqa: BLE001 — classify below
+            transient = isinstance(e, asyncio.TimeoutError) or getattr(e, "status", None) in TRANSIENT_STATUS
+            if not transient:
+                raise
+            if i == attempts:
+                raise ToolError("TRANSIENT", "Carrier API unavailable",
+                                "Tell the customer tracking is temporarily unavailable; do not call this tool again in this turn.")
+            await asyncio.sleep(2 ** i * 0.2 + random.random() * 0.2)
+
+
+def error_result(call, e: ToolError, retryable: bool) -> dict:
+    return {"type": "tool_result", "tool_use_id": call.id, "is_error": True,
+            "content": json.dumps({"category": e.category, "retryable": retryable,
+                                   "message": str(e), "next_step": e.next_step})}
+
+
+async def run_tool(call, ctx) -> dict:
+    failures = ctx.session.transient_failures.get(call.name, 0)
+    if failures >= 2:
+        return error_result(call, ToolError("TRANSIENT", "Service still unavailable",
+                                            "Do not retry; inform the customer or escalate."), False)
+    try:
+        data = await HANDLERS[call.name](call.input, ctx, with_retry)
+        return {"type": "tool_result", "tool_use_id": call.id, "content": json.dumps(data)}
+    except ToolError as e:
+        if e.category == "TRANSIENT":
+            ctx.session.transient_failures[call.name] = failures + 1
+        ctx.log.warning("tool_error", extra={"tool": call.name, "category": e.category})
+        return error_result(call, e, e.category == "TRANSIENT")
+    except Exception:
+        ctx.log.exception("tool_crash", extra={"tool": call.name})
+        return error_result(call, ToolError("BUSINESS_RULE", "Internal error", "Apologise and escalate_to_human."), False)
+```
+
+</CodeTabs>
+
+Điểm reviewer senior sẽ hỏi:
+
+- **Retry đặt ở handler, có giới hạn và tôn trọng `retry-after`** — model không phải là cơ chế retry.
+- **Circuit breaker theo phiên** chặn vòng lặp gọi lại khi dịch vụ ngoài đang sập.
+- **Lỗi lập trình không lộ stack trace cho model** — log đầy đủ ở server, model chỉ nhận hướng xử lý.
+
+</Section>
+
+<Section id="failures">
+
+| Failure mode | Triệu chứng | Phát hiện bằng | Khắc phục |
+|---|---|---|---|
+| Exception làm sập lượt | Lỗi 500 cho người dùng | Tỉ lệ lượt lỗi theo tool | Bọc handler, luôn trả `tool_result` |
+| Vòng lặp retry | Cùng tool gọi nhiều lần một lượt | Đếm gọi lặp theo phiên | Retry ở handler + circuit breaker + `next_step` rõ |
+| "Lỗi hệ thống" giả | Model xin lỗi khi chỉ là không có dữ liệu | Rà các lượt có `is_error` nhưng backend 200 | Kết quả rỗng là thành công kèm gợi ý |
+| Retry lỗi nghiệp vụ | Thử lại với tham số khác để lách luật | Chuỗi gọi sau `BUSINESS_RULE` | `retryable: false` + bước thay thế; policy chặn ở pre-tool |
+| Lộ chi tiết nội bộ | Stack trace, tên bảng trong câu trả lời | Quét output theo pattern | Thông điệp lỗi chuẩn hoá cho model |
+| Thiếu `tool_result` khi song song | Lỗi 400 ở request tiếp theo | Validate trước khi gửi | Trả đủ kết quả cho mọi `tool_use` trong một message |
+
+</Section>
+
+<Section id="checklist">
+
+- [ ] Mọi handler được bọc và luôn trả `tool_result`?
+- [ ] Lỗi tạm thời retry ở handler với backoff, jitter, giới hạn, `retry-after`?
+- [ ] Nội dung lỗi có category, retryable, message, next_step?
+- [ ] Kết quả rỗng được trả như thành công kèm gợi ý?
+- [ ] Có circuit breaker cho dịch vụ ngoài trong một phiên?
+- [ ] Lỗi lập trình được log đầy đủ nhưng không lộ cho model?
+
+</Section>
+
+<Section id="examTips">
+
+<Callout kind="warn" title="Bẫy hay gặp">
+
+- Đáp án "trả lỗi chung chung để model tự xử lý" hoặc "bỏ qua tool lỗi" gần như luôn sai — đúng là **lỗi có cấu trúc và có hướng dẫn**.
+- Phân biệt **truy cập thất bại** (timeout → có thể thử lại) với **truy vấn hợp lệ nhưng rỗng** (không phải lỗi).
+- Lỗi nghiệp vụ/quyền → **không retry**; model nên giải thích hoặc escalate.
+
+</Callout>
+
+</Section>
+
+<Section id="quiz">
+
+<Quiz ids={["d2-q-0006", "d2-q-0007", "d2-q-0008", "d2-q-0009", "d2-q-0010"]} />
+
+</Section>

@@ -1,0 +1,240 @@
+---
+id: d5-04-provenance
+domain: d5
+title: "Provenance & nguồn mâu thuẫn"
+summary: "Pipeline nghiên cứu nhiều bước làm mất liên kết giữa khẳng định và nguồn ở mỗi bước tóm tắt. Mang theo ánh xạ claim–source có cấu trúc từ đầu đến cuối, giữ ngày xuất bản, và khi nguồn mâu thuẫn thì báo cả hai kèm ghi nguồn thay vì lặng lẽ chọn một."
+minutes: 20
+level: senior
+project: researchhub
+sources:
+  - https://docs.claude.com/en/docs/build-with-claude/citations
+  - https://www.anthropic.com/engineering/multi-agent-research-system
+  - https://docs.claude.com/en/docs/test-and-evaluate/strengthen-guardrails/reduce-hallucinations
+reviewedAt: 2026-12-06
+---
+
+<Section id="tldr">
+
+<TLDR>
+
+- Provenance mất ở **mỗi bước tóm tắt**: subagent → coordinator → writer. Nếu subagent trả văn xuôi, nguồn của từng con số đã mất ngay từ đó.
+- Subagent trả **claim có cấu trúc**: `claim`, `value`, `source_url`, `title`, `quote`, `published_at`. Bước tổng hợp phải **mang theo các ánh xạ này**, không suy lại.
+- **Nguồn mâu thuẫn**: không chọn tuỳ ý hay lấy trung bình. Báo cả hai giá trị kèm nguồn, dùng **ngày xuất bản** và phương pháp để giải thích khác biệt (thường là hai năm khác nhau, không phải mâu thuẫn).
+- Khi grounding vào tài liệu được cung cấp, tính năng **Citations** trả đúng đoạn được trích (`cited_text`, chỉ số tài liệu, khoảng ký tự) để code kiểm chứng.
+
+</TLDR>
+
+</Section>
+
+<Section id="problem">
+
+<ProjectCase>
+
+Báo cáo ResearchHub về tái chế pin xe điện có ba lỗi provenance:
+
+1. Báo cáo ghi "**công suất tái chế của Việt Nam là 12.000 tấn/năm**". Không ai tìm được con số từ đâu: subagent trả đoạn tóm tắt, và writer agent chỉ thấy các đoạn đó.
+2. Nguồn A (báo cáo bộ năm 2023) ghi 12.000 tấn; nguồn B (hiệp hội ngành 2025) ghi 31.000 tấn. Coordinator **giữ số lớn hơn** và bỏ số kia không ghi chú.
+3. Một dự báo năm 2021 được trích như sự thật hiện tại vì ngày xuất bản bị bỏ khi tóm tắt.
+
+</ProjectCase>
+
+</Section>
+
+<Section id="model">
+
+**Bản ghi claim mang theo từ đầu đến cuối:**
+
+| Trường | Ví dụ | Mục đích |
+|---|---|---|
+| `claim` | "Công suất tái chế Việt Nam" | Điều được khẳng định |
+| `value` | `12000 t/năm` | Giá trị so sánh được |
+| `source_url`, `title` | URL báo cáo của bộ | Truy vết |
+| `quote` | Câu nguyên văn | Kiểm chứng không cần đọc lại |
+| `published_at` / `data_year` | 2023 / 2022 | Giải thích khác biệt theo thời gian |
+| `method` | "Chỉ cơ sở được cấp phép" | Giải thích khác biệt định nghĩa |
+
+<Flow
+  steps={[
+    { title: "Subagent tìm kiếm", sub: "trả bản ghi claim" },
+    { title: "Gộp theo claim key", sub: "nhóm giá trị theo claim", accent: true },
+    { title: "Phát hiện mâu thuẫn", sub: "cùng claim, khác giá trị", accent: true },
+    { title: "Writer", sub: "trích ID bản ghi, không thêm số mới" },
+    { title: "Kiểm chứng", sub: "mọi con số khớp một bản ghi" },
+  ]}
+  caption="Provenance là dữ liệu, không phải thứ writer dựng lại"
+/>
+
+**Khi nguồn không khớp:**
+
+| Nguyên nhân | Tín hiệu | Cách báo cáo |
+|---|---|---|
+| Khác thời điểm | `data_year` khác | "12.000 t (2022, Bộ) → 31.000 t (2025, Hiệp hội)" — xu hướng, không phải mâu thuẫn |
+| Khác định nghĩa | `method` khác | Nêu cả hai kèm phạm vi |
+| Mâu thuẫn thật | Cùng kỳ, cùng phạm vi | Báo cả hai kèm nguồn; gắn cờ; không tự đoán để giải quyết |
+
+**Trình bày theo loại nội dung:** số liệu tài chính/so sánh dùng bảng, tin tức và nhận định định tính dùng văn xuôi, kết quả kỹ thuật dùng danh sách có cấu trúc — mỗi loại kèm trích dẫn.
+
+</Section>
+
+<Section id="tradeoffs">
+
+| Lựa chọn | Ưu | Nhược |
+|---|---|---|
+| Subagent trả tóm tắt văn xuôi | Ngắn, dễ đọc | Mất provenance ngay bước đầu |
+| Bản ghi claim có cấu trúc | Truy vết, gộp, kiểm chứng được | Tốn token hơn; phải duy trì schema |
+| Chọn nguồn "uy tín nhất" | Một con số gọn | Che bất định thật; thường chọn sai |
+| Báo cả hai kèm nguồn | Trung thực, người đọc tự đánh giá | Báo cáo dài hơn |
+| Citations trên tài liệu cung cấp | Đoạn trích chính xác, code kiểm được | Chỉ grounding trong tài liệu bạn đưa; không dùng chung với structured outputs |
+| Bước kiểm chứng sau | Bắt số không có nguồn | Thêm một bước và chi phí |
+
+</Section>
+
+<Section id="code">
+
+<CodeTabs labels={["TypeScript", "Python"]}>
+
+```ts
+import Anthropic from "@anthropic-ai/sdk";
+
+const client = new Anthropic({ maxRetries: 3 });
+
+// Grounding a summary in supplied documents with the Citations feature
+export async function summarizeWithCitations(docs: { title: string; text: string; url: string }[], question: string) {
+  const res = await client.messages.create({
+    model: "claude-opus-5-5",
+    max_tokens: 4096,
+    messages: [{
+      role: "user",
+      content: [
+        ...docs.map((d) => ({
+          type: "document" as const,
+          source: { type: "text" as const, media_type: "text/plain" as const, data: d.text },
+          title: d.title,
+          context: `url=${d.url}`,
+          citations: { enabled: true },
+        })),
+        { type: "text", text: `${question}\nIf sources disagree, report each value with its source and year; do not pick one.` },
+      ],
+    }],
+  });
+
+  // Every text block that states a fact should carry citations; numbers without one are flagged
+  const unsupported: string[] = [];
+  for (const block of res.content) {
+    if (block.type !== "text") continue;
+    const hasNumber = /\d[\d.,]*\s*(%|t|tons|tấn|MW|USD|VND)/i.test(block.text);
+    if (hasNumber && !(block.citations?.length)) unsupported.push(block.text.slice(0, 120));
+  }
+  if (unsupported.length) log.warn("uncited_numbers", { count: unsupported.length, sample: unsupported[0] });
+  return { content: res.content, unsupported };
+}
+```
+
+```python
+from collections import defaultdict
+from dataclasses import dataclass
+
+
+@dataclass(frozen=True)
+class ClaimRecord:
+    id: str
+    claim_key: str          # normalized, e.g. "vn.recycling_capacity_tpy"
+    value: float
+    unit: str
+    source_url: str
+    title: str
+    quote: str
+    published_at: str       # ISO date
+    data_year: int | None
+    method: str | None
+
+
+def group_conflicts(records: list[ClaimRecord], rel_tol: float = 0.05) -> dict[str, dict]:
+    """Group records per claim; classify disagreements instead of silently choosing a value."""
+    by_key: dict[str, list[ClaimRecord]] = defaultdict(list)
+    for r in records:
+        by_key[r.claim_key].append(r)
+
+    out = {}
+    for key, recs in by_key.items():
+        values = [r.value for r in recs]
+        lo, hi = min(values), max(values)
+        if hi == 0 or (hi - lo) / hi <= rel_tol:
+            out[key] = {"status": "agree", "records": recs}
+            continue
+        years = {r.data_year for r in recs}
+        methods = {r.method for r in recs}
+        if len(years) > 1:
+            kind = "temporal"       # different data years: report as a trend
+        elif len(methods) > 1:
+            kind = "definitional"   # different scope: report both with scope
+        else:
+            kind = "genuine"        # same period and scope: flag for the reader
+        out[key] = {"status": "conflict", "kind": kind,
+                    "records": sorted(recs, key=lambda r: (r.data_year or 0, r.published_at))}
+    return out
+
+
+def verify_report(report_numbers: list[tuple[str, str]], records: dict[str, ClaimRecord]) -> list[str]:
+    """Each (number, record_id) the writer used must exist and match; returns problems."""
+    problems = []
+    for number, rid in report_numbers:
+        rec = records.get(rid)
+        if rec is None:
+            problems.append(f"{number}: cites unknown record {rid}")
+        elif number.replace(",", "") not in rec.quote.replace(",", "").replace(".", ""):
+            problems.append(f"{number}: not found in quote of {rid}")
+    return problems
+```
+
+</CodeTabs>
+
+Điểm reviewer senior sẽ hỏi:
+
+- **Subagent trả bản ghi claim**, writer chỉ được trích ID bản ghi, không tự thêm số mới.
+- **Mâu thuẫn được phân loại** (thời gian, định nghĩa, thật) và báo kèm nguồn, không giải quyết bằng cách chọn một.
+- **Ngày đi cùng dữ liệu**, nên dự báo 2021 không thể bị trình bày như sự thật hiện tại.
+- **Bước kiểm chứng** đảm bảo mọi con số trong báo cáo khớp một bản ghi hoặc citation.
+
+</Section>
+
+<Section id="failures">
+
+| Failure mode | Triệu chứng | Phát hiện bằng | Khắc phục |
+|---|---|---|---|
+| Tóm tắt văn xuôi giữa các agent | Số không truy vết được | Audit provenance | Bản ghi claim có cấu trúc |
+| Lặng lẽ chọn một nguồn | Bất định biến mất | So bản ghi với báo cáo | Phân loại mâu thuẫn, báo cả hai |
+| Mất ngày | Dự báo cũ thành hiện tại | Kiểm tra ngày | `published_at`/`data_year` trong mọi bản ghi |
+| Writer thêm số | Giá trị không có nguồn | Bước kiểm chứng | Writer chỉ trích ID bản ghi |
+| Lấy trung bình giá trị mâu thuẫn | Con số không nguồn nào hỗ trợ | Review | Không gộp giá trị khác phạm vi |
+| Trình bày mọi thứ giống nhau | Số liệu khó so sánh | Phản hồi người đọc | Bảng cho số, văn xuôi cho định tính |
+
+</Section>
+
+<Section id="checklist">
+
+- [ ] Subagent trả bản ghi claim có cấu trúc kèm trích dẫn và ngày?
+- [ ] Bước tổng hợp mang ID bản ghi tới báo cáo cuối?
+- [ ] Mâu thuẫn được phân loại và báo kèm nguồn?
+- [ ] Có bước kiểm chứng ánh xạ mọi con số tới nguồn?
+- [ ] Định dạng đầu ra chọn theo loại nội dung?
+
+</Section>
+
+<Section id="examTips">
+
+<Callout kind="warn" title="Bẫy hay gặp">
+
+- "Báo cáo cuối có số không ai truy vết được" → **ánh xạ claim–source có cấu trúc từ subagent**, không phải "bảo writer thêm trích dẫn ở cuối".
+- "Hai nguồn uy tín mâu thuẫn" → **báo cả hai kèm nguồn và ngày**; không chọn nguồn uy tín hơn, không lấy trung bình.
+- Khác biệt giữa các năm thường là **xu hướng**, không phải mâu thuẫn — giữ ngày xuất bản/dữ liệu.
+
+</Callout>
+
+</Section>
+
+<Section id="quiz">
+
+<Quiz ids={["d5-q-0016", "d5-q-0017", "d5-q-0018", "d5-q-0019", "d5-q-0020"]} />
+
+</Section>

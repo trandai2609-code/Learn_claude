@@ -1,0 +1,234 @@
+---
+id: d4-01-explicit-criteria
+domain: d4
+title: "Explicit criteria over vague instructions"
+summary: "\"Be careful\" and \"only flag when sure\" don't change behaviour. Define each category with verifiable conditions, give the reason, say what to do when data is missing — then measure precision per category."
+minutes: 18
+level: senior
+project: invoice-extract
+sources:
+  - https://docs.claude.com/en/docs/build-with-claude/prompt-engineering/claude-prompting-best-practices
+  - https://docs.claude.com/en/docs/build-with-claude/prompt-engineering/be-clear-and-direct
+  - https://docs.claude.com/en/docs/test-and-evaluate/develop-tests
+reviewedAt: 2026-12-06
+---
+
+<Section id="tldr">
+
+<TLDR>
+
+- Vague instructions ("flag suspicious invoices", "be cautious") make the model **define the criteria itself** → unstable results and many false positives.
+- Replace them with **explicit criteria**: every category has a verifiable condition, boundary examples (what does *not* count), and the business **reason**.
+- Say what to do when **information is missing**: return `null`/"insufficient data", don't guess.
+- **Measure precision per category**. Temporarily disable noisy categories or switch them to log-only — keeping users' trust matters more than catching everything.
+
+</TLDR>
+
+</Section>
+
+<Section id="problem">
+
+<ProjectCase>
+
+InvoiceExtract processes 40,000 invoices a month for the accounts-payable team. The "anomaly check" step uses this prompt:
+
+> *"Review this invoice and flag anything suspicious. Be thorough but avoid false alarms."*
+
+1. 22% of invoices get flagged; accountants find 85% are false alarms → they **ignore every flag**, including the real ones.
+2. Running the same invoice twice gives different results.
+3. Invoices missing a tax ID get "suspected fraud" instead of "missing information".
+
+</ProjectCase>
+
+</Section>
+
+<Section id="model">
+
+**From vague to explicit:**
+
+| Vague | Explicit |
+|---|---|
+| "Flag anything suspicious" | A closed list of flag codes, each with a condition |
+| "Avoid false alarms" | "Flag `DUPLICATE` only for the same vendor + invoice number, or the same vendor + total + date within 7 days" |
+| "Be careful with amounts" | "Flag `TOTAL_MISMATCH` when line items + tax differ from the invoice total by more than 1,000 VND (rounding)" |
+| "If unsure, don't" | "If a field is unreadable, return `null` and add it to `unreadable_fields`; don't infer it" |
+| (no reason given) | "Accountants handle each flag manually, ~6 minutes per flag — false flags cost real time" |
+
+**Structure the prompt with XML tags** to separate role, criteria, format and data:
+
+<Flow
+  steps={[
+    { title: "Context & reason", sub: "who uses it, cost of errors" },
+    { title: "Criteria", sub: "closed list, with boundaries", accent: true },
+    { title: "Missing data", sub: "null + reason, no guessing" },
+    { title: "Format", sub: "a fixed schema" },
+    { title: "Data", sub: "in its own tags" },
+  ]}
+  caption="Each part answers a question the model would otherwise have to guess"
+/>
+
+**Current models follow instructions very literally**: what you don't ask for, they don't do, and "ALWAYS" in capitals tends to cause over-application. Plain, clear wording with reasons works better than emphasis.
+
+</Section>
+
+<Section id="tradeoffs">
+
+| Option | Pros | Cons |
+|---|---|---|
+| Vague instructions | Quick to write, "flexible" | Unstable, unmeasurable |
+| Closed flag list + conditions | Stable, precision measurable per category | Misses new kinds of anomaly → an `OTHER_REVIEW` code with a strict bar |
+| Hard thresholds in the prompt | Clear | Business changes require prompt edits → keep thresholds in config, render them into the prompt |
+| Arithmetic checks in code | Exactly right | Can't handle semantic criteria |
+| Disabling noisy codes | Restores trust quickly | Temporarily loses that detection |
+
+**Principle:** anything computable (totals, duplicate invoice numbers) → **code**; the model handles what needs semantic understanding (services that don't match the contract, a vendor changing bank accounts).
+
+</Section>
+
+<Section id="code">
+
+<CodeTabs labels={["TypeScript", "Python"]}>
+
+```ts
+import Anthropic from "@anthropic-ai/sdk";
+import { z } from "zod";
+import { zodOutputFormat } from "@anthropic-ai/sdk/helpers/zod";
+
+const client = new Anthropic({ maxRetries: 3 });
+
+const Flag = z.object({
+  code: z.enum(["BANK_CHANGE", "SERVICE_NOT_IN_CONTRACT", "UNUSUAL_LINE_ITEM", "OTHER_REVIEW"]),
+  evidence: z.string(), // exact quote from the invoice
+  reason: z.string(),
+});
+const Review = z.object({ flags: z.array(Flag), unreadable_fields: z.array(z.string()) });
+
+const SYSTEM = `You review supplier invoices for TechMart's accounts-payable team.
+Each flag is checked by an accountant (~6 minutes per flag). False flags waste real time and make the team
+ignore flags altogether, so raise a flag only when a criterion below is clearly met.
+
+<criteria>
+BANK_CHANGE: the bank account on the invoice differs from vendor.bank_account in the vendor record.
+  Not a flag: same account written in a different format (spaces, dashes).
+SERVICE_NOT_IN_CONTRACT: a line item describes a service that is not in vendor.contract_services.
+  Not a flag: a synonym or more specific wording of a contracted service ("cloud hosting" vs "hosting").
+UNUSUAL_LINE_ITEM: a single line exceeds 3x the vendor's median line amount in vendor.history.
+OTHER_REVIEW: only for signs of tampering (inconsistent fonts in amounts, altered dates). Never for missing data.
+</criteria>
+
+<missing_data>
+If a field you need is unreadable or absent, add its name to unreadable_fields and do not flag because of it.
+</missing_data>
+
+Arithmetic (totals, tax) and duplicate detection are checked by code; do not flag them.
+Quote the exact invoice text in evidence for every flag.`;
+
+export async function reviewInvoice(invoiceText: string, vendor: VendorRecord) {
+  const res = await client.messages.parse({
+    model: "claude-opus-5-5",
+    max_tokens: 4096,
+    system: SYSTEM,
+    output_config: { format: zodOutputFormat(Review) },
+    messages: [{
+      role: "user",
+      content: `<vendor>${JSON.stringify(vendor)}</vendor>\n<invoice>\n${invoiceText}\n</invoice>`,
+    }],
+  });
+  if (res.stop_reason !== "end_turn" || !res.parsed_output) {
+    throw new ReviewError(`review failed: ${res.stop_reason}`, { requestId: res._request_id });
+  }
+  // Evidence must actually appear in the invoice — drop hallucinated quotes, log them for the eval set
+  const flags = res.parsed_output.flags.filter((f) => {
+    const ok = invoiceText.includes(f.evidence);
+    if (!ok) log.warn("flag_without_evidence", { code: f.code });
+    return ok;
+  });
+  return { ...res.parsed_output, flags };
+}
+```
+
+```python
+from collections import defaultdict
+from dataclasses import dataclass
+
+
+@dataclass
+class Labeled:
+    predicted: set[str]   # flag codes from the model
+    actual: set[str]      # flag codes confirmed by accountants
+
+
+def precision_by_code(rows: list[Labeled]) -> dict[str, dict[str, float]]:
+    """Per-category precision/recall on a labeled sample. Run on every prompt change."""
+    tp, fp, fn = defaultdict(int), defaultdict(int), defaultdict(int)
+    for r in rows:
+        for c in r.predicted & r.actual:
+            tp[c] += 1
+        for c in r.predicted - r.actual:
+            fp[c] += 1
+        for c in r.actual - r.predicted:
+            fn[c] += 1
+    out = {}
+    for c in set(tp) | set(fp) | set(fn):
+        p = tp[c] / (tp[c] + fp[c]) if tp[c] + fp[c] else 0.0
+        rcl = tp[c] / (tp[c] + fn[c]) if tp[c] + fn[c] else 0.0
+        out[c] = {"precision": round(p, 3), "recall": round(rcl, 3), "n_flags": tp[c] + fp[c]}
+    return out
+
+
+# Policy: a code with precision < 0.7 on >= 50 flags goes to "log only" until its criteria are fixed.
+def noisy_codes(stats: dict[str, dict[str, float]]) -> list[str]:
+    return [c for c, s in stats.items() if s["n_flags"] >= 50 and s["precision"] < 0.7]
+```
+
+</CodeTabs>
+
+What a senior reviewer will ask:
+
+- **Every flag code has a condition and a "doesn't count" boundary** — false positives are cut at the source.
+- **Arithmetic/duplicates moved to code**; the model only handles semantic criteria.
+- **Evidence must be a verbatim quote**, checked in code.
+- **Precision is measured per code**, with a policy for disabling noisy ones.
+
+</Section>
+
+<Section id="failures">
+
+| Failure mode | Symptom | Detected by | Mitigation |
+|---|---|---|---|
+| Vague criteria | High flag rate, unstable results | Per-code precision, repeated runs | Verifiable conditions + boundaries |
+| Lost trust | Users ignore every flag | Flag handling rate | Disable noisy codes, fix criteria |
+| Guessing on missing data | Wrong flag categories | Sample review | `null` + `unreadable_fields` instructions |
+| The model doing code's job | Arithmetic errors | Comparison with computed values | Move it to code |
+| Invented evidence | Quotes not present in the document | String check in code | Drop and log to the eval set |
+| Over-emphasis | Rules applied where they shouldn't be | Sample review | Plain wording with reasons |
+
+</Section>
+
+<Section id="checklist">
+
+- [ ] Does each output category have a verifiable condition and "doesn't count" examples?
+- [ ] Does the prompt state the business reason and the cost of errors?
+- [ ] Are there clear instructions for missing data?
+- [ ] Is computation done in code?
+- [ ] Are precision/recall measured per category on a labeled set?
+
+</Section>
+
+<Section id="examTips">
+
+<Callout kind="warn" title="Common traps">
+
+- "Too many false positives" → **explicit per-category criteria**, not "be more careful" or a lower temperature.
+- "Users have stopped trusting the flags" → temporarily **disable/demote noisy categories** while fixing the criteria.
+- Adding capitals/"CRITICAL" is usually not the right answer with current models.
+
+</Callout>
+
+</Section>
+
+<Section id="quiz">
+
+<Quiz ids={["d4-q-0001", "d4-q-0002", "d4-q-0003", "d4-q-0004", "d4-q-0005"]} />
+
+</Section>

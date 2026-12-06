@@ -1,0 +1,353 @@
+[
+  {
+    "id": "d5-q-0011",
+    "domain": "d5",
+    "difficulty": 2,
+    "type": "single",
+    "scenario": {
+      "en": "A search subagent hits a rate limit and returns an empty results list. The coordinator's report states \"no facilities exist in Indonesia\".",
+      "vi": "Một subagent tìm kiếm gặp rate limit và trả danh sách kết quả rỗng. Báo cáo của coordinator ghi \"Indonesia không có cơ sở nào\"."
+    },
+    "stem": {
+      "en": "What is the root fix?",
+      "vi": "Cách sửa gốc rễ là gì?"
+    },
+    "options": [
+      {
+        "id": "A",
+        "text": {
+          "en": "Increase the subagent's timeout.",
+          "vi": "Tăng timeout của subagent."
+        }
+      },
+      {
+        "id": "B",
+        "text": {
+          "en": "Return a structured error (category, retryable, attempted sources, partial results) so an access failure is distinguishable from a valid empty result.",
+          "vi": "Trả lỗi có cấu trúc (loại lỗi, retry được không, nguồn đã thử, kết quả một phần) để phân biệt lỗi truy cập với kết quả rỗng hợp lệ."
+        }
+      },
+      {
+        "id": "C",
+        "text": {
+          "en": "Tell the coordinator to be skeptical of empty results.",
+          "vi": "Dặn coordinator nghi ngờ kết quả rỗng."
+        }
+      },
+      {
+        "id": "D",
+        "text": {
+          "en": "Abort the entire workflow on any subagent error.",
+          "vi": "Dừng toàn bộ workflow khi bất kỳ subagent nào lỗi."
+        }
+      }
+    ],
+    "correct": [
+      "B"
+    ],
+    "explanation": {
+      "A": {
+        "en": "Doesn't fix the misrepresented failure.",
+        "vi": "Không sửa việc lỗi bị trình bày sai."
+      },
+      "B": {
+        "en": "The coordinator can only reason correctly if it knows the source wasn't checked.",
+        "vi": "Coordinator chỉ suy luận đúng khi biết nguồn chưa được kiểm tra."
+      },
+      "C": {
+        "en": "It still can't tell which empties are failures.",
+        "vi": "Nó vẫn không biết kết quả rỗng nào là lỗi."
+      },
+      "D": {
+        "en": "Throws away the other regions' completed work.",
+        "vi": "Vứt bỏ phần việc đã xong của các khu vực khác."
+      }
+    },
+    "lessonRef": "d5-03-escalation",
+    "sources": [
+      "https://www.anthropic.com/engineering/multi-agent-research-system"
+    ],
+    "reviewedAt": "2026-12-06"
+  },
+  {
+    "id": "d5-q-0012",
+    "domain": "d5",
+    "difficulty": 2,
+    "type": "single",
+    "scenario": {
+      "en": "A subagent times out after collecting 6 relevant sources; the exception propagates and the 6 sources are lost.",
+      "vi": "Một subagent timeout sau khi đã thu được 6 nguồn liên quan; exception lan ra ngoài và 6 nguồn bị mất."
+    },
+    "stem": {
+      "en": "What should the subagent do instead?",
+      "vi": "Subagent nên làm gì thay vào đó?"
+    },
+    "options": [
+      {
+        "id": "A",
+        "text": {
+          "en": "Catch the failure, return status \"partial\" with the 6 findings and which sources remain unchecked.",
+          "vi": "Bắt lỗi, trả status \"partial\" kèm 6 kết quả và danh sách nguồn chưa kiểm tra."
+        }
+      },
+      {
+        "id": "B",
+        "text": {
+          "en": "Retry the whole search from scratch until it succeeds.",
+          "vi": "Retry toàn bộ tìm kiếm từ đầu tới khi thành công."
+        }
+      },
+      {
+        "id": "C",
+        "text": {
+          "en": "Return \"search failed\".",
+          "vi": "Trả \"search failed\"."
+        }
+      },
+      {
+        "id": "D",
+        "text": {
+          "en": "Return the 6 findings as status \"ok\".",
+          "vi": "Trả 6 kết quả với status \"ok\"."
+        }
+      }
+    ],
+    "correct": [
+      "A"
+    ],
+    "explanation": {
+      "A": {
+        "en": "Partial results plus coverage let the coordinator decide what to retry.",
+        "vi": "Kết quả một phần cùng coverage giúp coordinator quyết định cần retry gì."
+      },
+      "B": {
+        "en": "Unbounded, and redoes completed work.",
+        "vi": "Không giới hạn và làm lại phần đã xong."
+      },
+      "C": {
+        "en": "Loses both the results and the reason.",
+        "vi": "Mất cả kết quả lẫn lý do."
+      },
+      "D": {
+        "en": "Hides the coverage gap.",
+        "vi": "Che giấu lỗ hổng coverage."
+      }
+    },
+    "lessonRef": "d5-03-escalation",
+    "sources": [
+      "https://www.anthropic.com/engineering/multi-agent-research-system"
+    ],
+    "reviewedAt": "2026-12-06"
+  },
+  {
+    "id": "d5-q-0013",
+    "domain": "d5",
+    "difficulty": 2,
+    "type": "single",
+    "scenario": {
+      "en": "A support agent escalates to humans whenever a sentiment model scores the customer as angry, or when Claude says it is less than 70% confident. Queues are noisy and some out-of-policy requests are handled by the bot.",
+      "vi": "Một agent hỗ trợ escalate cho người mỗi khi model cảm xúc chấm khách là tức giận, hoặc khi Claude nói nó tự tin dưới 70%. Hàng đợi nhiễu và một số yêu cầu ngoài chính sách vẫn do bot xử lý."
+    },
+    "stem": {
+      "en": "What is the better escalation design?",
+      "vi": "Thiết kế escalation tốt hơn là gì?"
+    },
+    "options": [
+      {
+        "id": "A",
+        "text": {
+          "en": "Lower the confidence threshold to 50%.",
+          "vi": "Hạ ngưỡng tự tin xuống 50%."
+        }
+      },
+      {
+        "id": "B",
+        "text": {
+          "en": "Use a stronger sentiment model.",
+          "vi": "Dùng model cảm xúc mạnh hơn."
+        }
+      },
+      {
+        "id": "C",
+        "text": {
+          "en": "Escalate every conversation longer than 10 turns.",
+          "vi": "Escalate mọi hội thoại dài hơn 10 lượt."
+        }
+      },
+      {
+        "id": "D",
+        "text": {
+          "en": "Explicit triggers: the customer asks for a human, no policy covers the request, or repeated failure to progress.",
+          "vi": "Trigger rõ ràng: khách yêu cầu gặp người, không có chính sách nào bao phủ yêu cầu, hoặc nhiều lần không tiến triển."
+        }
+      }
+    ],
+    "correct": [
+      "D"
+    ],
+    "explanation": {
+      "A": {
+        "en": "Self-reported confidence is poorly calibrated.",
+        "vi": "Độ tự tin tự báo hiệu chỉnh kém."
+      },
+      "B": {
+        "en": "Sentiment isn't the right signal for escalation.",
+        "vi": "Cảm xúc không phải tín hiệu đúng cho escalation."
+      },
+      "C": {
+        "en": "Length is a weak proxy.",
+        "vi": "Độ dài là đại diện yếu."
+      },
+      "D": {
+        "en": "Predictable, auditable, and aimed at the cases that actually need humans.",
+        "vi": "Dự đoán được, audit được, nhắm đúng các ca thực sự cần người."
+      }
+    },
+    "lessonRef": "d5-03-escalation",
+    "sources": [
+      "https://www.anthropic.com/engineering/building-effective-agents"
+    ],
+    "reviewedAt": "2026-12-06"
+  },
+  {
+    "id": "d5-q-0014",
+    "domain": "d5",
+    "difficulty": 3,
+    "type": "single",
+    "scenario": {
+      "en": "Two of five regional subagents fail with access errors; the other three succeed. The report must still ship today.",
+      "vi": "Hai trong năm subagent khu vực lỗi truy cập; ba cái còn lại thành công. Báo cáo vẫn phải phát hành hôm nay."
+    },
+    "stem": {
+      "en": "How should the coordinator produce the final report?",
+      "vi": "Coordinator nên tạo báo cáo cuối thế nào?"
+    },
+    "options": [
+      {
+        "id": "A",
+        "text": {
+          "en": "Omit the failed regions without comment.",
+          "vi": "Bỏ các khu vực lỗi không ghi chú."
+        }
+      },
+      {
+        "id": "B",
+        "text": {
+          "en": "Fill in the failed regions from the model's background knowledge.",
+          "vi": "Điền khu vực lỗi bằng kiến thức nền của model."
+        }
+      },
+      {
+        "id": "C",
+        "text": {
+          "en": "Synthesize from the successful branches and include a coverage section that names the unchecked regions and why.",
+          "vi": "Tổng hợp từ các nhánh thành công và thêm mục coverage nêu rõ khu vực chưa kiểm tra và lý do."
+        }
+      },
+      {
+        "id": "D",
+        "text": {
+          "en": "Refuse to produce any report.",
+          "vi": "Từ chối tạo bất kỳ báo cáo nào."
+        }
+      }
+    ],
+    "correct": [
+      "C"
+    ],
+    "explanation": {
+      "A": {
+        "en": "Reads as complete when it isn't.",
+        "vi": "Trông đầy đủ dù không phải."
+      },
+      "B": {
+        "en": "Unsourced claims presented as research.",
+        "vi": "Khẳng định không nguồn được trình bày như nghiên cứu."
+      },
+      "C": {
+        "en": "Delivers value while keeping gaps visible.",
+        "vi": "Mang lại giá trị mà vẫn giữ lỗ hổng hiển thị."
+      },
+      "D": {
+        "en": "Discards three regions of valid work.",
+        "vi": "Bỏ phí ba khu vực có kết quả hợp lệ."
+      }
+    },
+    "lessonRef": "d5-03-escalation",
+    "sources": [
+      "https://www.anthropic.com/engineering/multi-agent-research-system"
+    ],
+    "reviewedAt": "2026-12-06"
+  },
+  {
+    "id": "d5-q-0015",
+    "domain": "d5",
+    "difficulty": 2,
+    "type": "single",
+    "scenario": {
+      "en": "A subagent's tool call fails with HTTP 403 (access denied) on a paywalled source.",
+      "vi": "Một lệnh gọi tool của subagent lỗi HTTP 403 (từ chối truy cập) ở một nguồn có paywall."
+    },
+    "stem": {
+      "en": "How should this be handled?",
+      "vi": "Nên xử lý thế nào?"
+    },
+    "options": [
+      {
+        "id": "A",
+        "text": {
+          "en": "Retry with exponential backoff 10 times.",
+          "vi": "Retry với exponential backoff 10 lần."
+        }
+      },
+      {
+        "id": "B",
+        "text": {
+          "en": "Classify it as a non-retryable access error, record the source as unchecked, and propagate it so the coordinator can choose an alternative source.",
+          "vi": "Phân loại là lỗi truy cập không retry được, ghi nguồn là chưa kiểm tra, và lan truyền để coordinator chọn nguồn thay thế."
+        }
+      },
+      {
+        "id": "C",
+        "text": {
+          "en": "Treat it as zero results.",
+          "vi": "Coi như 0 kết quả."
+        }
+      },
+      {
+        "id": "D",
+        "text": {
+          "en": "Crash the subagent so the error is noticed.",
+          "vi": "Cho subagent crash để lỗi được chú ý."
+        }
+      }
+    ],
+    "correct": [
+      "B"
+    ],
+    "explanation": {
+      "A": {
+        "en": "A 403 won't fix itself; wastes time.",
+        "vi": "403 không tự hết; lãng phí thời gian."
+      },
+      "B": {
+        "en": "Permanent errors shouldn't be retried; the decision belongs where the context is.",
+        "vi": "Lỗi vĩnh viễn không nên retry; quyết định thuộc về nơi có ngữ cảnh."
+      },
+      "C": {
+        "en": "Conflates unchecked with empty.",
+        "vi": "Lẫn chưa kiểm tra với rỗng."
+      },
+      "D": {
+        "en": "Loses partial work and context.",
+        "vi": "Mất phần việc và ngữ cảnh."
+      }
+    },
+    "lessonRef": "d5-03-escalation",
+    "sources": [
+      "https://docs.claude.com/en/docs/agents-and-tools/tool-use/implement-tool-use",
+      "https://www.anthropic.com/engineering/multi-agent-research-system"
+    ],
+    "reviewedAt": "2026-12-06"
+  }
+]

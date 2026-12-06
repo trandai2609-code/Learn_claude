@@ -1,0 +1,353 @@
+[
+  {
+    "id": "d5-q-0026",
+    "domain": "d5",
+    "difficulty": 1,
+    "type": "single",
+    "scenario": {
+      "en": "Monthly API cost doubled. Logs contain only final answer text.",
+      "vi": "Chi phí API hằng tháng tăng gấp đôi. Log chỉ chứa văn bản câu trả lời cuối."
+    },
+    "stem": {
+      "en": "What should the team do first?",
+      "vi": "Team nên làm gì trước tiên?"
+    },
+    "options": [
+      {
+        "id": "A",
+        "text": {
+          "en": "Switch everything to the smallest model.",
+          "vi": "Chuyển mọi thứ sang model nhỏ nhất."
+        }
+      },
+      {
+        "id": "B",
+        "text": {
+          "en": "Halve max_tokens everywhere.",
+          "vi": "Giảm một nửa max_tokens ở mọi nơi."
+        }
+      },
+      {
+        "id": "C",
+        "text": {
+          "en": "Ask the provider for a discount.",
+          "vi": "Xin nhà cung cấp giảm giá."
+        }
+      },
+      {
+        "id": "D",
+        "text": {
+          "en": "Instrument every call with request ID, model, full usage (including cache fields), stop reason, and feature/tenant tags.",
+          "vi": "Gắn instrument cho mọi lệnh gọi với request ID, model, usage đầy đủ (gồm trường cache), stop reason, và tag tính năng/tenant."
+        }
+      }
+    ],
+    "correct": [
+      "D"
+    ],
+    "explanation": {
+      "A": {
+        "en": "Blind change that may break quality.",
+        "vi": "Thay đổi mù có thể làm hỏng chất lượng."
+      },
+      "B": {
+        "en": "Causes truncation without knowing the cause.",
+        "vi": "Gây cắt cụt mà chưa biết nguyên nhân."
+      },
+      "C": {
+        "en": "Doesn't find the cause.",
+        "vi": "Không tìm ra nguyên nhân."
+      },
+      "D": {
+        "en": "You can't fix cost you can't attribute.",
+        "vi": "Không sửa được chi phí không quy được nguồn."
+      }
+    },
+    "lessonRef": "d5-06-observability-cost",
+    "sources": [
+      "https://docs.claude.com/en/api/messages",
+      "https://docs.claude.com/en/docs/about-claude/pricing"
+    ],
+    "reviewedAt": "2026-12-06"
+  },
+  {
+    "id": "d5-q-0027",
+    "domain": "d5",
+    "difficulty": 2,
+    "type": "single",
+    "scenario": {
+      "en": "One conversation made 140 tool calls, repeatedly calling get_order with the same ID.",
+      "vi": "Một hội thoại thực hiện 140 lần gọi tool, liên tục gọi get_order với cùng ID."
+    },
+    "stem": {
+      "en": "What is the most reliable safeguard?",
+      "vi": "Biện pháp bảo vệ đáng tin nhất là gì?"
+    },
+    "options": [
+      {
+        "id": "A",
+        "text": {
+          "en": "Code-enforced budgets (max turns, token budget) and loop detection on identical tool calls, escalating when exceeded.",
+          "vi": "Ngân sách áp bằng code (số lượt tối đa, ngân sách token) và phát hiện vòng lặp trên các tool call giống hệt, escalate khi vượt."
+        }
+      },
+      {
+        "id": "B",
+        "text": {
+          "en": "Add \"don't repeat tool calls\" to the system prompt.",
+          "vi": "Thêm \"đừng lặp tool call\" vào system prompt."
+        }
+      },
+      {
+        "id": "C",
+        "text": {
+          "en": "Lower max_tokens.",
+          "vi": "Giảm max_tokens."
+        }
+      },
+      {
+        "id": "D",
+        "text": {
+          "en": "Review costs at month end.",
+          "vi": "Xem chi phí cuối tháng."
+        }
+      }
+    ],
+    "correct": [
+      "A"
+    ],
+    "explanation": {
+      "A": {
+        "en": "Deterministic limits stop runaway loops.",
+        "vi": "Giới hạn xác định chặn vòng lặp mất kiểm soát."
+      },
+      "B": {
+        "en": "Probabilistic; no hard stop.",
+        "vi": "Mang tính xác suất; không có điểm dừng cứng."
+      },
+      "C": {
+        "en": "Limits one response, not the loop.",
+        "vi": "Giới hạn một response, không phải vòng lặp."
+      },
+      "D": {
+        "en": "Too late.",
+        "vi": "Quá muộn."
+      }
+    },
+    "lessonRef": "d5-06-observability-cost",
+    "sources": [
+      "https://docs.claude.com/en/api/messages"
+    ],
+    "reviewedAt": "2026-12-06"
+  },
+  {
+    "id": "d5-q-0028",
+    "domain": "d5",
+    "difficulty": 2,
+    "type": "single",
+    "scenario": {
+      "en": "Customers sometimes receive answers cut off mid-sentence.",
+      "vi": "Khách hàng đôi khi nhận câu trả lời bị cắt giữa câu."
+    },
+    "stem": {
+      "en": "What is missing in the integration?",
+      "vi": "Tích hợp đang thiếu gì?"
+    },
+    "options": [
+      {
+        "id": "A",
+        "text": {
+          "en": "A higher temperature.",
+          "vi": "Temperature cao hơn."
+        }
+      },
+      {
+        "id": "B",
+        "text": {
+          "en": "Explicit handling of stop_reason, especially \"max_tokens\", before returning a response as complete.",
+          "vi": "Xử lý tường minh stop_reason, đặc biệt \"max_tokens\", trước khi trả response như đã hoàn chỉnh."
+        }
+      },
+      {
+        "id": "C",
+        "text": {
+          "en": "A shorter system prompt.",
+          "vi": "System prompt ngắn hơn."
+        }
+      },
+      {
+        "id": "D",
+        "text": {
+          "en": "Streaming.",
+          "vi": "Streaming."
+        }
+      }
+    ],
+    "correct": [
+      "B"
+    ],
+    "explanation": {
+      "A": {
+        "en": "Unrelated.",
+        "vi": "Không liên quan."
+      },
+      "B": {
+        "en": "Truncation is signaled; the code must act on it.",
+        "vi": "Việc bị cắt đã được báo hiệu; code phải xử lý."
+      },
+      "C": {
+        "en": "Input length doesn't truncate output.",
+        "vi": "Độ dài input không cắt output."
+      },
+      "D": {
+        "en": "Streaming alone doesn't prevent max_tokens truncation.",
+        "vi": "Chỉ streaming không ngăn cắt do max_tokens."
+      }
+    },
+    "lessonRef": "d5-06-observability-cost",
+    "sources": [
+      "https://docs.claude.com/en/api/messages"
+    ],
+    "reviewedAt": "2026-12-06"
+  },
+  {
+    "id": "d5-q-0029",
+    "domain": "d5",
+    "difficulty": 2,
+    "type": "single",
+    "scenario": {
+      "en": "Every agent step, including language detection, runs on the largest model.",
+      "vi": "Mọi bước của agent, kể cả phát hiện ngôn ngữ, đều chạy trên model lớn nhất."
+    },
+    "stem": {
+      "en": "What is the best cost improvement?",
+      "vi": "Cải thiện chi phí tốt nhất là gì?"
+    },
+    "options": [
+      {
+        "id": "A",
+        "text": {
+          "en": "Move all steps to the smallest model.",
+          "vi": "Chuyển mọi bước sang model nhỏ nhất."
+        }
+      },
+      {
+        "id": "B",
+        "text": {
+          "en": "Remove language detection.",
+          "vi": "Bỏ phát hiện ngôn ngữ."
+        }
+      },
+      {
+        "id": "C",
+        "text": {
+          "en": "Route simple steps to a smaller model, keeping each routed step only if its eval confirms quality.",
+          "vi": "Route bước đơn giản sang model nhỏ hơn, chỉ giữ khi eval của từng bước xác nhận chất lượng."
+        }
+      },
+      {
+        "id": "D",
+        "text": {
+          "en": "Use Batches for live chat.",
+          "vi": "Dùng Batches cho chat trực tiếp."
+        }
+      }
+    ],
+    "correct": [
+      "C"
+    ],
+    "explanation": {
+      "A": {
+        "en": "Risks quality on hard steps.",
+        "vi": "Rủi ro chất lượng ở bước khó."
+      },
+      "B": {
+        "en": "May break downstream behavior.",
+        "vi": "Có thể làm hỏng hành vi phía sau."
+      },
+      "C": {
+        "en": "Large savings with measured quality.",
+        "vi": "Tiết kiệm lớn mà chất lượng có đo."
+      },
+      "D": {
+        "en": "Batches aren't for interactive latency.",
+        "vi": "Batches không dành cho độ trễ tương tác."
+      }
+    },
+    "lessonRef": "d5-06-observability-cost",
+    "sources": [
+      "https://docs.claude.com/en/docs/about-claude/pricing"
+    ],
+    "reviewedAt": "2026-12-06"
+  },
+  {
+    "id": "d5-q-0030",
+    "domain": "d5",
+    "difficulty": 2,
+    "type": "single",
+    "scenario": {
+      "en": "The team wants to debug a specific failed request with the provider's support.",
+      "vi": "Team muốn debug một request lỗi cụ thể với bộ phận hỗ trợ của nhà cung cấp."
+    },
+    "stem": {
+      "en": "What should every log entry include?",
+      "vi": "Mỗi bản ghi log nên có gì?"
+    },
+    "options": [
+      {
+        "id": "A",
+        "text": {
+          "en": "The request ID returned with each response or error.",
+          "vi": "Request ID trả về kèm mỗi response hoặc lỗi."
+        }
+      },
+      {
+        "id": "B",
+        "text": {
+          "en": "The full API key.",
+          "vi": "API key đầy đủ."
+        }
+      },
+      {
+        "id": "C",
+        "text": {
+          "en": "Only the user's message.",
+          "vi": "Chỉ tin nhắn của người dùng."
+        }
+      },
+      {
+        "id": "D",
+        "text": {
+          "en": "The local timestamp only.",
+          "vi": "Chỉ timestamp cục bộ."
+        }
+      }
+    ],
+    "correct": [
+      "A"
+    ],
+    "explanation": {
+      "A": {
+        "en": "It correlates your logs with provider-side logs.",
+        "vi": "Nó liên kết log của bạn với log phía nhà cung cấp."
+      },
+      "B": {
+        "en": "Never log secrets.",
+        "vi": "Không bao giờ log bí mật."
+      },
+      "C": {
+        "en": "Not enough to correlate.",
+        "vi": "Không đủ để đối chiếu."
+      },
+      "D": {
+        "en": "Ambiguous across many requests.",
+        "vi": "Mơ hồ giữa nhiều request."
+      }
+    },
+    "lessonRef": "d5-06-observability-cost",
+    "sources": [
+      "https://docs.claude.com/en/api/messages"
+    ],
+    "reviewedAt": "2026-12-06"
+  }
+]

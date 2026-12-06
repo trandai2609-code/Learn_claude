@@ -1,0 +1,185 @@
+---
+id: d3-06-subagents
+domain: d3
+title: "Subagents and context isolation"
+summary: "Claude Code subagents have their own context window, tool set and model, and return only a final result to the main session. Use them to keep the main context clean, run independent work in parallel and review independently — not for everything."
+minutes: 18
+level: senior
+project: devflow-ci
+sources:
+  - https://docs.claude.com/en/docs/claude-code/sub-agents
+  - https://docs.claude.com/en/docs/claude-code/best-practices
+  - https://www.anthropic.com/engineering/multi-agent-research-system
+reviewedAt: 2026-12-06
+---
+
+<Section id="tldr">
+
+<TLDR>
+
+- Subagents are defined in `.claude/agents/<name>.md` (project) or `~/.claude/agents/` (personal): frontmatter `name`, `description`, `tools`, `model`; the body is the system prompt.
+- Each subagent runs in its **own context window**; the main session receives only a **summarized result** — reading 200 log files doesn't fill the main context.
+- Use them for: broad exploration/search, **independent** work that can run in parallel, **independent review** (free of the authoring session's bias).
+- Don't use them for: small tasks, work that needs the whole conversation's context, tightly dependent steps — subagents start "cold" and cost extra tokens.
+
+</TLDR>
+
+</Section>
+
+<Section id="problem">
+
+<ProjectCase>
+
+DevFlow uses Claude Code during a production incident:
+
+1. The main session reads 150 log files and 40 code files looking for the cause → the context fills up, compaction kicks in, and agreed decisions are lost.
+2. A `reviewer` subagent is given **every tool** → after "reviewing" it fixes the code itself and pushes.
+3. Every small task is delegated to a subagent → twice as slow, and subagents ask again about things the main session already knew.
+
+</ProjectCase>
+
+</Section>
+
+<Section id="model">
+
+<FanOut
+  root={{ title: "Main session", sub: "holds decisions & plan" }}
+  branches={[
+    { title: "log-investigator", sub: "Read, Grep · haiku" },
+    { title: "code-explorer", sub: "Read, Grep, Glob" },
+    { title: "reviewer", sub: "read-only · independent" },
+  ]}
+  join={{ title: "Structured summaries", sub: "conclusion + evidence" }}
+  caption="Subagents read a lot and return little; the main session keeps a lean context"
+/>
+
+| Property | Meaning | Good practice |
+|---|---|---|
+| `description` | The main session uses it to decide when to delegate | Say when to use it; "use proactively" to encourage automatic delegation |
+| `tools` | Allowed tools; omitted = inherits everything | Always list them; reviewers are read-only |
+| `model` | The subagent's model | Search/summarize → a fast model; hard analysis → a strong model |
+| System prompt (body) | Role, process, **the return format** | Require conclusions + evidence (file:line), cap the length |
+
+A subagent **doesn't see** the main conversation's history — any context it needs must be in the delegation message. Conversely, the main session **only sees** the final result, not the process.
+
+</Section>
+
+<Section id="tradeoffs">
+
+| Option | Pros | Cons |
+|---|---|---|
+| Work in the main session | Full context, no restart | Context bloat, likely compaction |
+| Exploration subagent | Clean main context | Details missing from the summary are lost |
+| Several parallel subagents | Fast for independent work | Many times the tokens; conflicts if they edit the same files |
+| Independent review subagent | Free of the author's bias | Review criteria must be passed explicitly |
+| Inheriting all tools | Convenient | Violates least privilege |
+| A cheaper model for the subagent | Lower cost | Worse quality on hard tasks |
+
+</Section>
+
+<Section id="code">
+
+<CodeTabs labels={[".claude/agents/log-investigator.md", ".claude/agents/reviewer.md", "Delegating"]}>
+
+```md
+---
+name: log-investigator
+description: Investigates production logs and traces for an incident. Use proactively when the user asks to find the cause of an error, spike or outage and the logs are large.
+tools: Read, Grep, Glob
+model: haiku
+---
+
+You investigate incidents in exported logs under ./incident/.
+
+Process:
+1. Find the first occurrence of the error and the 5 minutes before it.
+2. Correlate by request_id / trace_id across services.
+3. Distinguish cause from symptoms (timeouts after a deploy are usually symptoms).
+
+Return ONLY this, under 300 words:
+- Hypothesis (one sentence) and confidence (low/medium/high)
+- Evidence: up to 8 bullets, each with file:line and the exact log excerpt
+- What would falsify the hypothesis
+- Open questions you could not answer from the logs
+```
+
+```md
+---
+name: reviewer
+description: Independent code reviewer. Use after a change is implemented, before committing. Reviews the diff against the stated requirements; never edits files.
+tools: Read, Grep, Glob, Bash(git diff:*), Bash(pnpm test:*)
+model: opus
+---
+
+You review a change you did not write. You will receive the requirements and the base ref.
+
+- Read the diff and the surrounding code. Run the affected tests.
+- Check: requirement coverage, error handling, concurrency, security, tests that actually assert behaviour.
+- Do NOT fix anything. Report findings ranked by severity (critical/major/minor) with file:line,
+  a concrete failure scenario for each, and say explicitly if you found nothing significant.
+```
+
+```text
+> Use the log-investigator subagent on ./incident/2026-12-05 to find why payment
+  callbacks failed between 14:02 and 14:20. Context: we deployed api v2.31 at 14:00,
+  which changed the webhook signature library. Return its hypothesis and evidence.
+
+> Use two code-explorer subagents in parallel: one maps how webhooks are verified in
+  apps/api, the other lists every caller of verifySignature in packages/. Then summarise.
+
+> Now that the fix is implemented, use the reviewer subagent. Requirements: callbacks
+  signed with either the old or new key are accepted during the 24h rotation window.
+  Base ref: origin/main.
+```
+
+</CodeTabs>
+
+What a senior reviewer will ask:
+
+- **The return format is prescribed** (hypothesis, file:line evidence, word cap) → the main session receives usable data, not a narrative.
+- **The delegation message carries the context** (deploy time, library change) because the subagent can't see the history.
+- **The reviewer has no write tools** and receives the original requirements, not the authoring session's opinions.
+- **Parallelism only for independent, read-only work** — never two subagents editing the same file.
+
+</Section>
+
+<Section id="failures">
+
+| Failure mode | Symptom | Detected by | Mitigation |
+|---|---|---|---|
+| Main context fills up | Constant compaction, forgotten decisions | Context usage monitoring | Delegate heavy reading to subagents |
+| Over-privileged subagent | Reviews, then edits and pushes | Diffs/audits | Read-only `tools` |
+| Missing context when delegating | Subagent goes the wrong way | Off-topic results | Complete delegation messages with clear criteria |
+| Long, vague results | The main session re-reads everything | Result length | A mandatory return format |
+| Subagent overuse | Slow, token-heavy for small work | Cost per session | Do small work in the main session |
+| Parallel conflicts | Two subagents edit the same file | Conflicts | Parallelize only read-only work or disjoint files |
+
+</Section>
+
+<Section id="checklist">
+
+- [ ] Does every subagent have a `description` saying when to use it?
+- [ ] Are `tools` listed explicitly, following least privilege?
+- [ ] Does the system prompt prescribe a short return format?
+- [ ] Does the delegation message carry the context the subagent can't get itself?
+- [ ] Is parallelism limited to independent work that doesn't write the same files?
+
+</Section>
+
+<Section id="examTips">
+
+<Callout kind="warn" title="Common traps">
+
+- "Keep the main context clean while reading a huge number of files" → a **subagent**.
+- "An objective review, uninfluenced by the authoring session" → an **independent subagent/session**, read-only.
+- Subagents **don't see** the main conversation — answers assuming "the subagent knows what was discussed" are wrong.
+
+</Callout>
+
+</Section>
+
+<Section id="quiz">
+
+<Quiz ids={["d3-q-0026", "d3-q-0027", "d3-q-0028", "d3-q-0029", "d3-q-0030"]} />
+
+</Section>

@@ -1,0 +1,248 @@
+---
+id: d4-03-structured-output
+domain: d4
+title: "Structured output với schema"
+summary: "output_config.format và strict tool use đảm bảo output đúng cú pháp JSON schema — không đảm bảo đúng nghiệp vụ. Thiết kế schema để biểu diễn được \"không biết\", dùng enum có lối thoát, và vẫn validate ngữ nghĩa trong code."
+minutes: 20
+level: senior
+project: invoice-extract
+sources:
+  - https://docs.claude.com/en/docs/build-with-claude/structured-outputs
+  - https://docs.claude.com/en/docs/agents-and-tools/tool-use/implement-tool-use
+  - https://docs.claude.com/en/api/messages
+reviewedAt: 2026-12-06
+---
+
+<Section id="tldr">
+
+<TLDR>
+
+- **JSON outputs** (`output_config.format` với `json_schema`): câu trả lời là JSON hợp lệ theo schema. **Strict tool use** (`strict: true`): input của tool đúng schema. Dùng JSON outputs khi cần *dữ liệu*, strict tool khi cần *hành động*.
+- Schema đảm bảo **cú pháp**, không đảm bảo **ngữ nghĩa**: tổng tiền vẫn có thể sai, ngày vẫn có thể bị đọc nhầm → validate nghiệp vụ trong code.
+- Thiết kế cho "không biết": trường **bắt buộc nhưng nullable** thay vì bắt model điền; enum có giá trị `other` kèm trường mô tả.
+- Kiểm tra `stop_reason`: `refusal` hoặc `max_tokens` có thể cho output không khớp schema. Một số ràng buộc (min/max, độ dài) không được API hỗ trợ — SDK tự loại bỏ và validate phía client.
+
+</TLDR>
+
+</Section>
+
+<Section id="problem">
+
+<ProjectCase>
+
+Phiên bản đầu của InvoiceExtract yêu cầu "trả về JSON" trong prompt rồi `JSON.parse`:
+
+1. 0,8% phản hồi có văn bản thừa trước JSON → parse lỗi, job dừng giữa chừng.
+2. Schema bắt buộc `due_date: string` → hoá đơn không có hạn thanh toán bị điền **ngày bịa**.
+3. `category` là chuỗi tự do → 140 biến thể ("IT", "it services", "Dịch vụ CNTT"...), báo cáo không gộp được.
+4. Sau khi chuyển sang structured output, team **bỏ luôn validate** — tổng tiền sai vẫn vào sổ.
+
+</ProjectCase>
+
+</Section>
+
+<Section id="model">
+
+**Chọn cơ chế:**
+
+| Cơ chế | Đảm bảo | Dùng khi |
+|---|---|---|
+| Chỉ dặn trong prompt | Không gì | Không dùng cho pipeline |
+| `output_config.format` (JSON outputs) | Phản hồi là JSON đúng schema | Trích xuất, phân loại — cần dữ liệu |
+| `strict: true` trên tool | Input tool đúng schema | Agent gọi hành động với tham số hợp lệ |
+| Cả hai | Tool đúng + câu trả lời cuối đúng schema | Agent dùng tool rồi trả kết quả có cấu trúc |
+
+**Thiết kế schema cho dữ liệu thật:**
+
+| Vấn đề | Thiết kế |
+|---|---|
+| Trường có thể không tồn tại | Bắt buộc + `null` được phép (`anyOf` với null) — model phải *quyết định* có hay không, không bỏ sót |
+| Giá trị phân loại | `enum` đóng + `other` + trường `other_detail` |
+| Số tiền | Số nguyên đơn vị nhỏ nhất + `currency` enum (ISO 4217) |
+| Ngày | `format: "date"` |
+| Mảng có thể rất dài | Giới hạn trong prompt và kiểm tra trong code |
+| Truy vết | Trường `source_quote` cho giá trị quan trọng |
+
+**Giới hạn cần nhớ:** không hỗ trợ schema đệ quy, ràng buộc số (`minimum`/`maximum`), độ dài chuỗi; mọi object cần `additionalProperties: false`. Không dùng chung với **citations** (lỗi 400). Schema mới có độ trễ biên dịch lần đầu, sau đó được cache.
+
+</Section>
+
+<Section id="tradeoffs">
+
+| Lựa chọn | Lợi | Hại |
+|---|---|---|
+| Trường bắt buộc không nullable | Luôn có giá trị | Ép model bịa khi không có |
+| Bắt buộc + nullable | Biểu diễn đúng "không có" | Code phía sau phải xử lý null |
+| Trường optional | Linh hoạt | Không phân biệt "không có" với "quên trích xuất" |
+| Enum đóng | Báo cáo gộp được | Giá trị mới bị ép vào sai nhóm → thêm `other` |
+| Schema rất chi tiết | Dữ liệu giàu | Nhiều chỗ sai hơn, tốn token output |
+| Validate ngữ nghĩa trong code | Bắt lỗi nghiệp vụ | Phải viết và duy trì quy tắc |
+
+</Section>
+
+<Section id="code">
+
+<CodeTabs labels={["TypeScript", "Python"]}>
+
+```ts
+import Anthropic from "@anthropic-ai/sdk";
+import { z } from "zod";
+import { zodOutputFormat } from "@anthropic-ai/sdk/helpers/zod";
+
+const client = new Anthropic({ maxRetries: 3 });
+
+export const Invoice = z.object({
+  vendor_name: z.string().nullable(),
+  invoice_number: z.string().nullable(),
+  issue_date: z.string().date().nullable(),
+  due_date: z.string().date().nullable(), // null when the invoice has no due date — never invent one
+  currency: z.enum(["VND", "USD", "EUR", "JPY"]),
+  category: z.enum(["IT_SERVICES", "LOGISTICS", "OFFICE", "MARKETING", "OTHER"]),
+  category_other_detail: z.string().nullable(),
+  is_credit_note: z.boolean(),
+  line_items: z.array(z.object({
+    description: z.string(),
+    quantity: z.number(),
+    unit_price_minor: z.number().int(),
+    amount_minor: z.number().int(),
+  })),
+  tax_minor: z.number().int().nullable(),
+  total_minor: z.number().int(),
+  total_source_quote: z.string(), // exact text where the total was read
+});
+export type Invoice = z.infer<typeof Invoice>;
+
+export type Extraction =
+  | { ok: true; invoice: Invoice; warnings: string[] }
+  | { ok: false; reason: "REFUSED" | "TRUNCATED" | "SCHEMA" | "BUSINESS_RULES"; detail: string };
+
+export async function extractInvoice(text: string): Promise<Extraction> {
+  const res = await client.messages.parse({
+    model: "claude-opus-5-5",
+    max_tokens: 16000,
+    output_config: { format: zodOutputFormat(Invoice) },
+    messages: [{ role: "user", content: `Extract this invoice. Use null for anything not present.\n<invoice>\n${text}\n</invoice>` }],
+  });
+  if (res.stop_reason === "refusal") return { ok: false, reason: "REFUSED", detail: res._request_id ?? "" };
+  if (res.stop_reason === "max_tokens") return { ok: false, reason: "TRUNCATED", detail: "raise max_tokens or split the document" };
+  if (!res.parsed_output) return { ok: false, reason: "SCHEMA", detail: "parsed_output is null" };
+
+  const inv = res.parsed_output;
+  const errors = businessErrors(inv, text);
+  if (errors.length) return { ok: false, reason: "BUSINESS_RULES", detail: errors.join("; ") };
+  return { ok: true, invoice: inv, warnings: inv.due_date ? [] : ["no due date on invoice"] };
+}
+
+// Syntax is guaranteed by the schema; semantics are checked here
+function businessErrors(inv: Invoice, source: string): string[] {
+  const errs: string[] = [];
+  const lines = inv.line_items.reduce((s, l) => s + l.amount_minor, 0);
+  if (Math.abs(lines + (inv.tax_minor ?? 0) - inv.total_minor) > 1000) errs.push("lines + tax != total");
+  if (inv.is_credit_note !== inv.total_minor < 0) errs.push("credit note sign mismatch");
+  if (inv.category === "OTHER" && !inv.category_other_detail) errs.push("OTHER without detail");
+  if (!source.includes(inv.total_source_quote)) errs.push("total quote not found in source");
+  if (inv.issue_date && inv.due_date && inv.due_date < inv.issue_date) errs.push("due date before issue date");
+  return errs;
+}
+```
+
+```python
+from datetime import date
+from typing import Literal
+
+import anthropic
+from pydantic import BaseModel
+
+client = anthropic.Anthropic(max_retries=3)
+
+
+class LineItem(BaseModel):
+    description: str
+    quantity: float
+    unit_price_minor: int
+    amount_minor: int
+
+
+class Invoice(BaseModel):
+    vendor_name: str | None
+    invoice_number: str | None
+    issue_date: date | None
+    due_date: date | None  # null when absent — never invented
+    currency: Literal["VND", "USD", "EUR", "JPY"]
+    category: Literal["IT_SERVICES", "LOGISTICS", "OFFICE", "MARKETING", "OTHER"]
+    category_other_detail: str | None
+    is_credit_note: bool
+    line_items: list[LineItem]
+    tax_minor: int | None
+    total_minor: int
+    total_source_quote: str
+
+
+def extract_invoice(text: str) -> Invoice:
+    res = client.messages.parse(
+        model="claude-opus-5-5",
+        max_tokens=16000,
+        output_format=Invoice,  # SDK helper for output_config.format
+        messages=[{"role": "user", "content": f"Extract this invoice. Use null for anything not present.\n<invoice>\n{text}\n</invoice>"}],
+    )
+    if res.stop_reason in ("refusal", "max_tokens") or res.parsed_output is None:
+        raise ExtractionError(res.stop_reason, request_id=res._request_id)
+    inv = res.parsed_output
+    lines = sum(l.amount_minor for l in inv.line_items)
+    if abs(lines + (inv.tax_minor or 0) - inv.total_minor) > 1000:
+        raise BusinessRuleError("lines + tax != total", invoice=inv)
+    if inv.is_credit_note != (inv.total_minor < 0):
+        raise BusinessRuleError("credit note sign mismatch", invoice=inv)
+    return inv
+```
+
+</CodeTabs>
+
+Điểm reviewer senior sẽ hỏi:
+
+- **Nullable thay vì bịa**: `due_date` có thể null, kèm cảnh báo cho người dùng.
+- **Lỗi được phân loại** (`REFUSED`, `TRUNCATED`, `SCHEMA`, `BUSINESS_RULES`) → mỗi loại có cách xử lý riêng (retry, tách tài liệu, chuyển người).
+- **Quy tắc nghiệp vụ trong code**: tổng tiền, dấu credit note, `OTHER` phải có mô tả, trích dẫn phải tồn tại.
+
+</Section>
+
+<Section id="failures">
+
+| Failure mode | Triệu chứng | Phát hiện bằng | Khắc phục |
+|---|---|---|---|
+| JSON qua prompt | Parse lỗi ngẫu nhiên | Tỷ lệ lỗi parse | `output_config.format` |
+| Trường bắt buộc không nullable | Giá trị bịa | Đối chiếu tài liệu | Nullable + cảnh báo |
+| Chuỗi tự do cho phân loại | Hàng trăm biến thể | Đếm giá trị khác nhau | Enum + `other` + mô tả |
+| Tin schema = đúng | Số liệu sai vào hệ thống | Đối soát | Validate nghiệp vụ trong code |
+| Bỏ qua `stop_reason` | Output cụt/không khớp | Lỗi phía sau | Xử lý `refusal`, `max_tokens` |
+| Dùng chung với citations | Lỗi 400 | Log lỗi API | Chọn một: citations hoặc JSON outputs |
+
+</Section>
+
+<Section id="checklist">
+
+- [ ] Dùng `output_config.format`/strict tool thay vì dặn JSON trong prompt?
+- [ ] Trường có thể vắng mặt là bắt buộc + nullable?
+- [ ] Phân loại dùng enum có `other` + mô tả?
+- [ ] Kiểm tra `stop_reason` trước khi dùng output?
+- [ ] Quy tắc nghiệp vụ được validate trong code?
+
+</Section>
+
+<Section id="examTips">
+
+<Callout kind="warn" title="Bẫy hay gặp">
+
+- "Đảm bảo output luôn parse được" → **structured outputs** (`output_config.format` hoặc `strict: true`), không phải "dặn kỹ trong prompt".
+- "Model bịa giá trị cho trường không có" → **cho phép null**, đừng ép bắt buộc giá trị.
+- Structured output **không** đảm bảo đúng nghiệp vụ — vẫn cần validate.
+
+</Callout>
+
+</Section>
+
+<Section id="quiz">
+
+<Quiz ids={["d4-q-0011", "d4-q-0012", "d4-q-0013", "d4-q-0014", "d4-q-0015"]} />
+
+</Section>

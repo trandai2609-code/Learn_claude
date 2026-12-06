@@ -1,0 +1,245 @@
+---
+id: d5-01-long-context
+domain: d5
+title: "Hội thoại dài & case facts"
+summary: "Hội thoại hỗ trợ dài làm mất chi tiết giao dịch khi tóm tắt và làm phình ngữ cảnh bằng output tool. Giữ một khối case facts có cấu trúc do code quản lý, cắt gọn kết quả tool, và dùng compaction/context editing có chủ đích."
+minutes: 20
+level: senior
+project: techmart-support
+sources:
+  - https://docs.claude.com/en/docs/build-with-claude/context-windows
+  - https://docs.claude.com/en/docs/build-with-claude/prompt-engineering/long-context-tips
+  - https://docs.claude.com/en/docs/build-with-claude/context-editing
+reviewedAt: 2026-12-06
+---
+
+<Section id="tldr">
+
+<TLDR>
+
+- Tóm tắt dần (progressive summarization) làm mất **chi tiết giao dịch**: mã đơn, số tiền, ngày, cam kết đã hứa. Đó chính là thứ hội thoại hỗ trợ cần nhất.
+- Giữ **case facts**: khối dữ liệu có cấu trúc (khách, đơn, số tiền, trạng thái xác minh, cam kết) do **code** cập nhật từ kết quả tool — không do model tự tóm tắt — và đưa vào mỗi lượt.
+- **Cắt gọn output tool** trước khi đưa vào ngữ cảnh: đơn hàng 60 trường → 8 trường cần thiết.
+- Tài liệu dài: đặt **tài liệu ở đầu, câu hỏi ở cuối**; dùng **compaction** (tóm tắt phía server) hoặc **context editing** (xoá kết quả tool cũ) có chủ đích, khi case facts đã giữ phần quan trọng.
+
+</TLDR>
+
+</Section>
+
+<Section id="problem">
+
+<ProjectCase>
+
+Một khách TechMart chat 45 lượt về ba đơn hàng trong hai ngày:
+
+1. Sau khi lịch sử được tóm tắt, agent nhớ "khách có vấn đề với vài đơn" nhưng **mất mã đơn TM-7781 và số tiền 2.350.000 VND đã hứa hoàn**.
+2. Mỗi lần gọi `get_order` trả JSON 60 trường (cả lịch sử kho, mã vận đơn nội bộ) → 18 lần gọi chiếm 70% ngữ cảnh.
+3. Ở lượt 40, agent hỏi lại "anh/chị đã xác minh OTP chưa?" dù đã xác minh ở lượt 3, và **mâu thuẫn với cam kết** "hoàn trong 3 ngày" đã đưa ra trước đó.
+
+</ProjectCase>
+
+</Section>
+
+<Section id="model">
+
+**Ngữ cảnh là tài nguyên có hạn** — không phải vì cửa sổ nhỏ, mà vì thông tin quan trọng bị loãng giữa nhiều nội dung ít giá trị.
+
+<Flow
+  steps={[
+    { title: "Kết quả tool", sub: "JSON đầy đủ" },
+    { title: "Cắt gọn", sub: "chỉ trường cần", accent: true },
+    { title: "Cập nhật case facts", sub: "code, không phải model", accent: true },
+    { title: "Ngữ cảnh mỗi lượt", sub: "facts + hội thoại gần" },
+    { title: "Compaction", sub: "khi quá dài, facts vẫn còn" },
+  ]}
+  caption="Sự thật giao dịch nằm ở nơi không bị tóm tắt"
+/>
+
+**Case facts gồm gì:**
+
+| Nhóm | Ví dụ | Nguồn cập nhật |
+|---|---|---|
+| Danh tính | `customer_id`, đã xác minh lúc nào, bằng gì | Tool `verify_customer` |
+| Đối tượng | Mã đơn, trạng thái, số tiền có thể hoàn | Tool `get_order` |
+| Cam kết | "Hoàn 2.350.000 VND cho TM-7781 trong 3 ngày", ticket ID | Tool `issue_refund` / `create_ticket` |
+| Việc còn mở | "Chờ ảnh sản phẩm lỗi cho TM-7790" | Code theo dõi trạng thái |
+
+**Các công cụ quản lý ngữ cảnh:**
+
+| Công cụ | Làm gì | Lưu ý |
+|---|---|---|
+| Case facts | Giữ chi tiết quan trọng ổn định | Đưa vào bằng system message giữa hội thoại (append, không sửa lại cái cũ) |
+| Cắt gọn tool result | Giảm token rác | Định nghĩa "view" cho từng tool |
+| Context editing | Xoá kết quả tool cũ khỏi transcript | Beta; phù hợp khi kết quả cũ không còn cần |
+| Compaction phía server | Tóm tắt phần đầu khi vượt ngưỡng | Beta `compact-2026-01-12`; phải gửi lại khối `compaction` |
+| Subagent | Đọc nhiều ở ngữ cảnh riêng | Chỉ nhận lại kết quả tóm tắt (D1-03, D3-06) |
+
+**Tài liệu dài trong một prompt:** đặt tài liệu (bọc trong thẻ, có metadata nguồn) ở **đầu**, câu hỏi và chỉ dẫn ở **cuối**; yêu cầu trích dẫn đoạn liên quan trước khi trả lời.
+
+</Section>
+
+<Section id="tradeoffs">
+
+| Lựa chọn | Lợi | Hại |
+|---|---|---|
+| Giữ toàn bộ lịch sử | Không mất gì | Tốn token, chậm, thông tin quan trọng bị loãng |
+| Tóm tắt tự do | Ngắn | Mất mã/số/ngày — chính chi tiết cần nhất |
+| Case facts do code quản lý | Chính xác, kiểm chứng được | Phải thiết kế schema và luồng cập nhật |
+| Cắt gọn tool result | Giảm token mạnh | Có thể cắt mất trường cần → view theo tác vụ |
+| Context editing | Đơn giản, không tóm tắt | Mất hẳn nội dung bị xoá |
+| Compaction | Tự động khi quá dài | Mất chi tiết nếu không có case facts; reset cache |
+
+</Section>
+
+<Section id="code">
+
+<CodeTabs labels={["TypeScript", "Python"]}>
+
+```ts
+import Anthropic from "@anthropic-ai/sdk";
+
+const client = new Anthropic({ maxRetries: 3 });
+
+type CaseFacts = {
+  customerId: string | null;
+  verified: { at: string; method: "OTP" | "LOGIN" } | null;
+  orders: Record<string, { status: string; totalVnd: number; refundableVnd: number }>;
+  commitments: { text: string; orderId: string; ref: string; dueBy: string }[];
+  openItems: string[];
+};
+
+// Tool results are trimmed to a task-specific view before entering the context
+function orderView(o: FullOrder) {
+  return { id: o.id, status: o.status, total_vnd: o.totalVnd, refundable_vnd: o.refundableVnd,
+           delivered_at: o.deliveredAt, items: o.items.map((i) => ({ sku: i.sku, name: i.name, qty: i.qty })) };
+}
+
+// Facts are updated by CODE from tool results — never from the model's own summary
+export function applyToolResult(facts: CaseFacts, tool: string, result: any): CaseFacts {
+  switch (tool) {
+    case "verify_customer":
+      return result.ok ? { ...facts, customerId: result.customerId, verified: { at: result.at, method: result.method } } : facts;
+    case "get_order":
+      return { ...facts, orders: { ...facts.orders, [result.id]: {
+        status: result.status, totalVnd: result.totalVnd, refundableVnd: result.refundableVnd } } };
+    case "issue_refund":
+      return { ...facts, commitments: [...facts.commitments, {
+        text: `Refund ${result.amountVnd} VND`, orderId: result.orderId, ref: result.refundId, dueBy: result.expectedBy }] };
+    default:
+      return facts;
+  }
+}
+
+const renderFacts = (f: CaseFacts) =>
+  `<case_facts updated="${new Date().toISOString()}">\n${JSON.stringify(f, null, 1)}\n</case_facts>\n` +
+  "These facts are authoritative. Never contradict a commitment listed here; never ask to re-verify if verified is set.";
+
+export async function turn(conv: Conversation, userText: string) {
+  conv.messages.push({ role: "user", content: userText });
+  if (conv.factsChanged) {
+    // Append-only: a new system message after the user turn; earlier ones stay in place (cache-friendly)
+    conv.messages.push({ role: "system", content: renderFacts(conv.facts) } as Anthropic.Beta.BetaMessageParam);
+    conv.factsChanged = false;
+  }
+  const res = await client.beta.messages.create({
+    betas: ["compact-2026-01-12"],
+    model: "claude-opus-5-5",
+    max_tokens: 4096,
+    system: [{ type: "text", text: SUPPORT_SYSTEM, cache_control: { type: "ephemeral" } }],
+    tools: TOOLS,
+    messages: conv.messages,
+    context_management: { edits: [{ type: "compact_20260112" }] }, // server-side summary when the context grows large
+  });
+  conv.messages.push({ role: "assistant", content: res.content }); // keep compaction blocks: append full content
+  return res;
+}
+```
+
+```python
+import json
+
+LONG_DOC_TEMPLATE = """<documents>
+{docs}
+</documents>
+
+Using only the documents above, answer the question below.
+First quote the passages that are relevant inside <quotes> tags, then answer inside <answer> tags.
+If the documents don't contain the answer, say so.
+
+<question>{question}</question>"""
+
+
+def render_docs(docs: list[dict]) -> str:
+    # Long material goes FIRST, each with its source metadata; the question goes LAST
+    return "\n".join(
+        f'<document index="{i}">\n<source>{d["source"]}</source>\n<content>\n{d["text"]}\n</content>\n</document>'
+        for i, d in enumerate(docs, 1)
+    )
+
+
+def trim_order(order: dict) -> dict:
+    """The support agent never needs warehouse history or internal routing codes."""
+    keep = ("id", "status", "total_vnd", "refundable_vnd", "delivered_at")
+    view = {k: order[k] for k in keep if k in order}
+    view["items"] = [{"sku": i["sku"], "name": i["name"], "qty": i["qty"]} for i in order.get("items", [])]
+    return view
+
+
+def tool_result_block(tool_use_id: str, payload: dict) -> dict:
+    text = json.dumps(payload, ensure_ascii=False, sort_keys=True)  # deterministic bytes help caching
+    if len(text) > 8000:
+        text = text[:8000] + '... [truncated; ask for a narrower query]'
+    return {"type": "tool_result", "tool_use_id": tool_use_id, "content": text}
+```
+
+</CodeTabs>
+
+Điểm reviewer senior sẽ hỏi:
+
+- **Case facts do code cập nhật từ tool result**, có lời dặn "không được mâu thuẫn với cam kết".
+- **Facts được append bằng system message giữa hội thoại**, không sửa system prompt gốc → không phá cache.
+- **View theo tác vụ** cho tool result và giới hạn độ dài có thông báo rõ.
+- **Compaction an toàn hơn** vì chi tiết quan trọng đã nằm trong case facts.
+
+</Section>
+
+<Section id="failures">
+
+| Failure mode | Triệu chứng | Phát hiện bằng | Khắc phục |
+|---|---|---|---|
+| Tóm tắt mất chi tiết | Quên mã đơn, số tiền đã hứa | Eval hội thoại dài | Case facts có cấu trúc |
+| Tool result phình to | Ngữ cảnh đầy, chậm, đắt | Token theo tool | View cắt gọn, giới hạn độ dài |
+| Mâu thuẫn cam kết | Hứa khác lượt trước | Đối chiếu commitments | Facts + chỉ dẫn "không mâu thuẫn" |
+| Hỏi lại thông tin đã có | Khách khó chịu | Review hội thoại | Trạng thái xác minh trong facts |
+| Câu hỏi đặt trước tài liệu dài | Trả lời kém chính xác | Eval | Tài liệu đầu, câu hỏi cuối, trích dẫn trước |
+| Sửa system prompt mỗi lượt | Cache miss liên tục | `cache_read_input_tokens` | System message giữa hội thoại, append-only |
+
+</Section>
+
+<Section id="checklist">
+
+- [ ] Có case facts có cấu trúc do code cập nhật từ tool result?
+- [ ] Facts được đưa vào theo cách append-only, không sửa prefix?
+- [ ] Mỗi tool có view cắt gọn và giới hạn độ dài?
+- [ ] Tài liệu dài đặt trước, câu hỏi đặt sau, yêu cầu trích dẫn?
+- [ ] Compaction/context editing chỉ bật khi chi tiết quan trọng đã được giữ ở facts?
+
+</Section>
+
+<Section id="examTips">
+
+<Callout kind="warn" title="Bẫy hay gặp">
+
+- "Agent quên số tiền/mã đơn sau khi tóm tắt" → **case facts có cấu trúc**, không phải "tóm tắt kỹ hơn".
+- "Ngữ cảnh đầy vì output tool" → **cắt gọn kết quả tool** về trường cần thiết.
+- Tài liệu dài: **tài liệu trước, câu hỏi sau**.
+
+</Callout>
+
+</Section>
+
+<Section id="quiz">
+
+<Quiz ids={["d5-q-0001", "d5-q-0002", "d5-q-0003", "d5-q-0004", "d5-q-0005"]} />
+
+</Section>

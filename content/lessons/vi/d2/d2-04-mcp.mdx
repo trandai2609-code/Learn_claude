@@ -1,0 +1,247 @@
+---
+id: d2-04-mcp
+domain: d2
+title: "MCP: server, phạm vi & secret"
+summary: "Chọn đúng tool, resource hay prompt khi thiết kế MCP server; đặt cấu hình ở đúng scope (local, project, user); không bao giờ commit secret — dùng biến môi trường và OAuth."
+minutes: 20
+level: senior
+project: devflow-ci
+sources:
+  - https://modelcontextprotocol.io/docs/getting-started/intro
+  - https://docs.claude.com/en/docs/claude-code/mcp
+  - https://docs.claude.com/en/docs/agents-and-tools/mcp-connector
+reviewedAt: 2026-12-06
+---
+
+<Section id="tldr">
+
+<TLDR>
+
+- **MCP** chuẩn hoá cách đưa năng lực cho Claude qua **server**: viết một lần, dùng ở Claude Code, Agent SDK, Messages API (MCP connector) và các client khác.
+- Ba loại năng lực: **tool** (hành động, model gọi), **resource** (dữ liệu chỉ đọc, client nạp vào ngữ cảnh), **prompt** (mẫu prompt người dùng chọn).
+- **Scope trong Claude Code**: `local` (riêng bạn, dự án này), `project` (`.mcp.json` commit chung cho team), `user` (riêng bạn, mọi dự án).
+- **Secret không bao giờ nằm trong `.mcp.json`**: dùng `${ENV_VAR}` mở rộng lúc chạy, hoặc OAuth với server từ xa.
+
+</TLDR>
+
+</Section>
+
+<Section id="problem">
+
+<ProjectCase>
+
+Team DevFlow (40 kỹ sư) dùng Claude Code với Jira, GitHub và database staging:
+
+1. Mỗi người tự `claude mcp add` với tên và tham số khác nhau → hướng dẫn trong CLAUDE.md "dùng tool jira" chỉ đúng với một nửa team.
+2. Một kỹ sư commit `.mcp.json` chứa **token Jira thật** → token bị thu hồi khẩn cấp.
+3. Server nội bộ expose `run_sql(query)` cho mọi bảng, cả quyền ghi → Claude chạy `DELETE` trên staging khi "dọn dữ liệu test".
+4. Schema database 300 bảng được expose dưới dạng tool `get_schema()` → model gọi đi gọi lại mỗi phiên, mỗi lần 40.000 token.
+
+</ProjectCase>
+
+</Section>
+
+<Section id="model">
+
+**Tool, resource hay prompt?**
+
+| Năng lực | Ai khởi tạo | Dùng cho | Ví dụ DevFlow |
+|---|---|---|---|
+| Tool | Model quyết định gọi | Hành động, truy vấn có tham số | `jira_create_issue`, `query_staging_readonly` |
+| Resource | Client/người dùng chọn đưa vào ngữ cảnh | Dữ liệu tham chiếu chỉ đọc, có URI | `schema://staging/orders`, `runbook://deploy` |
+| Prompt | Người dùng chọn (vd slash command) | Quy trình mẫu có tham số | `/mcp__jira__triage_bug` |
+
+**Scope cấu hình trong Claude Code:**
+
+| Scope | Lưu ở | Chia sẻ | Dùng cho |
+|---|---|---|---|
+| `local` (mặc định) | Cấu hình người dùng, gắn với dự án | Không | Thử nghiệm, server cá nhân |
+| `project` | `.mcp.json` ở gốc repo, commit | Cả team (Claude Code hỏi xác nhận trước khi dùng) | Server chuẩn của team |
+| `user` | Cấu hình người dùng, mọi dự án | Không | Công cụ cá nhân dùng ở mọi repo |
+
+`.mcp.json` của team — không chứa secret, chỉ tham chiếu biến môi trường:
+
+```json
+{
+  "mcpServers": {
+    "jira": {
+      "type": "http",
+      "url": "https://mcp.devflow.internal/jira"
+    },
+    "staging-db": {
+      "type": "stdio",
+      "command": "npx",
+      "args": ["-y", "@devflow/mcp-staging-db"],
+      "env": { "STAGING_DB_URL": "${STAGING_DB_URL}", "DB_ROLE": "${DB_ROLE:-readonly}" }
+    }
+  }
+}
+```
+
+Server HTTP từ xa xác thực qua **OAuth** (trong Claude Code: `/mcp` để đăng nhập); server stdio đọc secret từ biến môi trường của máy chạy. Tool MCP xuất hiện với tên dạng `mcp__server__tool`, nên tên server ổn định giữa mọi người là điều kiện để CLAUDE.md, hooks và permission rules dùng chung được.
+
+</Section>
+
+<Section id="tradeoffs">
+
+| Quyết định | Lựa chọn | Đánh đổi |
+|---|---|---|
+| Dữ liệu tham chiếu lớn (schema, runbook) | Resource thay vì tool | Không bị model gọi lặp; người dùng/agent chủ động đưa phần cần vào ngữ cảnh |
+| Quyền database | Tool chỉ đọc, giới hạn bảng, timeout, giới hạn dòng | Ít linh hoạt hơn `run_sql` tự do, nhưng không thể phá dữ liệu |
+| Server dùng chung | Project scope + `.mcp.json` | Đồng nhất cho team; phải review như code |
+| Secret | `${ENV}` / OAuth | Thêm bước thiết lập mỗi máy, đổi lại không lộ khi commit |
+| Server cộng đồng | Chỉ dùng server đã review, ghim version | Chậm hơn khi thêm tích hợp mới; giảm rủi ro chuỗi cung ứng |
+| Messages API | MCP connector (`mcp_servers` + `mcp_toolset`, beta) | Không phải tự viết client MCP; chỉ hỗ trợ server từ xa qua URL |
+
+</Section>
+
+<Section id="code">
+
+<CodeTabs labels={["TypeScript", "Python"]}>
+
+```ts
+import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
+import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
+import { z } from "zod";
+import pg from "pg";
+
+const url = process.env.STAGING_DB_URL;
+if (!url) throw new Error("STAGING_DB_URL is not set"); // fail fast, không có giá trị mặc định chứa secret
+
+const pool = new pg.Pool({ connectionString: url, max: 4, statement_timeout: 5000 });
+const ALLOWED_TABLES = new Set(["orders", "shipments", "refunds"]);
+const server = new McpServer({ name: "staging-db", version: "1.4.0" });
+
+// Tool: truy vấn chỉ đọc, giới hạn bảng và số dòng
+server.registerTool(
+  "query_staging_readonly",
+  {
+    title: "Read-only staging query",
+    description:
+      "Run a single SELECT against staging tables orders, shipments or refunds. Max 200 rows, 5s timeout. " +
+      "Writes are impossible. For table structure, read the schema://staging/{table} resource instead.",
+    inputSchema: {
+      table: z.enum(["orders", "shipments", "refunds"]),
+      column: z.enum(["id", "customer_id", "status"]), // filter by allowlisted columns only
+      equals: z.string().max(100),
+      limit: z.number().int().min(1).max(200),
+    },
+  },
+  async ({ table, column, equals, limit }) => {
+    if (!ALLOWED_TABLES.has(table)) return { isError: true, content: [{ type: "text", text: "NOT_ALLOWED table" }] };
+    const client = await pool.connect();
+    try {
+      await client.query("BEGIN READ ONLY"); // DB cũng chặn ghi — không chỉ dựa vào kiểm tra chuỗi
+      const r = await client.query(`SELECT * FROM ${table} WHERE ${column} = $1 LIMIT $2`, [equals, limit]); // identifiers from enums, values parameterized
+      await client.query("COMMIT");
+      return { content: [{ type: "text", text: JSON.stringify(r.rows) }] };
+    } catch (e) {
+      await client.query("ROLLBACK").catch(() => {});
+      return { isError: true, content: [{ type: "text", text: `QUERY_FAILED: ${(e as Error).message.slice(0, 200)}` }] };
+    } finally {
+      client.release();
+    }
+  },
+);
+
+// Resource: schema là dữ liệu tham chiếu, không phải hành động
+server.registerResource(
+  "orders-schema",
+  "schema://staging/orders",
+  { title: "Schema of staging.orders", mimeType: "text/markdown" },
+  async (uri) => ({ contents: [{ uri: uri.href, text: await describeTable("orders") }] }),
+);
+
+await server.connect(new StdioServerTransport());
+```
+
+```python
+import json
+import os
+
+import psycopg
+from mcp.server.fastmcp import FastMCP
+
+DB_URL = os.environ["STAGING_DB_URL"]  # KeyError nếu thiếu: fail fast
+ALLOWED_TABLES = {"orders", "shipments", "refunds"}
+ALLOWED_COLUMNS = {"id", "customer_id", "status"}
+mcp = FastMCP("staging-db")
+
+
+@mcp.tool()
+def query_staging_readonly(table: str, column: str, equals: str, limit: int = 50) -> str:
+    """Run a single SELECT against staging tables orders, shipments or refunds.
+    Max 200 rows, 5s timeout. Writes are impossible.
+    For table structure, read the schema://staging/{table} resource instead."""
+    if table not in ALLOWED_TABLES or column not in ALLOWED_COLUMNS or not 1 <= limit <= 200:
+        raise ValueError("NOT_ALLOWED: table orders|shipments|refunds, column id|customer_id|status, limit 1..200")
+    with psycopg.connect(DB_URL, options="-c statement_timeout=5000") as conn:
+        conn.read_only = True  # DB chặn ghi
+        rows = conn.execute(f"SELECT * FROM {table} WHERE {column} = %s LIMIT %s", (equals, limit)).fetchall()
+    return json.dumps(rows, default=str)
+
+
+@mcp.resource("schema://staging/{table}")
+def table_schema(table: str) -> str:
+    """Column list and constraints for a staging table."""
+    if table not in ALLOWED_TABLES:
+        raise ValueError("unknown table")
+    return describe_table(table)
+
+
+if __name__ == "__main__":
+    mcp.run()  # stdio
+```
+
+</CodeTabs>
+
+Điểm reviewer senior sẽ hỏi:
+
+- **Giới hạn quyền ở tầng hệ thống** (transaction read-only, role DB chỉ đọc), không chỉ ở mô tả tool hay kiểm tra chuỗi.
+- **Không bao giờ nội suy SQL thô từ model**: tên bảng/cột lấy từ enum, giá trị luôn tham số hoá.
+- **Fail fast khi thiếu secret**, không có giá trị mặc định nhúng trong code.
+- **Server là code của team**: version, review, ghim phiên bản; server cộng đồng cũng phải qua review như dependency.
+
+</Section>
+
+<Section id="failures">
+
+| Failure mode | Triệu chứng | Phát hiện bằng | Khắc phục |
+|---|---|---|---|
+| Secret bị commit | Token trong lịch sử git | Secret scanning trong CI | `${ENV}` trong `.mcp.json`, OAuth cho server từ xa |
+| Cấu hình lệch giữa người | Tên tool khác nhau, hướng dẫn sai | So sánh cấu hình | Server chuẩn ở project scope |
+| Tool quá mạnh | Ghi/xoá dữ liệu ngoài ý muốn | Audit log DB | Tool hẹp, role chỉ đọc, transaction read-only |
+| Dữ liệu tham chiếu làm tool | Gọi lặp, tốn token | Đếm gọi theo tool | Chuyển sang resource |
+| Server không tin cậy | Hành vi lạ, rò dữ liệu | Review dependency | Danh sách server đã duyệt, ghim version |
+| Server sập | Tool lỗi hàng loạt | Health check, log lỗi | Timeout, lỗi có cấu trúc, fallback rõ ràng |
+
+</Section>
+
+<Section id="checklist">
+
+- [ ] Năng lực được phân đúng: tool / resource / prompt?
+- [ ] Server dùng chung nằm ở `.mcp.json` (project scope), đã review?
+- [ ] Không có secret trong file commit; dùng `${ENV}` hoặc OAuth?
+- [ ] Quyền được giới hạn ở tầng hệ thống (role, read-only, allowlist)?
+- [ ] Tool có timeout, giới hạn kết quả, lỗi có cấu trúc?
+- [ ] Server bên thứ ba đã review và ghim version?
+
+</Section>
+
+<Section id="examTips">
+
+<Callout kind="warn" title="Bẫy hay gặp">
+
+- "Chia sẻ server MCP cho cả team" → **`.mcp.json` ở project scope**; "chỉ cho tôi, mọi dự án" → **user scope**.
+- Secret trong `.mcp.json` là sai; đáp án đúng là **mở rộng biến môi trường** hoặc OAuth.
+- Dữ liệu tĩnh để tham chiếu (schema, tài liệu) → **resource**, không phải tool.
+
+</Callout>
+
+</Section>
+
+<Section id="quiz">
+
+<Quiz ids={["d2-q-0016", "d2-q-0017", "d2-q-0018", "d2-q-0019", "d2-q-0020"]} />
+
+</Section>

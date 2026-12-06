@@ -1,0 +1,235 @@
+---
+id: d3-03-hooks
+domain: d3
+title: "Hooks as guardrails"
+summary: "Hooks are scripts the harness runs at Claude Code events — guaranteed to run, independent of the model. Use PreToolUse to block, PostToolUse to check/format, and Stop to require completion criteria."
+minutes: 20
+level: senior
+project: devflow-ci
+sources:
+  - https://docs.claude.com/en/docs/claude-code/hooks
+  - https://docs.claude.com/en/docs/claude-code/hooks-guide
+  - https://docs.claude.com/en/docs/claude-code/settings
+reviewedAt: 2026-12-06
+---
+
+<Section id="tldr">
+
+<TLDR>
+
+- A hook is a **shell command run by the harness** on an event (`PreToolUse`, `PostToolUse`, `UserPromptSubmit`, `Stop`, `SubagentStop`, `SessionStart`, `PreCompact`...). Unlike CLAUDE.md, it **always runs** — the model doesn't need to "remember".
+- Hooks receive JSON on **stdin** (`tool_name`, `tool_input`, `cwd`, `session_id`...). **Exit 2** = block, with stderr fed back to Claude; or print JSON with a decision (`permissionDecision: "deny"` plus a reason).
+- `PreToolUse` → block before a tool runs; `PostToolUse` → format/lint/test after edits and report problems to Claude; `Stop` → don't allow finishing until criteria are met.
+- Hooks run **with your permissions**: review them like code, keep them fast, give them timeouts, handle odd input safely (fail closed for guardrails).
+
+</TLDR>
+
+</Section>
+
+<Section id="problem">
+
+<ProjectCase>
+
+DevFlow wrote three rules in CLAUDE.md and still had incidents:
+
+1. "Don't edit migrations that have run" → Claude edited `0042_add_index.sql` during a refactor.
+2. "Always run the formatter" → 30% of PRs failed CI on formatting.
+3. "Run the tests before saying you're done" → Claude said "done" with tests still red.
+4. A home-grown hook ran `rm -rf "$DIR/tmp"` with `$DIR` empty.
+
+</ProjectCase>
+
+</Section>
+
+<Section id="model">
+
+**Events and purposes:**
+
+| Event | When | Used for | Can block |
+|---|---|---|---|
+| `PreToolUse` | Before a tool runs (filtered by `matcher`, e.g. `Edit\|Write`, `Bash`) | Block dangerous files/commands, check policy | Yes |
+| `PostToolUse` | After a tool completes | Format, lint, typecheck the edited file; report errors to Claude | Feeds back to Claude |
+| `UserPromptSubmit` | When the user submits a prompt | Add context, block prompts containing secrets | Yes |
+| `Stop` / `SubagentStop` | When Claude is about to finish | Require green tests before done | Yes (with a reason) |
+| `SessionStart` | Session start | Load dynamic context (branch, issue) | No |
+| `PreCompact` | Before context compaction | Save important state | No |
+
+**Protocol:**
+
+<Flow
+  steps={[
+    { title: "Event", sub: "e.g. PreToolUse(Edit)" },
+    { title: "Hook receives JSON", sub: "stdin: tool_name, tool_input" },
+    { title: "Decision", sub: "exit 0 · exit 2 · JSON", accent: true },
+    { title: "Harness applies it", sub: "allow · block + reason to Claude" },
+  ]}
+  caption="The decision lives in your code, not in the model's probabilities"
+/>
+
+**Hook or permission rule?** Permissions (`permissions.deny`, e.g. `Edit(db/migrations/**)`) are simple and declarative — use them first. Use a hook when you need **logic** (block only applied migrations, read state from the DB/git) or **follow-up actions** (format, test).
+
+</Section>
+
+<Section id="tradeoffs">
+
+| Option | Pros | Cons |
+|---|---|---|
+| Permission deny | Declarative, easy to review | No conditional logic |
+| PreToolUse hook | Arbitrary logic, clear reasons for Claude | Runs on every tool call → must be fast |
+| PostToolUse format/lint | Fixed inside the loop, Claude sees errors | Slow linting slows every edit → only the edited file |
+| Stop hook requiring green tests | No fake "done" | Can loop forever → check `stop_hook_active`, cap attempts |
+| Fail closed (hook error = block) | Safe for guardrails | A broken hook blocks work → test your hooks |
+| Fail open | Never blocks work | The guardrail vanishes when the hook breaks |
+
+</Section>
+
+<Section id="code">
+
+<CodeTabs labels={[".claude/settings.json", "protect_migrations.py", "require_green.py"]}>
+
+```json
+{
+  "permissions": {
+    "deny": ["Read(./.env)", "Read(./.env.*)", "Bash(git push --force:*)"]
+  },
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "Edit|Write",
+        "hooks": [{ "type": "command", "command": "python3 \"$CLAUDE_PROJECT_DIR/.claude/hooks/protect_migrations.py\"", "timeout": 10 }]
+      }
+    ],
+    "PostToolUse": [
+      {
+        "matcher": "Edit|Write",
+        "hooks": [{ "type": "command", "command": "pnpm exec prettier --write --log-level warn \"$(jq -r .tool_input.file_path)\"", "timeout": 30 }]
+      }
+    ],
+    "Stop": [
+      {
+        "hooks": [{ "type": "command", "command": "python3 \"$CLAUDE_PROJECT_DIR/.claude/hooks/require_green.py\"", "timeout": 300 }]
+      }
+    ]
+  }
+}
+```
+
+```python
+#!/usr/bin/env python3
+"""PreToolUse guard: block edits to migrations that are already applied. Fail closed."""
+import json
+import subprocess
+import sys
+from pathlib import Path
+
+
+def deny(reason: str) -> None:
+    print(json.dumps({"hookSpecificOutput": {
+        "hookEventName": "PreToolUse",
+        "permissionDecision": "deny",
+        "permissionDecisionReason": reason,
+    }}))
+    sys.exit(0)
+
+
+try:
+    event = json.load(sys.stdin)
+    project = Path(event["cwd"]).resolve()
+    target = Path(event["tool_input"]["file_path"]).resolve()
+except (json.JSONDecodeError, KeyError, TypeError) as e:
+    print(f"protect_migrations: malformed hook input ({e})", file=sys.stderr)
+    sys.exit(2)  # fail closed: a guardrail that can't read its input must not allow the edit
+
+migrations = project / "db" / "migrations"
+if migrations not in target.parents:
+    sys.exit(0)  # not a migration: allow
+
+# A migration is "applied" once it exists on the main branch (merged); new files are fine.
+r = subprocess.run(
+    ["git", "cat-file", "-e", f"origin/main:{target.relative_to(project).as_posix()}"],
+    cwd=project, capture_output=True, timeout=5,
+)
+if r.returncode == 0:
+    deny(f"{target.name} is already on main and may have run in production. "
+         "Create a new migration with the db-migration skill instead of editing this one.")
+sys.exit(0)
+```
+
+```python
+#!/usr/bin/env python3
+"""Stop hook: don't let Claude finish while affected packages have failing tests."""
+import json
+import subprocess
+import sys
+
+event = json.load(sys.stdin)
+if event.get("stop_hook_active"):
+    sys.exit(0)  # already continued once because of this hook — avoid an infinite loop
+
+changed = subprocess.run(["git", "diff", "--name-only", "HEAD"], capture_output=True, text=True, timeout=10).stdout
+if not changed.strip():
+    sys.exit(0)  # nothing changed, nothing to verify
+
+try:
+    r = subprocess.run(["pnpm", "turbo", "test", "--filter=...[HEAD]"], capture_output=True, text=True, timeout=280)
+except subprocess.TimeoutExpired:
+    print(json.dumps({"decision": "block", "reason": "Tests timed out after 280s; investigate before finishing."}))
+    sys.exit(0)
+
+if r.returncode != 0:
+    tail = "\n".join(r.stdout.splitlines()[-40:])
+    print(json.dumps({"decision": "block", "reason": f"Tests are failing. Fix them before finishing:\n{tail}"}))
+sys.exit(0)
+```
+
+</CodeTabs>
+
+What a senior reviewer will ask:
+
+- **Guardrails fail closed** on odd input; follow-up hooks (formatting) may fail open.
+- **The Stop hook has a loop breaker** (`stop_hook_active`) and a timeout.
+- **Block reasons tell Claude what to do instead** ("create a new migration with the skill...") so it can change course.
+- **Never interpolate possibly-empty variables into dangerous commands**; extract paths from JSON and quote them.
+
+</Section>
+
+<Section id="failures">
+
+| Failure mode | Symptom | Detected by | Mitigation |
+|---|---|---|---|
+| Rule only in CLAUDE.md | Still violated | Audits | Permission/hook |
+| Slow hook | Every edit waits seconds | Hook timing | Only the edited file, timeouts |
+| Stop hook loops forever | Claude never finishes | Session logs | `stop_hook_active`, attempt caps |
+| Silent fail-open hook | Guardrail has no effect | Test hooks with bad input | Fail closed for guardrails |
+| Dangerous hook | Wrong deletes, commands built from input | Hook code review | Quote, no `eval`, validate paths |
+| Vague block reason | Claude retries the same action | Logs | Reasons that state the right approach |
+
+</Section>
+
+<Section id="checklist">
+
+- [ ] Are "never" rules permission denies or PreToolUse hooks?
+- [ ] Do guardrails fail closed, with tests for bad input?
+- [ ] Does PostToolUse only process the edited file, with a timeout?
+- [ ] Does the Stop hook have a loop breaker?
+- [ ] Are hooks committed in `.claude/` and reviewed like code?
+
+</Section>
+
+<Section id="examTips">
+
+<Callout kind="warn" title="Common traps">
+
+- "Guarantee it **always** / **deterministically**" → a **hook** (or permission), not CLAUDE.md or the prompt.
+- **Exit code 2** = block and send stderr to Claude; other non-zero codes = non-blocking errors.
+- Format/lint after every edit → **PostToolUse**; block before running → **PreToolUse**; prevent finishing early → **Stop**.
+
+</Callout>
+
+</Section>
+
+<Section id="quiz">
+
+<Quiz ids={["d3-q-0011", "d3-q-0012", "d3-q-0013", "d3-q-0014", "d3-q-0015"]} />
+
+</Section>

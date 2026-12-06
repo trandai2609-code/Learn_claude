@@ -1,0 +1,353 @@
+[
+  {
+    "term": "Agentic loop",
+    "domain": "d1",
+    "lessonRef": "d1-01-agentic-loop",
+    "def": {
+      "en": "The loop that calls the model, executes the tools it requests, appends the tool_result blocks and calls it again until stop_reason is end_turn or a budget is hit.",
+      "vi": "Vòng lặp gọi model, thực thi các tool nó yêu cầu, thêm các khối tool_result vào history rồi gọi lại cho tới khi stop_reason là end_turn hoặc chạm giới hạn."
+    }
+  },
+  {
+    "term": "stop_reason",
+    "domain": "d1",
+    "lessonRef": "d1-01-agentic-loop",
+    "def": {
+      "en": "Why the model stopped generating: end_turn, tool_use, max_tokens, stop_sequence, pause_turn or refusal. The agentic loop branches on it — never on the content of the text.",
+      "vi": "Lý do model dừng sinh: end_turn, tool_use, max_tokens, stop_sequence, pause_turn hoặc refusal. Vòng lặp agent rẽ nhánh theo trường này — không theo nội dung text."
+    }
+  },
+  {
+    "term": "tool_use / tool_result",
+    "domain": "d2",
+    "lessonRef": "d2-01-tool-as-api",
+    "def": {
+      "en": "A tool_use block is the model's request to call a tool (id, name, input). Your code runs it and replies with a tool_result block carrying the same tool_use_id in the next user message.",
+      "vi": "Khối tool_use là yêu cầu gọi tool của model (id, name, input). Code của bạn thực thi và trả lời bằng khối tool_result mang cùng tool_use_id trong message user kế tiếp."
+    }
+  },
+  {
+    "term": "is_error",
+    "domain": "d2",
+    "lessonRef": "d2-02-tool-errors",
+    "def": {
+      "en": "Flag on a tool_result telling the model the call failed. Pair it with an error category and a next step so the model can recover instead of retrying blindly.",
+      "vi": "Cờ trên tool_result báo cho model biết lời gọi thất bại. Nên kèm loại lỗi và bước tiếp theo để model tự phục hồi thay vì thử lại mù quáng."
+    }
+  },
+  {
+    "term": "tool_choice",
+    "domain": "d2",
+    "lessonRef": "d2-03-tool-distribution",
+    "def": {
+      "en": "Controls tool use: auto (model decides), none, or forcing any/a specific tool. Forcing returns a 400 on Claude Opus 5.5 and Sonnet 5.5 — use auto plus strict: true, or structured outputs.",
+      "vi": "Điều khiển việc dùng tool: auto (model tự quyết), none, hoặc ép any/một tool cụ thể. Ép tool trả lỗi 400 trên Claude Opus 5.5 và Sonnet 5.5 — dùng auto kèm strict: true, hoặc structured outputs."
+    }
+  },
+  {
+    "term": "Workflow vs agent",
+    "domain": "d1",
+    "lessonRef": "d1-02-workflow-vs-agent",
+    "def": {
+      "en": "A workflow follows code-defined steps; an agent lets the model choose the next step. Use the least autonomy that solves the problem.",
+      "vi": "Workflow đi theo các bước do code định nghĩa; agent để model tự chọn bước tiếp theo. Dùng mức tự chủ thấp nhất đủ giải quyết bài toán."
+    }
+  },
+  {
+    "term": "Coordinator / subagent",
+    "domain": "d1",
+    "lessonRef": "d1-03-coordinator-subagent",
+    "def": {
+      "en": "Hub-and-spoke decomposition: a coordinator plans, sends each subagent a focused brief with its own context, and merges structured results.",
+      "vi": "Phân rã hub-and-spoke: coordinator lập kế hoạch, gửi cho mỗi subagent một brief tập trung với ngữ cảnh riêng, rồi gộp các kết quả có cấu trúc."
+    }
+  },
+  {
+    "term": "Fan-out / fan-in",
+    "domain": "d1",
+    "lessonRef": "d1-04-parallel-fanout",
+    "def": {
+      "en": "Running independent branches in parallel and joining their results, with explicit handling for partial failure (ok / empty / failed).",
+      "vi": "Chạy song song các nhánh độc lập rồi gộp kết quả, có xử lý rõ ràng cho lỗi một phần (ok / empty / failed)."
+    }
+  },
+  {
+    "term": "Human-in-the-loop",
+    "domain": "d1",
+    "lessonRef": "d1-05-human-in-the-loop",
+    "def": {
+      "en": "A person approves or takes over at defined points. Modelled as durable, asynchronous state with idempotent transitions — not as a sentence in the prompt.",
+      "vi": "Con người duyệt hoặc tiếp quản ở những điểm xác định. Được mô hình hoá bằng state bền, bất đồng bộ với chuyển trạng thái idempotent — không phải một câu trong prompt."
+    }
+  },
+  {
+    "term": "Structured handoff",
+    "domain": "d1",
+    "lessonRef": "d1-05-human-in-the-loop",
+    "def": {
+      "en": "A schema-constrained summary (customer, issue, root cause, actions taken, proposed action, policy basis) so the human doesn't need to reread the transcript.",
+      "vi": "Bản tóm tắt theo schema (khách hàng, vấn đề, nguyên nhân, việc đã làm, đề xuất, căn cứ chính sách) để người nhận không phải đọc lại transcript."
+    }
+  },
+  {
+    "term": "Idempotency key",
+    "domain": "d1",
+    "lessonRef": "d1-05-human-in-the-loop",
+    "def": {
+      "en": "A unique key sent with a side-effecting request so a retry or duplicate delivery is executed at most once.",
+      "vi": "Khoá duy nhất gửi kèm request có side effect để lần thử lại hay giao trùng chỉ được thực thi tối đa một lần."
+    }
+  },
+  {
+    "term": "PreToolUse / PostToolUse hooks",
+    "domain": "d3",
+    "lessonRef": "d1-06-enforcement",
+    "def": {
+      "en": "Claude Code and Agent SDK hooks that run deterministic code before a tool executes (allow, block, modify) and after it returns (normalize, redact, log).",
+      "vi": "Hook của Claude Code và Agent SDK chạy code xác định trước khi tool thực thi (cho phép, chặn, sửa) và sau khi tool trả về (chuẩn hoá, che dữ liệu, ghi log)."
+    }
+  },
+  {
+    "term": "Programmatic enforcement",
+    "domain": "d1",
+    "lessonRef": "d1-06-enforcement",
+    "def": {
+      "en": "Guaranteeing a rule in code (gates, prerequisites, state machines) instead of asking the model to follow it. Required for compliance, money and security.",
+      "vi": "Đảm bảo một quy tắc bằng code (gate, điều kiện tiên quyết, state machine) thay vì yêu cầu model tuân theo. Bắt buộc với compliance, tiền và bảo mật."
+    }
+  },
+  {
+    "term": "Session resume / fork",
+    "domain": "d1",
+    "lessonRef": "d1-07-session-state",
+    "def": {
+      "en": "Resume continues a stored conversation; fork copies it to a new ID to explore a different direction without changing the original.",
+      "vi": "Resume tiếp tục một hội thoại đã lưu; fork sao chép nó sang ID mới để thử hướng khác mà không thay đổi bản gốc."
+    }
+  },
+  {
+    "term": "Append-only history",
+    "domain": "d1",
+    "lessonRef": "d1-07-session-state",
+    "def": {
+      "en": "Never edit earlier turns; add new facts and system events at the end. Keeps reasoning consistent and the prompt cache valid.",
+      "vi": "Không sửa các lượt trước; thêm dữ kiện mới và sự kiện hệ thống ở cuối. Giữ suy luận nhất quán và prompt cache còn hiệu lực."
+    }
+  },
+  {
+    "term": "MCP (Model Context Protocol)",
+    "domain": "d2",
+    "lessonRef": "d2-04-mcp",
+    "def": {
+      "en": "An open protocol for exposing tools, resources and prompts to Claude through servers, so integrations are reusable across clients.",
+      "vi": "Giao thức mở để cung cấp tool, resource và prompt cho Claude qua các server, giúp tích hợp dùng lại được giữa nhiều client."
+    }
+  },
+  {
+    "term": "MCP resource",
+    "domain": "d2",
+    "lessonRef": "d2-04-mcp",
+    "def": {
+      "en": "Read-only content an MCP server exposes (files, records, catalogs) that a client can load into context — as opposed to tools, which perform actions.",
+      "vi": "Nội dung chỉ đọc mà MCP server cung cấp (file, bản ghi, danh mục) để client nạp vào ngữ cảnh — khác với tool là thứ thực hiện hành động."
+    }
+  },
+  {
+    "term": "Least privilege (tools)",
+    "domain": "d2",
+    "lessonRef": "d2-05-tool-security",
+    "def": {
+      "en": "Give each agent only the tools and scopes it needs; prefer narrow, purpose-built tools over a generic one that can do anything.",
+      "vi": "Chỉ cấp cho mỗi agent đúng tool và quyền nó cần; ưu tiên tool hẹp, đúng mục đích thay vì một tool chung làm được mọi thứ."
+    }
+  },
+  {
+    "term": "Prompt injection",
+    "domain": "d2",
+    "lessonRef": "d2-05-tool-security",
+    "def": {
+      "en": "Instructions hidden in data the model reads (web pages, emails, tool results) that try to make it act against the user. Mitigate with privilege limits and confirmation for side effects.",
+      "vi": "Chỉ dẫn ẩn trong dữ liệu model đọc (trang web, email, kết quả tool) nhằm khiến nó hành động trái ý người dùng. Giảm thiểu bằng giới hạn quyền và xác nhận cho side effect."
+    }
+  },
+  {
+    "term": "CLAUDE.md",
+    "domain": "d3",
+    "lessonRef": "d3-01-claude-md",
+    "def": {
+      "en": "Project memory loaded by Claude Code: commands, conventions and constraints. Hierarchical (user, project, directory) and kept short and specific.",
+      "vi": "Bộ nhớ dự án mà Claude Code nạp: lệnh, quy ước và ràng buộc. Có phân cấp (user, project, thư mục), nên ngắn gọn và cụ thể."
+    }
+  },
+  {
+    "term": "Slash command / skill",
+    "domain": "d3",
+    "lessonRef": "d3-02-rules-commands-skills",
+    "def": {
+      "en": "Reusable instructions packaged for Claude Code. Commands are invoked explicitly; skills bundle instructions and files that load when relevant.",
+      "vi": "Chỉ dẫn đóng gói để tái sử dụng trong Claude Code. Command được gọi tường minh; skill gói chỉ dẫn và file, được nạp khi liên quan."
+    }
+  },
+  {
+    "term": "Plan mode",
+    "domain": "d3",
+    "lessonRef": "d3-04-plan-mode-tdd",
+    "def": {
+      "en": "A Claude Code mode that explores and proposes a plan without editing files, used before large or ambiguous changes.",
+      "vi": "Chế độ của Claude Code để khám phá và đề xuất kế hoạch mà không sửa file, dùng trước các thay đổi lớn hoặc mơ hồ."
+    }
+  },
+  {
+    "term": "Headless mode (claude -p)",
+    "domain": "d3",
+    "lessonRef": "d3-05-ci-cd",
+    "def": {
+      "en": "Running Claude Code non-interactively, e.g. in CI, with a prompt, restricted tools and machine-readable output.",
+      "vi": "Chạy Claude Code không tương tác, vd trong CI, với một prompt, tool bị giới hạn và output máy đọc được."
+    }
+  },
+  {
+    "term": "Explicit criteria",
+    "domain": "d4",
+    "lessonRef": "d4-01-explicit-criteria",
+    "def": {
+      "en": "Concrete, checkable rules in the prompt (what counts, what doesn't, thresholds) instead of vague goals like \"be thorough\".",
+      "vi": "Quy tắc cụ thể, kiểm tra được trong prompt (cái gì tính, cái gì không, ngưỡng) thay vì mục tiêu mơ hồ kiểu \"hãy kỹ lưỡng\"."
+    }
+  },
+  {
+    "term": "Few-shot examples",
+    "domain": "d4",
+    "lessonRef": "d4-02-few-shot",
+    "def": {
+      "en": "Worked input/output examples in the prompt that show format and edge-case handling. Varied examples generalize better than many similar ones.",
+      "vi": "Ví dụ đầu vào/đầu ra mẫu trong prompt để minh hoạ định dạng và cách xử lý ca biên. Ví dụ đa dạng tổng quát tốt hơn nhiều ví dụ giống nhau."
+    }
+  },
+  {
+    "term": "Structured output",
+    "domain": "d4",
+    "lessonRef": "d4-03-structured-output",
+    "def": {
+      "en": "Constraining the response to a JSON schema (output_config.format or a forced tool). Guarantees shape, not correctness — still validate the values.",
+      "vi": "Ràng buộc phản hồi theo JSON schema (output_config.format hoặc ép dùng tool). Đảm bảo hình dạng, không đảm bảo đúng — vẫn phải validate giá trị."
+    }
+  },
+  {
+    "term": "Nullable field",
+    "domain": "d4",
+    "lessonRef": "d4-03-structured-output",
+    "def": {
+      "en": "A schema field allowed to be null so the model can say \"not present\" instead of inventing a value.",
+      "vi": "Trường trong schema được phép null để model có thể nói \"không có\" thay vì bịa giá trị."
+    }
+  },
+  {
+    "term": "Validate-and-retry",
+    "domain": "d4",
+    "lessonRef": "d4-04-validate-retry",
+    "def": {
+      "en": "Check output against rules in code; on failure, retry once or twice with the specific error, then route to a human.",
+      "vi": "Kiểm tra output bằng code; nếu sai, thử lại một hai lần kèm lỗi cụ thể, sau đó chuyển cho người."
+    }
+  },
+  {
+    "term": "Message Batches API",
+    "domain": "d4",
+    "lessonRef": "d4-05-batches",
+    "def": {
+      "en": "Asynchronous processing of many requests at lower cost, with results within 24 hours. Good for offline workloads, not for latency-sensitive paths.",
+      "vi": "Xử lý bất đồng bộ nhiều request với chi phí thấp hơn, có kết quả trong vòng 24 giờ. Hợp với khối việc offline, không hợp đường đi cần độ trễ thấp."
+    }
+  },
+  {
+    "term": "Independent review",
+    "domain": "d4",
+    "lessonRef": "d4-06-independent-review",
+    "def": {
+      "en": "A separate model call (fresh context, explicit rubric) reviews output, avoiding the bias of a model checking its own reasoning.",
+      "vi": "Một lời gọi model riêng (ngữ cảnh mới, rubric rõ ràng) review kết quả, tránh thiên lệch khi model tự kiểm tra suy luận của chính nó."
+    }
+  },
+  {
+    "term": "Context window",
+    "domain": "d5",
+    "lessonRef": "d5-01-long-context",
+    "def": {
+      "en": "The maximum tokens (input + output) a request can hold. Long contexts still need structure: key facts near the query, documents tagged and ordered.",
+      "vi": "Số token tối đa (input + output) một request chứa được. Ngữ cảnh dài vẫn cần cấu trúc: dữ kiện quan trọng gần câu hỏi, tài liệu được gắn nhãn và sắp xếp."
+    }
+  },
+  {
+    "term": "Prompt caching",
+    "domain": "d5",
+    "lessonRef": "d5-02-prompt-caching",
+    "def": {
+      "en": "Reusing a processed prompt prefix (tools → system → messages) across requests, marked with cache_control. Any change before the breakpoint invalidates it.",
+      "vi": "Tái sử dụng phần prefix đã xử lý (tools → system → messages) giữa các request, đánh dấu bằng cache_control. Mọi thay đổi trước điểm cache đều làm mất hiệu lực."
+    }
+  },
+  {
+    "term": "Escalation criteria",
+    "domain": "d5",
+    "lessonRef": "d5-03-escalation",
+    "def": {
+      "en": "Verifiable triggers for handing off: explicit request, outside policy or authority, no progress. Not sentiment or self-reported confidence alone.",
+      "vi": "Điều kiện kiểm chứng được để chuyển giao: yêu cầu tường minh, ngoài chính sách hay thẩm quyền, không tiến triển. Không chỉ dựa vào sentiment hay độ tự tin model tự báo."
+    }
+  },
+  {
+    "term": "Provenance",
+    "domain": "d5",
+    "lessonRef": "d5-04-provenance",
+    "def": {
+      "en": "Keeping each claim linked to its source (document, location, date) through every step, so answers can be verified and conflicts surfaced.",
+      "vi": "Giữ mỗi nhận định gắn với nguồn của nó (tài liệu, vị trí, thời điểm) qua mọi bước, để câu trả lời kiểm chứng được và mâu thuẫn được nêu ra."
+    }
+  },
+  {
+    "term": "Evals",
+    "domain": "d5",
+    "lessonRef": "d5-05-evals",
+    "def": {
+      "en": "Repeatable test sets with graders (code, model or human) that measure quality before and after every prompt, model or tool change.",
+      "vi": "Bộ test lặp lại được với cách chấm (code, model hoặc người) để đo chất lượng trước và sau mỗi thay đổi prompt, model hay tool."
+    }
+  },
+  {
+    "term": "LLM-as-judge",
+    "domain": "d5",
+    "lessonRef": "d5-05-evals",
+    "def": {
+      "en": "Using a model with a precise rubric to grade outputs. Calibrate it against human labels before trusting it.",
+      "vi": "Dùng model với rubric chính xác để chấm output. Cần hiệu chỉnh với nhãn của người trước khi tin dùng."
+    }
+  },
+  {
+    "term": "effort",
+    "domain": "d5",
+    "lessonRef": "d5-06-observability-cost",
+    "def": {
+      "en": "output_config.effort trades depth of reasoning against latency and cost (e.g. low, medium, high). Replaces manual thinking budgets.",
+      "vi": "output_config.effort cân bằng giữa độ sâu suy luận với độ trễ và chi phí (vd low, medium, high). Thay cho việc tự đặt ngân sách thinking."
+    }
+  },
+  {
+    "term": "Observability",
+    "domain": "d5",
+    "lessonRef": "d5-06-observability-cost",
+    "def": {
+      "en": "Tracing every model and tool call with IDs, tokens (including cache reads), latency, stop_reason and outcome, so failures and cost can be explained.",
+      "vi": "Trace mọi lời gọi model và tool với ID, token (kể cả cache read), độ trễ, stop_reason và kết quả, để giải thích được lỗi và chi phí."
+    }
+  },
+  {
+    "term": "Rate limit (429) / overloaded (529)",
+    "domain": "d5",
+    "lessonRef": "d5-06-observability-cost",
+    "def": {
+      "en": "Retryable API errors. Retry with exponential backoff and jitter, honour retry-after, and keep requests idempotent.",
+      "vi": "Lỗi API có thể thử lại. Thử lại với exponential backoff kèm jitter, tôn trọng retry-after, và giữ request idempotent."
+    }
+  }
+]

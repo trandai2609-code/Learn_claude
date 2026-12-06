@@ -80,6 +80,7 @@ Format thi mô phỏng: câu hỏi trắc nghiệm theo tình huống, thang 100
 | F8 | **Tiến độ** | Lưu local: bài đã học, quiz, lịch sử thi |
 | F9 | **Glossary** | Thuật ngữ EN↔VN, tìm kiếm |
 | F10 | **Dark/Light mode, responsive** | Dùng tốt trên điện thoại |
+| F10b | **PWA cho iPhone & Android** | Cài lên màn hình chính (Safari "Thêm vào MH chính" / Chrome "Cài đặt ứng dụng"), chạy toàn màn hình, học offline các bài đã mở. Không cần App Store/Google Play |
 
 ### 4.2 Phase 2
 | ID | Tính năng |

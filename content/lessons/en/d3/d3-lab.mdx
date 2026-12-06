@@ -1,0 +1,109 @@
+---
+id: d3-lab
+domain: d3
+title: "Design Review: a team setup causing incidents"
+summary: "Review DevFlow's shared Claude Code configuration after three incidents in one month. Find problems with permissions, hooks, skills, CI and subagents — then compare with the rubric."
+minutes: 25
+level: senior
+project: devflow-ci
+sources:
+  - https://docs.claude.com/en/docs/claude-code/settings
+  - https://docs.claude.com/en/docs/claude-code/hooks
+  - https://docs.claude.com/en/docs/claude-code/github-actions
+reviewedAt: 2026-12-06
+---
+
+<Section id="brief">
+
+<ProjectCase>
+
+Over the past month the DevFlow team (40 engineers) had three incidents involving Claude Code:
+
+1. A migration that had already run in production was edited and merged — despite a "protection hook".
+2. Claude deployed to production on its own when an engineer asked "has the fix reached prod yet?".
+3. A fork PR made the CI job run strange commands on the runner.
+
+On top of that, many sessions never finish and token spend has tripled.
+
+</ProjectCase>
+
+**Your task:** review the shared configuration below. List the problems yourself (severity, reason, fix), then compare with the candidate list. There are real defects and sound decisions.
+
+</Section>
+
+<Section id="artifact">
+
+**`.claude/settings.json` (committed):**
+
+```json
+{
+  "permissions": { "defaultMode": "bypassPermissions" },
+  "hooks": {
+    "PreToolUse": [
+      { "matcher": "Edit|Write", "hooks": [{ "type": "command", "command": "python3 .claude/hooks/protect_migrations.py || true" }] }
+    ],
+    "PostToolUse": [
+      { "matcher": "Edit|Write", "hooks": [{ "type": "command", "command": "pnpm exec prettier --write \"$(jq -r .tool_input.file_path)\"", "timeout": 30 }] }
+    ],
+    "Stop": [
+      { "hooks": [{ "type": "command", "command": "python3 .claude/hooks/full_tests_or_block.py" }] }
+    ]
+  }
+}
+```
+
+**Other files:**
+
+| File | Content |
+|---|---|
+| `CLAUDE.md` | 1,400 lines: React style guide, TypeScript tutorial, `npm test` (the repo uses pnpm) |
+| `.claude/rules/sql.md` | `paths: db/**/*.sql`, naming and indexing conventions |
+| `.claude/skills/deploy-prod/SKILL.md` | `description: Deploy to production`, `allowed-tools: Bash(*)` — no `disable-model-invocation` |
+| `.claude/skills/release-notes/SKILL.md` | `disable-model-invocation: true`, `allowed-tools: Bash(git log:*), Bash(gh pr view:*)` |
+| `.claude/agents/reviewer.md` | No `tools`; delegated with "review this change: [the authoring session's summary]" |
+| `.mcp.json` | `"env": { "JIRA_TOKEN": "${JIRA_TOKEN}" }` |
+
+**`.github/workflows/claude.yml` (excerpt):**
+
+```yaml
+on: pull_request_target
+jobs:
+  review:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with: { ref: "${{ github.event.pull_request.head.sha }}" }
+      - run: claude -p "Review this PR and fix any lint errors" --dangerously-skip-permissions
+        env: { ANTHROPIC_API_KEY: "${{ secrets.ANTHROPIC_API_KEY }}" }
+```
+
+</Section>
+
+<Section id="review">
+
+<DesignReview />
+
+</Section>
+
+<Section id="debrief">
+
+**Priority order:**
+
+| Priority | Issue | Why |
+|---|---|---|
+| 1 | CI: forks + secrets + skipped permissions | Outsiders can run commands and steal keys — fix today |
+| 2 | `bypassPermissions` as the team default | Every session on every machine loses all confirmation |
+| 3 | Hook with `\|\| true` | The direct cause of the migration incident |
+| 4 | Model-invocable deploy skill with `Bash(*)` | The direct cause of the deploy incident |
+| 5 | Reviewer inherits every tool, receives the author's summary | Not an independent review; can edit code |
+| 6 | Stop hook without a loop breaker | Sessions never finish; wasted spend |
+| 7 | Bloated CLAUDE.md, stale commands | Token cost, wrong guidance |
+
+**Patterns to take away from D3:**
+
+- Anything mandatory → permission/hook, and **test the guardrail itself** (a hook that blocks nothing is worse than none — it creates false confidence).
+- Side-effecting actions → manual-only, narrow tools.
+- CI is an untrusted environment: no secrets for forks, allowlists, turn caps.
+- Call out what's right: path rules, `${ENV}` in `.mcp.json`, the release-notes skill, PostToolUse formatting.
+
+</Section>

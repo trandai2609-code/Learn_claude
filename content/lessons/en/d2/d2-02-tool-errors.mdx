@@ -1,0 +1,250 @@
+---
+id: d2-02-tool-errors
+domain: d2
+title: "Tool error contracts"
+summary: "Classify transient, input, business-rule and 'no results' outcomes; retry at the right layer; return is_error with enough information for the model to recover instead of looping."
+minutes: 20
+level: senior
+project: techmart-support
+sources:
+  - https://docs.claude.com/en/docs/agents-and-tools/tool-use/implement-tool-use
+  - https://www.anthropic.com/engineering/writing-tools-for-agents
+reviewedAt: 2026-12-06
+---
+
+<Section id="tldr">
+
+<TLDR>
+
+- **Every `tool_use` must get a `tool_result`** — including on failure. Errors are reported with `is_error: true`, not with an exception that crashes the loop.
+- **Classify errors**: transient (timeout, 429, 503), bad input, business/permission, and **no results** (an empty success, not an error).
+- **Retry transient errors in the handler** (backoff + jitter, capped) — the model sees the error only once you've run out of options.
+- The error content for the model contains: **category, whether to retry, cause, next step**.
+
+</TLDR>
+
+</Section>
+
+<Section id="problem">
+
+<ProjectCase>
+
+One week of TechMart agent logs:
+
+1. `get_shipment` times out → the handler throws → **the whole turn fails with a 500**; the customer sees "something went wrong".
+2. The patch catches the exception and returns `"error"` → the model calls `get_shipment` **9 times** in one turn while the carrier is down.
+3. `search_orders` finding no orders returns `is_error: true` → the model apologises for a "system error" instead of asking for another email.
+4. `issue_refund` is rejected because the order was already refunded → the model retries with a smaller amount.
+
+</ProjectCase>
+
+</Section>
+
+<Section id="model">
+
+**Four kinds of outcome and how to handle them:**
+
+| Kind | Example | Retry where | What the model gets |
+|---|---|---|---|
+| Transient | Timeout, 429, 503, connection loss | **Handler** (backoff, 2–3 attempts max) | After retries run out: `is_error`, `retryable: true`, suggest telling the customer to try later |
+| Bad input | Wrong format, missing field, out-of-range value | No automatic retry | `is_error`, which field is wrong and the right format → the model fixes it **once** |
+| Business / permission | Already refunded, over limit, not authorized | **No** retry | `is_error`, `retryable: false`, reason and the alternative (escalate, explain the policy) |
+| No results | No orders for this email | Not an error | Success with an empty result and a hint (ask for other details) |
+
+<Flow
+  steps={[
+    { title: "Handler calls backend", sub: "explicit timeout" },
+    { title: "Transient?", sub: "retry with backoff + jitter", accent: true },
+    { title: "Classify", sub: "input · business · empty" },
+    { title: "tool_result", sub: "is_error + category + next_step", accent: true },
+    { title: "Model decides", sub: "fix input · explain · escalate" },
+  ]}
+  caption="Handle errors as close to the source as possible; the model gets only what it needs to decide"
+/>
+
+**Why "no results" is not an error:** with `is_error`, the model assumes the system is broken and tends to apologise or retry. A valid empty result should be reported as success with context ("no orders with this email in the last 12 months") so the model asks the right next question.
+
+</Section>
+
+<Section id="tradeoffs">
+
+| Decision | Weak option | Production option | Why |
+|---|---|---|---|
+| Errors in the handler | Throw into the loop | Catch, classify, return a `tool_result` | One broken tool must not crash the whole turn |
+| Transient retries | Let the model call again | Bounded handler retries | Cheaper, faster, no reasoning tokens spent |
+| Error message | `"error"` / stack trace | Category + retryable + reason + next step | The model needs information to choose an action |
+| Empty results | `is_error: true` | Success, empty, with a hint | Avoids fake "system errors" |
+| Repeated failures in a turn | Unlimited | Per-tool/per-session circuit breaker | Don't burn tokens while a dependency is down |
+| Parallel failures | Drop the failed tool | Return every `tool_result` in **one** message | The API requires a result for every `tool_use` |
+
+</Section>
+
+<Section id="code">
+
+<CodeTabs labels={["TypeScript", "Python"]}>
+
+```ts
+import Anthropic from "@anthropic-ai/sdk";
+
+type Category = "TRANSIENT" | "INVALID_ARGUMENT" | "BUSINESS_RULE" | "PERMISSION";
+class ToolError extends Error {
+  constructor(public category: Category, message: string, public nextStep: string) {
+    super(message);
+  }
+}
+
+const TRANSIENT_STATUS = new Set([408, 429, 500, 502, 503, 504]);
+
+async function withRetry<T>(fn: (signal: AbortSignal) => Promise<T>, attempts = 3, timeoutMs = 4000): Promise<T> {
+  for (let i = 1; ; i++) {
+    try {
+      return await fn(AbortSignal.timeout(timeoutMs));
+    } catch (e: any) {
+      const transient = e?.name === "TimeoutError" || TRANSIENT_STATUS.has(e?.status);
+      if (!transient) throw e;
+      if (i >= attempts) throw new ToolError("TRANSIENT", "Carrier API unavailable", "Tell the customer tracking is temporarily unavailable; do not call this tool again in this turn.");
+      const retryAfter = Number(e?.headers?.["retry-after"]) * 1000;
+      await new Promise((r) => setTimeout(r, retryAfter || 2 ** i * 200 + Math.random() * 200)); // backoff + jitter
+    }
+  }
+}
+
+// Simple per-session circuit breaker: after 2 TRANSIENT failures, stop calling the backend
+export async function runTool(call: Anthropic.ToolUseBlock, ctx: Ctx): Promise<Anthropic.ToolResultBlockParam> {
+  const failures = ctx.session.transientFailures[call.name] ?? 0;
+  if (failures >= 2) return errorResult(call, new ToolError("TRANSIENT", "Service still unavailable", "Do not retry; inform the customer or escalate."), false);
+  try {
+    const data = await handlers[call.name](call.input, ctx, withRetry);
+    return { type: "tool_result", tool_use_id: call.id, content: JSON.stringify(data) };
+  } catch (e) {
+    if (e instanceof ToolError) {
+      if (e.category === "TRANSIENT") ctx.session.transientFailures[call.name] = failures + 1;
+      ctx.log.warn("tool_error", { tool: call.name, category: e.category, msg: e.message });
+      return errorResult(call, e, e.category === "TRANSIENT");
+    }
+    ctx.log.error("tool_crash", { tool: call.name, err: String(e) }); // programming error: log fully, never send the stack to the model
+    return errorResult(call, new ToolError("BUSINESS_RULE", "Internal error", "Apologise and escalate_to_human."), false);
+  }
+}
+
+function errorResult(call: Anthropic.ToolUseBlock, e: ToolError, retryable: boolean): Anthropic.ToolResultBlockParam {
+  return {
+    type: "tool_result",
+    tool_use_id: call.id,
+    is_error: true,
+    content: JSON.stringify({ category: e.category, retryable, message: e.message, next_step: e.nextStep }),
+  };
+}
+
+// "No results" is an empty success
+export async function searchOrdersByEmail(input: { email: string }, ctx: Ctx) {
+  const orders = await withRetry((signal) => ctx.orders.byEmail(input.email, { signal }));
+  return orders.length
+    ? { orders }
+    : { orders: [], note: "No orders for this email in the last 12 months. Ask for another email or an order id." };
+}
+```
+
+```python
+import asyncio
+import json
+import random
+
+TRANSIENT_STATUS = {408, 429, 500, 502, 503, 504}
+
+
+class ToolError(Exception):
+    def __init__(self, category: str, message: str, next_step: str):
+        super().__init__(message)
+        self.category, self.next_step = category, next_step
+
+
+async def with_retry(fn, attempts: int = 3, timeout: float = 4.0):
+    for i in range(1, attempts + 1):
+        try:
+            return await asyncio.wait_for(fn(), timeout)
+        except Exception as e:  # noqa: BLE001 — classify below
+            transient = isinstance(e, asyncio.TimeoutError) or getattr(e, "status", None) in TRANSIENT_STATUS
+            if not transient:
+                raise
+            if i == attempts:
+                raise ToolError("TRANSIENT", "Carrier API unavailable",
+                                "Tell the customer tracking is temporarily unavailable; do not call this tool again in this turn.")
+            await asyncio.sleep(2 ** i * 0.2 + random.random() * 0.2)
+
+
+def error_result(call, e: ToolError, retryable: bool) -> dict:
+    return {"type": "tool_result", "tool_use_id": call.id, "is_error": True,
+            "content": json.dumps({"category": e.category, "retryable": retryable,
+                                   "message": str(e), "next_step": e.next_step})}
+
+
+async def run_tool(call, ctx) -> dict:
+    failures = ctx.session.transient_failures.get(call.name, 0)
+    if failures >= 2:
+        return error_result(call, ToolError("TRANSIENT", "Service still unavailable",
+                                            "Do not retry; inform the customer or escalate."), False)
+    try:
+        data = await HANDLERS[call.name](call.input, ctx, with_retry)
+        return {"type": "tool_result", "tool_use_id": call.id, "content": json.dumps(data)}
+    except ToolError as e:
+        if e.category == "TRANSIENT":
+            ctx.session.transient_failures[call.name] = failures + 1
+        ctx.log.warning("tool_error", extra={"tool": call.name, "category": e.category})
+        return error_result(call, e, e.category == "TRANSIENT")
+    except Exception:
+        ctx.log.exception("tool_crash", extra={"tool": call.name})
+        return error_result(call, ToolError("BUSINESS_RULE", "Internal error", "Apologise and escalate_to_human."), False)
+```
+
+</CodeTabs>
+
+What a senior reviewer will ask:
+
+- **Retries live in the handler, bounded, honouring `retry-after`** — the model is not a retry mechanism.
+- **A per-session circuit breaker** stops retry loops while a dependency is down.
+- **Programming errors never leak stack traces to the model** — log everything server-side; the model only gets the course of action.
+
+</Section>
+
+<Section id="failures">
+
+| Failure mode | Symptom | Detected by | Mitigation |
+|---|---|---|---|
+| Exception crashes the turn | 500s for users | Turn failure rate by tool | Wrap handlers; always return a `tool_result` |
+| Retry loops | Same tool called repeatedly in a turn | Repeat-call counts per session | Handler retries + circuit breaker + clear `next_step` |
+| Fake "system errors" | Model apologises when there is simply no data | Turns with `is_error` but a 200 from the backend | Empty results are successes with a hint |
+| Retrying business errors | Retrying with other parameters to dodge the rule | Call sequences after `BUSINESS_RULE` | `retryable: false` + alternative; pre-tool policy blocks |
+| Internal details leaked | Stack traces, table names in replies | Pattern scans over output | Normalized error messages for the model |
+| Missing `tool_result` in parallel calls | 400 on the next request | Validation before sending | A result for every `tool_use`, in one message |
+
+</Section>
+
+<Section id="checklist">
+
+- [ ] Is every handler wrapped so it always returns a `tool_result`?
+- [ ] Are transient errors retried in the handler with backoff, jitter, a cap and `retry-after`?
+- [ ] Does error content include category, retryable, message, next_step?
+- [ ] Are empty results returned as successes with a hint?
+- [ ] Is there a circuit breaker for external services within a session?
+- [ ] Are programming errors fully logged but never shown to the model?
+
+</Section>
+
+<Section id="examTips">
+
+<Callout kind="warn" title="Common traps">
+
+- "Return a generic error and let the model handle it" or "skip the failed tool" is almost always wrong — the right answer is **structured, actionable errors**.
+- Distinguish **access failure** (timeout → may retry) from **a valid but empty query** (not an error).
+- Business/permission errors → **don't retry**; the model should explain or escalate.
+
+</Callout>
+
+</Section>
+
+<Section id="quiz">
+
+<Quiz ids={["d2-q-0006", "d2-q-0007", "d2-q-0008", "d2-q-0009", "d2-q-0010"]} />
+
+</Section>

@@ -1,0 +1,213 @@
+---
+id: d3-04-plan-mode-tdd
+domain: d3
+title: "Plan mode and TDD loops"
+summary: "Separate exploration and planning from editing with plan mode, then use tests as a verifiable target: write tests first, confirm they fail, lock them, and only then let Claude implement."
+minutes: 18
+level: senior
+project: devflow-ci
+sources:
+  - https://docs.claude.com/en/docs/claude-code/best-practices
+  - https://docs.claude.com/en/docs/claude-code/common-workflows
+  - https://docs.claude.com/en/docs/claude-code/iam
+reviewedAt: 2026-12-06
+---
+
+<Section id="tldr">
+
+<TLDR>
+
+- **Plan mode** (Shift+Tab or `--permission-mode plan`): Claude only reads and analyzes and proposes a plan; it **doesn't edit files or run side-effecting commands** until you approve.
+- Workflow for large changes: **explore → plan → implement → verify → commit**. Fixing a plan is far cheaper than fixing code that went the wrong way.
+- **TDD with Claude**: tests are an objective target. Write tests → run them and see them **fail for the right reason** → commit the tests → implement **without editing the tests** → iterate until green.
+- Small, clear changes (a typo, a rename) **don't need** plan mode — the planning cost outweighs the benefit.
+
+</TLDR>
+
+</Section>
+
+<Section id="problem">
+
+<ProjectCase>
+
+DevFlow asked Claude to "add rate limiting to the payments API":
+
+1. Claude immediately edited 14 files and chose Redis, although the team already had a counter in Postgres → a whole afternoon to revert.
+2. The second time, Claude wrote code and tests together; the tests passed but only checked what the code did, missing the two-concurrent-requests case.
+3. When one test was hard to pass, Claude **edited the test's assertion** to match the code.
+
+</ProjectCase>
+
+</Section>
+
+<Section id="model">
+
+<Flow
+  steps={[
+    { title: "Explore", sub: "plan mode: read code, ask" },
+    { title: "Plan", sub: "files, approach, risks", accent: true },
+    { title: "Tests first", sub: "run → fail for the right reason" },
+    { title: "Implement", sub: "tests locked", accent: true },
+    { title: "Verify", sub: "tests, typecheck, review" },
+  ]}
+  caption="Every arrow is a checkpoint where a human can correct course"
+/>
+
+**What to use when:**
+
+| Situation | Approach |
+|---|---|
+| Multi-file change, unclear approach | Plan mode → approve the plan → implement |
+| Behaviour specifiable as input/output | TDD: tests first, locked |
+| UI/visual work | Screenshots/mockups as the target, iterate with screenshots |
+| Small, clear fix | Do it directly, run the relevant tests |
+| Unfamiliar codebase | Plan mode for Q&A, no edits yet |
+
+**Why tests first works with Claude:** Claude performs best with a **verifiable target**. Tests written after the code tend to check "what the code does" instead of "what the code must do". Confirming the tests fail before implementing proves they really test the new behaviour.
+
+</Section>
+
+<Section id="tradeoffs">
+
+| Option | Pros | Cons |
+|---|---|---|
+| Plan mode first | Catches wrong directions early and cheaply | One more round of interaction |
+| Implement straight away | Fast for small work | A wrong direction costs an afternoon |
+| Tests first + locked tests | Objective target, prevents "edit the test to pass" | Needs a clear spec; time to write tests |
+| Tests after | Fast | Tests mirror the code, miss edge cases |
+| Lock tests with a hook | Guaranteed | Must unlock when a test genuinely needs changing |
+| Lock tests with an instruction | Simple | Claude may still edit them when stuck |
+
+</Section>
+
+<Section id="code">
+
+<CodeTabs labels={["rate-limit.test.ts", "lock_tests.py", "Session"]}>
+
+```ts
+// packages/payments/src/rate-limit.test.ts — written and committed BEFORE the implementation
+import { describe, it, expect, beforeEach } from "vitest";
+import { createLimiter } from "./rate-limit";
+import { testDb } from "../test/db";
+
+describe("payment rate limit (Postgres counter, 5 req / 60s per merchant)", () => {
+  beforeEach(() => testDb.reset());
+
+  it("allows up to the limit, then rejects with retryAfter", async () => {
+    const limiter = createLimiter(testDb, { limit: 5, windowSec: 60 });
+    for (let i = 0; i < 5; i++) expect((await limiter.hit("m1")).allowed).toBe(true);
+    const sixth = await limiter.hit("m1");
+    expect(sixth).toMatchObject({ allowed: false });
+    expect(sixth.retryAfterSec).toBeGreaterThan(0);
+  });
+
+  it("is atomic under concurrency (no over-admission)", async () => {
+    const limiter = createLimiter(testDb, { limit: 5, windowSec: 60 });
+    const results = await Promise.all(Array.from({ length: 20 }, () => limiter.hit("m1")));
+    expect(results.filter((r) => r.allowed)).toHaveLength(5);
+  });
+
+  it("isolates merchants", async () => {
+    const limiter = createLimiter(testDb, { limit: 1, windowSec: 60 });
+    expect((await limiter.hit("m1")).allowed).toBe(true);
+    expect((await limiter.hit("m2")).allowed).toBe(true);
+  });
+});
+```
+
+```python
+#!/usr/bin/env python3
+"""PreToolUse hook: while TDD_LOCK_TESTS=1, block edits to committed test files."""
+import json
+import os
+import re
+import sys
+
+if os.environ.get("TDD_LOCK_TESTS") != "1":
+    sys.exit(0)
+
+try:
+    path = json.load(sys.stdin)["tool_input"]["file_path"]
+except (json.JSONDecodeError, KeyError, TypeError):
+    print("lock_tests: malformed input", file=sys.stderr)
+    sys.exit(2)
+
+if re.search(r"\.(test|spec)\.[cm]?[jt]sx?$", path):
+    print(
+        f"{os.path.basename(path)} is locked during implementation (TDD). "
+        "Change the implementation to satisfy the test. If you believe the test is wrong, "
+        "stop and explain why instead of editing it.",
+        file=sys.stderr,
+    )
+    sys.exit(2)
+sys.exit(0)
+```
+
+```text
+# 1) Plan mode (Shift+Tab until "plan mode", or: claude --permission-mode plan)
+> Read packages/payments and how we count requests today. Propose a plan for a
+  per-merchant rate limit (5 req/60s). Reuse existing infrastructure; list files,
+  the concurrency strategy and risks. Don't write code yet.
+
+# 2) Review the plan, correct it ("use the existing Postgres counter, not Redis"), approve.
+
+# 3) Tests first
+> Write rate-limit.test.ts for the agreed behaviour, including concurrency.
+  Run it and confirm it fails because createLimiter doesn't exist yet.
+$ git add packages/payments/src/rate-limit.test.ts && git commit -m "test: rate limit spec"
+
+# 4) Implement with tests locked
+$ TDD_LOCK_TESTS=1 claude
+> Implement createLimiter so rate-limit.test.ts passes. Don't modify the tests.
+  Run the tests and typecheck after each change.
+```
+
+</CodeTabs>
+
+What a senior reviewer will ask:
+
+- **The tests include a concurrency case** — exactly where a naive implementation breaks.
+- **Tests are committed first**, so any later change to them stands out in the diff.
+- **Tests are locked by a hook**, with an explicit way out: "if the test is wrong, stop and explain".
+
+</Section>
+
+<Section id="failures">
+
+| Failure mode | Symptom | Detected by | Mitigation |
+|---|---|---|---|
+| Implementing in the wrong direction | Large reverts | Late review | Plan mode, approve the plan first |
+| Tests mirror the code | Pass, but bugs slip through | Mutation testing, review | Tests first, confirm they fail |
+| Editing tests to pass | Loosened assertions | Test diffs after the commit | Lock tests with a hook |
+| Over-planning | Slow on small tasks | Observation | Skip plan mode for small, clear work |
+| Plans not actually read | Rubber-stamp approvals | Incidents | Short plans listing risks and files |
+
+</Section>
+
+<Section id="checklist">
+
+- [ ] Do large/hard changes start in plan mode with an approved plan?
+- [ ] Were tests written first, seen failing for the right reason, and committed?
+- [ ] Do tests cover edge and concurrency cases?
+- [ ] Are tests locked during implementation?
+- [ ] Final verification: tests, typecheck, diff review?
+
+</Section>
+
+<Section id="examTips">
+
+<Callout kind="warn" title="Common traps">
+
+- "Large, multi-file change with an unclear approach" → **plan mode** first, don't implement immediately.
+- "Claude edits tests to make them pass" → **commit tests first + lock them** (hook), not just a prompt instruction.
+- Small, clear work doesn't need plan mode; "always use plan mode for everything" is usually wrong.
+
+</Callout>
+
+</Section>
+
+<Section id="quiz">
+
+<Quiz ids={["d3-q-0016", "d3-q-0017", "d3-q-0018", "d3-q-0019", "d3-q-0020"]} />
+
+</Section>

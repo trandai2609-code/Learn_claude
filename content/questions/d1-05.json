@@ -1,0 +1,352 @@
+[
+  {
+    "id": "d1-q-0021",
+    "domain": "d1",
+    "difficulty": 2,
+    "type": "single",
+    "scenario": {
+      "en": "A customer asks about a late delivery — something the agent can resolve with one lookup — and writes: \"I want to speak to a real person.\"",
+      "vi": "Khách hỏi về đơn giao trễ — việc agent giải quyết được bằng một lần tra cứu — và nhắn: \"Tôi muốn nói chuyện với người thật.\""
+    },
+    "stem": {
+      "en": "What should the agent do?",
+      "vi": "Agent nên làm gì?"
+    },
+    "options": [
+      {
+        "id": "A",
+        "text": {
+          "en": "Resolve the lookup first, then offer a human if the customer is still unhappy.",
+          "vi": "Tra cứu và giải quyết trước, rồi đề nghị gặp người nếu khách vẫn chưa hài lòng."
+        }
+      },
+      {
+        "id": "B",
+        "text": {
+          "en": "Ask the customer why they want a human before deciding.",
+          "vi": "Hỏi khách vì sao muốn gặp người trước khi quyết định."
+        }
+      },
+      {
+        "id": "C",
+        "text": {
+          "en": "Hand off to a human immediately, with a structured summary of the case.",
+          "vi": "Chuyển cho nhân viên ngay, kèm bản tóm tắt có cấu trúc."
+        }
+      },
+      {
+        "id": "D",
+        "text": {
+          "en": "Run sentiment analysis and escalate only if the score is negative.",
+          "vi": "Phân tích cảm xúc và chỉ chuyển nếu điểm tiêu cực."
+        }
+      }
+    ],
+    "correct": [
+      "C"
+    ],
+    "explanation": {
+      "A": {
+        "en": "Ignores an explicit request; that is what makes customers escalate further.",
+        "vi": "Phớt lờ yêu cầu tường minh; chính điều đó khiến khách leo thang."
+      },
+      "B": {
+        "en": "Adds friction to a request the customer has already made clearly.",
+        "vi": "Thêm rào cản cho một yêu cầu khách đã nêu rõ."
+      },
+      "C": {
+        "en": "An explicit request for a human is an escalation trigger on its own; the summary keeps the handoff efficient.",
+        "vi": "Yêu cầu gặp người tự nó là tiêu chí escalate; bản tóm tắt giúp bàn giao hiệu quả."
+      },
+      "D": {
+        "en": "Sentiment is not the criterion; the explicit request is.",
+        "vi": "Cảm xúc không phải tiêu chí; yêu cầu tường minh mới là tiêu chí."
+      }
+    },
+    "lessonRef": "d1-05-human-in-the-loop",
+    "sources": [
+      "https://www.anthropic.com/engineering/building-effective-agents"
+    ],
+    "reviewedAt": "2026-12-06"
+  },
+  {
+    "id": "d1-q-0022",
+    "domain": "d1",
+    "difficulty": 3,
+    "type": "single",
+    "scenario": {
+      "en": "To cut handoff volume, the team proposes escalating only when a sentiment model scores the customer as very negative, or when the agent reports confidence below 0.6.",
+      "vi": "Để giảm số ca chuyển người, team đề xuất chỉ escalate khi mô hình cảm xúc chấm khách rất tiêu cực, hoặc khi agent tự báo độ tự tin dưới 0,6."
+    },
+    "stem": {
+      "en": "What is the main problem with this proposal?",
+      "vi": "Vấn đề chính của đề xuất này là gì?"
+    },
+    "options": [
+      {
+        "id": "A",
+        "text": {
+          "en": "Sentiment models are too slow for real-time use.",
+          "vi": "Mô hình cảm xúc quá chậm để dùng thời gian thực."
+        }
+      },
+      {
+        "id": "B",
+        "text": {
+          "en": "The confidence threshold should be 0.8 instead of 0.6.",
+          "vi": "Ngưỡng độ tự tin nên là 0,8 thay vì 0,6."
+        }
+      },
+      {
+        "id": "C",
+        "text": {
+          "en": "Escalation should be based on conversation length instead.",
+          "vi": "Nên escalate dựa trên độ dài hội thoại."
+        }
+      },
+      {
+        "id": "D",
+        "text": {
+          "en": "Neither signal reliably indicates that a case needs a human: sentiment doesn't track complexity or policy needs, and self-reported confidence is poorly calibrated.",
+          "vi": "Cả hai tín hiệu đều không cho biết đáng tin cậy rằng ca cần người: cảm xúc không phản ánh độ phức tạp hay nhu cầu chính sách, còn độ tự tin tự báo kém hiệu chỉnh."
+        }
+      }
+    ],
+    "correct": [
+      "D"
+    ],
+    "explanation": {
+      "A": {
+        "en": "Speed isn't the issue; validity of the signal is.",
+        "vi": "Vấn đề không phải tốc độ mà là tín hiệu có đúng hay không."
+      },
+      "B": {
+        "en": "Tuning a poorly calibrated signal doesn't make it reliable.",
+        "vi": "Chỉnh ngưỡng của một tín hiệu kém hiệu chỉnh không làm nó đáng tin hơn."
+      },
+      "C": {
+        "en": "Length is a weak proxy too; it doesn't capture policy or authority limits.",
+        "vi": "Độ dài cũng là tín hiệu thay thế yếu; không phản ánh giới hạn chính sách hay thẩm quyền."
+      },
+      "D": {
+        "en": "Use explicit, verifiable criteria: requests for a human, policy gaps, authority limits, lack of progress.",
+        "vi": "Hãy dùng tiêu chí tường minh, kiểm chứng được: yêu cầu gặp người, khoảng trống chính sách, giới hạn thẩm quyền, không tiến triển."
+      }
+    },
+    "lessonRef": "d1-05-human-in-the-loop",
+    "sources": [
+      "https://www.anthropic.com/engineering/building-effective-agents"
+    ],
+    "reviewedAt": "2026-12-06"
+  },
+  {
+    "id": "d1-q-0023",
+    "domain": "d1",
+    "difficulty": 2,
+    "type": "single",
+    "scenario": {
+      "en": "Approvers receive \"Approve 7,200,000 VND refund for TM-1042?\". Audits show 98% approval in under 10 seconds, including several refunds that violated policy.",
+      "vi": "Người duyệt nhận \"Duyệt hoàn 7.200.000đ cho TM-1042?\". Audit cho thấy 98% được duyệt trong dưới 10 giây, gồm cả vài khoản vi phạm chính sách."
+    },
+    "stem": {
+      "en": "Which change most improves approval quality?",
+      "vi": "Thay đổi nào cải thiện chất lượng duyệt nhiều nhất?"
+    },
+    "options": [
+      {
+        "id": "A",
+        "text": {
+          "en": "Attach a structured handoff: issue, root cause, actions taken, proposed action, policy basis and open questions.",
+          "vi": "Kèm bản bàn giao có cấu trúc: vấn đề, nguyên nhân, việc đã làm, hành động đề xuất, căn cứ chính sách và câu hỏi còn mở."
+        }
+      },
+      {
+        "id": "B",
+        "text": {
+          "en": "Require approvers to read the full transcript before approving.",
+          "vi": "Bắt người duyệt đọc toàn bộ transcript trước khi duyệt."
+        }
+      },
+      {
+        "id": "C",
+        "text": {
+          "en": "Lower the approval threshold so more refunds are reviewed.",
+          "vi": "Hạ ngưỡng duyệt để nhiều khoản hoàn tiền được xem hơn."
+        }
+      },
+      {
+        "id": "D",
+        "text": {
+          "en": "Add a second approver for every request.",
+          "vi": "Thêm người duyệt thứ hai cho mọi yêu cầu."
+        }
+      }
+    ],
+    "correct": [
+      "A"
+    ],
+    "explanation": {
+      "A": {
+        "en": "Approvers rubber-stamp because they lack decision-ready context; give it to them.",
+        "vi": "Người duyệt duyệt đại vì thiếu ngữ cảnh để quyết định; hãy đưa ngữ cảnh đó cho họ."
+      },
+      "B": {
+        "en": "Slow and inconsistent; most approvers won't actually do it.",
+        "vi": "Chậm và không nhất quán; phần lớn người duyệt sẽ không thực sự đọc."
+      },
+      "C": {
+        "en": "More volume with the same missing context makes rubber-stamping worse.",
+        "vi": "Thêm khối lượng với cùng sự thiếu ngữ cảnh làm việc duyệt đại tệ hơn."
+      },
+      "D": {
+        "en": "Two people without context still can't judge the request.",
+        "vi": "Hai người thiếu ngữ cảnh vẫn không đánh giá được yêu cầu."
+      }
+    },
+    "lessonRef": "d1-05-human-in-the-loop",
+    "sources": [
+      "https://www.anthropic.com/engineering/building-effective-agents"
+    ],
+    "reviewedAt": "2026-12-06"
+  },
+  {
+    "id": "d1-q-0024",
+    "domain": "d1",
+    "difficulty": 3,
+    "type": "single",
+    "scenario": {
+      "en": "The approval tool sometimes delivers the same \"approved\" webhook twice within a second. Each delivery triggers the refund handler.",
+      "vi": "Công cụ duyệt đôi khi gửi cùng một webhook \"đã duyệt\" hai lần trong một giây. Mỗi lần nhận đều kích hoạt handler hoàn tiền."
+    },
+    "stem": {
+      "en": "Which design prevents a double refund?",
+      "vi": "Thiết kế nào ngăn hoàn tiền hai lần?"
+    },
+    "options": [
+      {
+        "id": "A",
+        "text": {
+          "en": "Add a 2-second sleep at the start of the handler.",
+          "vi": "Thêm sleep 2 giây ở đầu handler."
+        }
+      },
+      {
+        "id": "B",
+        "text": {
+          "en": "Atomically transition the ticket from PENDING to APPROVED (compare-and-set) and pass the ticket ID as the payment idempotency key.",
+          "vi": "Chuyển ticket từ PENDING sang APPROVED một cách nguyên tử (compare-and-set) và dùng ID ticket làm idempotency key thanh toán."
+        }
+      },
+      {
+        "id": "C",
+        "text": {
+          "en": "Check whether a refund exists, then create one if it doesn't.",
+          "vi": "Kiểm tra đã có khoản hoàn chưa, chưa có thì tạo."
+        }
+      },
+      {
+        "id": "D",
+        "text": {
+          "en": "Ask the approval vendor to stop sending duplicates.",
+          "vi": "Yêu cầu nhà cung cấp công cụ duyệt ngừng gửi trùng."
+        }
+      }
+    ],
+    "correct": [
+      "B"
+    ],
+    "explanation": {
+      "A": {
+        "en": "Timing hacks reduce but don't eliminate the race.",
+        "vi": "Mẹo về thời gian giảm nhưng không loại bỏ được race condition."
+      },
+      "B": {
+        "en": "Only one delivery can win the state transition, and the idempotency key protects against retries further down.",
+        "vi": "Chỉ một lần gửi thắng được bước chuyển trạng thái, và idempotency key bảo vệ trước retry ở tầng dưới."
+      },
+      "C": {
+        "en": "Check-then-act is itself a race: both deliveries can pass the check.",
+        "vi": "Kiểm tra rồi mới làm chính là race: cả hai lần gửi đều có thể qua bước kiểm tra."
+      },
+      "D": {
+        "en": "At-least-once delivery is normal; the receiver must be idempotent.",
+        "vi": "Gửi ít nhất một lần là bình thường; bên nhận phải idempotent."
+      }
+    },
+    "lessonRef": "d1-05-human-in-the-loop",
+    "sources": [
+      "https://docs.claude.com/en/docs/agents-and-tools/tool-use/implement-tool-use"
+    ],
+    "reviewedAt": "2026-12-06"
+  },
+  {
+    "id": "d1-q-0025",
+    "domain": "d1",
+    "difficulty": 2,
+    "type": "single",
+    "scenario": {
+      "en": "Approvals take 5 minutes to 2 hours. The current implementation keeps the agent's HTTP request open while it waits, and customers who close the app never receive the outcome.",
+      "vi": "Việc duyệt mất từ 5 phút đến 2 giờ. Bản hiện tại giữ HTTP request của agent mở trong lúc chờ, và khách đóng ứng dụng thì không bao giờ nhận được kết quả."
+    },
+    "stem": {
+      "en": "What is the right design?",
+      "vi": "Thiết kế đúng là gì?"
+    },
+    "options": [
+      {
+        "id": "A",
+        "text": {
+          "en": "Have the agent poll the approval status every 5 seconds inside its loop.",
+          "vi": "Cho agent kiểm tra trạng thái duyệt mỗi 5 giây trong vòng lặp."
+        }
+      },
+      {
+        "id": "B",
+        "text": {
+          "en": "Increase the HTTP timeout to 3 hours.",
+          "vi": "Tăng HTTP timeout lên 3 giờ."
+        }
+      },
+      {
+        "id": "C",
+        "text": {
+          "en": "Persist the pending action, have the agent tell the customer and end its turn, then resume the conversation when the decision event arrives.",
+          "vi": "Lưu hành động đang chờ, để agent báo khách và kết thúc lượt, rồi tiếp tục hội thoại khi có sự kiện quyết định."
+        }
+      },
+      {
+        "id": "D",
+        "text": {
+          "en": "Tell the model in the prompt to wait patiently for approval.",
+          "vi": "Dặn model trong prompt kiên nhẫn chờ duyệt."
+        }
+      }
+    ],
+    "correct": [
+      "C"
+    ],
+    "explanation": {
+      "A": {
+        "en": "Burns turns and tokens while doing nothing, and still depends on a live session.",
+        "vi": "Đốt lượt và token mà không làm gì, vẫn phụ thuộc phiên đang sống."
+      },
+      "B": {
+        "en": "Connections, clients and proxies won't hold that long reliably.",
+        "vi": "Kết nối, client và proxy không giữ ổn định lâu như vậy."
+      },
+      "C": {
+        "en": "Asynchronous, event-driven resumption is the only design that survives long human wait times.",
+        "vi": "Tiếp tục bất đồng bộ theo sự kiện là thiết kế duy nhất chịu được thời gian chờ người dài."
+      },
+      "D": {
+        "en": "The model can't wait; waiting is a property of your system, not the prompt.",
+        "vi": "Model không thể chờ; chờ là đặc tính của hệ thống, không phải của prompt."
+      }
+    },
+    "lessonRef": "d1-05-human-in-the-loop",
+    "sources": [
+      "https://www.anthropic.com/engineering/building-effective-agents"
+    ],
+    "reviewedAt": "2026-12-06"
+  }
+]

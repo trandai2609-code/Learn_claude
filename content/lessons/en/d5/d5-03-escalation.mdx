@@ -1,0 +1,251 @@
+---
+id: d5-03-escalation
+domain: d5
+title: "Escalation and error propagation"
+summary: "In multi-agent systems, an error that is swallowed or flattened into \"search failed\" turns into a confident but wrong final answer. Propagate structured errors with partial results, tell an access failure from a valid empty result, and escalate to humans on explicit criteria — not on sentiment or self-reported confidence."
+minutes: 20
+level: senior
+project: researchhub
+sources:
+  - https://docs.claude.com/en/docs/agents-and-tools/tool-use/implement-tool-use
+  - https://www.anthropic.com/engineering/multi-agent-research-system
+  - https://www.anthropic.com/engineering/building-effective-agents
+reviewedAt: 2026-12-06
+---
+
+<Section id="tldr">
+
+<TLDR>
+
+- A subagent error must reach the coordinator as **structured data**: error category, whether it is retryable, what was attempted, and **partial results**. Never as a generic "search failed", and never swallowed as an empty success.
+- Distinguish an **access failure** (timeout, 403, rate limit → the source wasn't checked) from a **valid empty result** (searched successfully, found nothing). Mixing them up creates false conclusions.
+- Recover locally first (retry transient errors with backoff), then **propagate** what can't be resolved. One failed branch should neither kill the whole workflow nor vanish silently.
+- The final report states **coverage**: which sources/subtopics were covered, which failed. Escalate to a human on **explicit criteria** (a policy gap, the user asks for a human, repeated failure to progress), not on sentiment or the model's self-rated confidence.
+
+</TLDR>
+
+</Section>
+
+<Section id="problem">
+
+<ProjectCase>
+
+ResearchHub writes a market report on "Southeast Asian EV battery recycling" with a coordinator and 4 search subagents:
+
+1. The Indonesia subagent hits a 429 rate limit. It returns `{ results: [] }` → the coordinator writes "**there are no recycling facilities in Indonesia**".
+2. The Vietnam subagent times out after finding 6 sources; the exception kills the subagent and **the 6 sources are lost**.
+3. A `try/catch` in the coordinator turns any error into the string `"search failed"` → the coordinator can't tell whether to retry, rephrase or skip.
+4. The final report reads as complete. Nobody knows that 2 of 5 regions were never actually searched.
+
+</ProjectCase>
+
+</Section>
+
+<Section id="model">
+
+**An error contract between agents:**
+
+| Field | Example | Why the coordinator needs it |
+|---|---|---|
+| `status` | `ok` / `partial` / `failed` | Separate "done" from "done with gaps" |
+| `error.category` | `transient` / `access_denied` / `invalid_query` / `not_found` | Decide: retry, rephrase, skip, escalate |
+| `error.retryable` | `true` | Don't retry permanent errors |
+| `attempted` | Queries and sources tried | Avoid repeating the same failure |
+| `partial_results` | The 6 sources found before the timeout | Don't throw away completed work |
+| `coverage` | `{ checked: [...], unchecked: [...] }` | Report gaps honestly |
+
+**Access failure ≠ empty result:**
+
+| Situation | Meaning | Allowed conclusion |
+|---|---|---|
+| Search ran, 0 results | Checked and found nothing | "No public evidence found in sources X, Y" |
+| 429 / timeout / 403 | **Not checked** | "Not covered due to an access error" — never "doesn't exist" |
+
+<Flow
+  steps={[
+    { title: "Subagent error", sub: "classify" },
+    { title: "Local recovery", sub: "retry transient errors with backoff", accent: true },
+    { title: "Propagate", sub: "structured error + partial results", accent: true },
+    { title: "Coordinator decides", sub: "retry · rephrase · skip · escalate" },
+    { title: "Report", sub: "states coverage and gaps" },
+  ]}
+  caption="Recover close to the failure; decide where the context is"
+/>
+
+**When to escalate to a human:** the user explicitly asks for a person; the request falls outside policy or no policy covers it; the agent fails to make progress after N attempts; the action is high-impact and irreversible. **Not** reliable triggers: the user's sentiment, or the model's own "I'm 60% sure" — self-reported confidence is poorly calibrated.
+
+</Section>
+
+<Section id="tradeoffs">
+
+| Option | Pros | Cons |
+|---|---|---|
+| Swallow errors, return empty | The workflow "never fails" | False conclusions, invisible gaps |
+| Abort everything on the first error | Simple, safe | Wastes the completed work of other branches |
+| Generic error string | Easy to write | The coordinator can't decide anything |
+| Structured error + partial results | Correct decisions, honest reports | A contract to define and test |
+| Escalate on sentiment/confidence | Feels "careful" | Poorly calibrated; noisy queues, misses real cases |
+| Escalate on explicit criteria | Predictable, auditable | Criteria must be maintained as policy changes |
+
+</Section>
+
+<Section id="code">
+
+<CodeTabs labels={["TypeScript", "Python"]}>
+
+```ts
+import Anthropic from "@anthropic-ai/sdk";
+
+type ErrorCategory = "transient" | "access_denied" | "invalid_query" | "not_found";
+
+export type SubagentResult = {
+  status: "ok" | "partial" | "failed";
+  findings: Finding[];                       // partial results survive failures
+  coverage: { checked: string[]; unchecked: { source: string; reason: ErrorCategory }[] };
+  error?: { category: ErrorCategory; retryable: boolean; message: string; attempted: string[] };
+};
+
+function classify(err: unknown): { category: ErrorCategory; retryable: boolean } {
+  if (err instanceof Anthropic.RateLimitError || err instanceof Anthropic.APIConnectionTimeoutError)
+    return { category: "transient", retryable: true };
+  if (err instanceof Anthropic.InternalServerError) return { category: "transient", retryable: true };
+  if (err instanceof SourceHttpError && (err.status === 401 || err.status === 403))
+    return { category: "access_denied", retryable: false };
+  if (err instanceof SourceHttpError && err.status === 400) return { category: "invalid_query", retryable: false };
+  return { category: "transient", retryable: false };
+}
+
+export async function searchRegion(region: string, sources: string[]): Promise<SubagentResult> {
+  const findings: Finding[] = [];
+  const checked: string[] = [];
+  const unchecked: SubagentResult["coverage"]["unchecked"] = [];
+  const attempted: string[] = [];
+
+  for (const source of sources) {
+    attempted.push(source);
+    try {
+      const hits = await withBackoff(() => searchSource(source, region), { tries: 3, baseMs: 500 }); // local recovery
+      findings.push(...hits);       // an empty array here is a VALID empty result
+      checked.push(source);
+    } catch (err) {
+      const c = classify(err);
+      unchecked.push({ source, reason: c.category }); // NOT checked: never reported as "nothing found"
+      log.warn("source_failed", { region, source, ...c });
+    }
+  }
+
+  const status = unchecked.length === 0 ? "ok" : checked.length > 0 ? "partial" : "failed";
+  return {
+    status,
+    findings,
+    coverage: { checked, unchecked },
+    ...(status !== "ok" && {
+      error: {
+        category: unchecked[0].reason,
+        retryable: unchecked.every((u) => u.reason === "transient"),
+        message: `${unchecked.length}/${sources.length} sources not checked for ${region}`,
+        attempted,
+      },
+    }),
+  };
+}
+```
+
+```python
+from dataclasses import dataclass, field
+
+ESCALATION_POLICY = {
+    "explicit_request": "User explicitly asks for a human",
+    "policy_gap": "No policy covers the request, or it is outside policy",
+    "no_progress": "3 consecutive turns without progress on the same goal",
+    "irreversible_high_impact": "Action is irreversible and above the approval threshold",
+}
+
+
+@dataclass
+class TurnState:
+    asked_for_human: bool
+    policy_match: str | None      # id of the matching policy, from a deterministic lookup
+    turns_without_progress: int
+    pending_action_amount: int = 0
+    reasons: list[str] = field(default_factory=list)
+
+
+def escalation_reasons(s: TurnState, approval_threshold: int = 5_000_000) -> list[str]:
+    """Explicit, auditable triggers. Deliberately NOT: sentiment scores or the model's self-rated confidence."""
+    reasons = []
+    if s.asked_for_human:
+        reasons.append("explicit_request")
+    if s.policy_match is None:
+        reasons.append("policy_gap")
+    if s.turns_without_progress >= 3:
+        reasons.append("no_progress")
+    if s.pending_action_amount > approval_threshold:
+        reasons.append("irreversible_high_impact")
+    return reasons
+
+
+def coverage_section(results: dict[str, dict]) -> str:
+    """The final report states what was and wasn't covered."""
+    lines = ["## Coverage"]
+    for region, r in results.items():
+        cov = r["coverage"]
+        if cov["unchecked"]:
+            gaps = ", ".join(f'{u["source"]} ({u["reason"]})' for u in cov["unchecked"])
+            lines.append(f"- {region}: partially covered; NOT checked: {gaps}")
+        else:
+            lines.append(f"- {region}: fully covered ({len(cov['checked'])} sources)")
+    return "\n".join(lines)
+```
+
+</CodeTabs>
+
+What a senior reviewer will ask:
+
+- **Partial results are preserved** — a failure on one source doesn't discard the others.
+- **"Unchecked" is tracked separately from "checked, empty"**, all the way into the final report.
+- **Local retries only for transient errors**; permanent errors are propagated with a category.
+- **Escalation triggers are explicit and logged**, not derived from sentiment or self-reported confidence.
+
+</Section>
+
+<Section id="failures">
+
+| Failure mode | Symptom | Detected by | Mitigation |
+|---|---|---|---|
+| Errors swallowed as empty results | "X doesn't exist" when X was never searched | Coverage audits | Separate unchecked from empty |
+| Exceptions lose partial work | Found sources disappear | Comparing logs with the report | Collect findings before failing |
+| Generic error strings | The coordinator retries blindly or gives up | Retry patterns in traces | Structured error with category |
+| Aborting the whole workflow | One region fails → no report | Failure rate per run | Per-branch isolation, partial status |
+| Report hides gaps | Reads as complete | Reviewer checks | Mandatory coverage section |
+| Escalating on sentiment | Angry-but-simple cases escalated; calm-but-out-of-policy cases not | Escalation reviews | Explicit criteria |
+
+</Section>
+
+<Section id="checklist">
+
+- [ ] Do subagents return status, error category, retryability, attempts and partial results?
+- [ ] Is "not checked" kept distinct from "checked, nothing found"?
+- [ ] Are transient errors retried locally with backoff, and the rest propagated?
+- [ ] Does the final report contain a coverage section?
+- [ ] Are escalation triggers explicit, logged, and free of sentiment/self-confidence?
+
+</Section>
+
+<Section id="examTips">
+
+<Callout kind="warn" title="Common traps">
+
+- "The subagent returned an empty list after a timeout" → the fix is **structured error propagation**, not a longer timeout or "tell the coordinator to be careful".
+- Don't pick "abort the whole workflow" or "silently continue" — pick **propagate with partial results and continue with annotated gaps**.
+- Escalation: choose **explicit criteria** (asks for a human, policy gap, no progress) over sentiment analysis or self-reported confidence.
+
+</Callout>
+
+</Section>
+
+<Section id="quiz">
+
+<Quiz ids={["d5-q-0011", "d5-q-0012", "d5-q-0013", "d5-q-0014", "d5-q-0015"]} />
+
+</Section>

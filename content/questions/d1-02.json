@@ -1,0 +1,352 @@
+[
+  {
+    "id": "d1-q-0006",
+    "domain": "d1",
+    "difficulty": 2,
+    "type": "single",
+    "scenario": {
+      "en": "TechMart's single 25-tool agent averages 6.4 turns per conversation and misses the 8s p95 SLA. 62% of traffic is \"where is my order?\", answerable with one API lookup.",
+      "vi": "Agent 25 tool duy nhất của TechMart trung bình 6,4 lượt/hội thoại và vượt SLA p95 8 giây. 62% traffic là \"đơn của tôi đâu?\", trả lời được bằng một lần tra API."
+    },
+    "stem": {
+      "en": "What is the best architectural change?",
+      "vi": "Thay đổi kiến trúc nào tốt nhất?"
+    },
+    "options": [
+      {
+        "id": "A",
+        "text": {
+          "en": "Move to a larger, more capable model so the agent needs fewer turns.",
+          "vi": "Chuyển sang model lớn hơn để agent cần ít lượt hơn."
+        }
+      },
+      {
+        "id": "B",
+        "text": {
+          "en": "Route requests first; serve order-status with a deterministic workflow and keep the agent for complex disputes.",
+          "vi": "Định tuyến trước; xử lý tra đơn bằng workflow xác định và chỉ giữ agent cho tranh chấp phức tạp."
+        }
+      },
+      {
+        "id": "C",
+        "text": {
+          "en": "Add \"answer as quickly as possible\" to the system prompt.",
+          "vi": "Thêm \"trả lời nhanh nhất có thể\" vào system prompt."
+        }
+      },
+      {
+        "id": "D",
+        "text": {
+          "en": "Add more tools so the agent can find order data in fewer steps.",
+          "vi": "Thêm tool để agent tìm dữ liệu đơn hàng với ít bước hơn."
+        }
+      }
+    ],
+    "correct": [
+      "B"
+    ],
+    "explanation": {
+      "A": {
+        "en": "A bigger model doesn't remove the cost of autonomy for a flow whose steps are already known.",
+        "vi": "Model lớn hơn không xoá được cái giá của tự chủ cho một luồng vốn đã biết trước các bước."
+      },
+      "B": {
+        "en": "Known flows belong in workflows: predictable cost and latency. Autonomy is reserved for the long tail that needs it.",
+        "vi": "Luồng biết trước thuộc về workflow: chi phí, độ trễ dự đoán được. Tự chủ dành cho phần đuôi dài thực sự cần."
+      },
+      "C": {
+        "en": "Prompt wording cannot bound the number of turns or the latency.",
+        "vi": "Câu chữ trong prompt không giới hạn được số lượt hay độ trễ."
+      },
+      "D": {
+        "en": "More tools increase selection ambiguity and usually make things worse.",
+        "vi": "Thêm tool làm tăng sự mơ hồ khi chọn tool và thường làm tệ hơn."
+      }
+    },
+    "lessonRef": "d1-02-workflow-vs-agent",
+    "sources": [
+      "https://www.anthropic.com/engineering/building-effective-agents"
+    ],
+    "reviewedAt": "2026-12-06"
+  },
+  {
+    "id": "d1-q-0007",
+    "domain": "d1",
+    "difficulty": 2,
+    "type": "single",
+    "scenario": {
+      "en": "The team must decide which of four TechMart tasks justifies an autonomous agent.",
+      "vi": "Team cần quyết định tác vụ nào trong bốn tác vụ của TechMart xứng đáng dùng agent tự chủ."
+    },
+    "stem": {
+      "en": "Which task is the best fit for an agent?",
+      "vi": "Tác vụ nào phù hợp nhất với agent?"
+    },
+    "options": [
+      {
+        "id": "A",
+        "text": {
+          "en": "Classifying incoming emails into five fixed categories.",
+          "vi": "Phân loại email đến vào năm nhóm cố định."
+        }
+      },
+      {
+        "id": "B",
+        "text": {
+          "en": "Extracting invoice fields into a known schema.",
+          "vi": "Trích xuất các trường hoá đơn theo schema đã biết."
+        }
+      },
+      {
+        "id": "C",
+        "text": {
+          "en": "Investigating a dispute where which orders, shipments and payments to check depends on what earlier lookups reveal.",
+          "vi": "Điều tra tranh chấp mà việc cần kiểm tra đơn, vận chuyển, thanh toán nào phụ thuộc vào kết quả các lần tra trước."
+        }
+      },
+      {
+        "id": "D",
+        "text": {
+          "en": "Translating the FAQ page into English.",
+          "vi": "Dịch trang FAQ sang tiếng Anh."
+        }
+      }
+    ],
+    "correct": [
+      "C"
+    ],
+    "explanation": {
+      "A": {
+        "en": "A single classification call with a schema.",
+        "vi": "Một lời gọi phân loại với schema là đủ."
+      },
+      "B": {
+        "en": "A single call or a short workflow with validation.",
+        "vi": "Một lời gọi hoặc workflow ngắn có validate."
+      },
+      "C": {
+        "en": "The steps can't be specified up front — exactly where model-driven control flow pays off.",
+        "vi": "Các bước không đặc tả trước được — đúng chỗ luồng do model điều khiển phát huy giá trị."
+      },
+      "D": {
+        "en": "A single call per document.",
+        "vi": "Một lời gọi cho mỗi tài liệu."
+      }
+    },
+    "lessonRef": "d1-02-workflow-vs-agent",
+    "sources": [
+      "https://www.anthropic.com/engineering/building-effective-agents"
+    ],
+    "reviewedAt": "2026-12-06"
+  },
+  {
+    "id": "d1-q-0008",
+    "domain": "d1",
+    "difficulty": 1,
+    "type": "single",
+    "scenario": {
+      "en": "TechMart drafts a reply to a complaint, grades it against a policy rubric, and revises it until every rubric item passes (max 3 rounds).",
+      "vi": "TechMart soạn phản hồi khiếu nại, chấm theo rubric chính sách, rồi sửa đến khi mọi mục đạt (tối đa 3 vòng)."
+    },
+    "stem": {
+      "en": "Which pattern is this?",
+      "vi": "Đây là mẫu nào?"
+    },
+    "options": [
+      {
+        "id": "A",
+        "text": {
+          "en": "Routing",
+          "vi": "Routing"
+        }
+      },
+      {
+        "id": "B",
+        "text": {
+          "en": "Parallelization (voting)",
+          "vi": "Parallelization (biểu quyết)"
+        }
+      },
+      {
+        "id": "C",
+        "text": {
+          "en": "Autonomous agent",
+          "vi": "Agent tự chủ"
+        }
+      },
+      {
+        "id": "D",
+        "text": {
+          "en": "Evaluator–optimizer",
+          "vi": "Evaluator–optimizer"
+        }
+      }
+    ],
+    "correct": [
+      "D"
+    ],
+    "explanation": {
+      "A": {
+        "en": "Routing selects a branch by input type; nothing is iterated.",
+        "vi": "Routing chọn nhánh theo loại đầu vào; không có vòng lặp cải thiện."
+      },
+      "B": {
+        "en": "Voting runs the same task several times and aggregates; it doesn't revise.",
+        "vi": "Biểu quyết chạy một tác vụ nhiều lần rồi tổng hợp; không sửa dần."
+      },
+      "C": {
+        "en": "The flow is fixed by code, not chosen by the model.",
+        "vi": "Luồng do code cố định, không do model chọn."
+      },
+      "D": {
+        "en": "One step generates, another evaluates against clear criteria, and the loop repeats with a bound.",
+        "vi": "Một bước tạo, một bước đánh giá theo tiêu chí rõ ràng, và lặp có giới hạn."
+      }
+    },
+    "lessonRef": "d1-02-workflow-vs-agent",
+    "sources": [
+      "https://www.anthropic.com/engineering/building-effective-agents"
+    ],
+    "reviewedAt": "2026-12-06"
+  },
+  {
+    "id": "d1-q-0009",
+    "domain": "d1",
+    "difficulty": 3,
+    "type": "single",
+    "scenario": {
+      "en": "TechMart's router sends about 4% of complex disputes to the policy-FAQ branch; those customers receive canned answers and contact support again.",
+      "vi": "Router của TechMart đưa khoảng 4% tranh chấp phức tạp vào nhánh FAQ chính sách; những khách này nhận câu trả lời rập khuôn và liên hệ lại."
+    },
+    "stem": {
+      "en": "What is the most effective fix?",
+      "vi": "Cách khắc phục hiệu quả nhất là gì?"
+    },
+    "options": [
+      {
+        "id": "A",
+        "text": {
+          "en": "Build a labelled eval set, add explicit criteria and boundary examples to the router prompt, and add an escape hatch in the FAQ branch when the conversation doesn't fit.",
+          "vi": "Xây tập eval có nhãn, thêm tiêu chí tường minh và ví dụ ca biên vào prompt router, và thêm lối thoát trong nhánh FAQ khi hội thoại không khớp."
+        }
+      },
+      {
+        "id": "B",
+        "text": {
+          "en": "Replace the router and workflows with a single agent for all traffic.",
+          "vi": "Bỏ router và workflow, dùng một agent cho toàn bộ traffic."
+        }
+      },
+      {
+        "id": "C",
+        "text": {
+          "en": "Ask the router to output a confidence score and route everything below 0.9 to the agent.",
+          "vi": "Yêu cầu router trả điểm tự tin và chuyển mọi ca dưới 0,9 sang agent."
+        }
+      },
+      {
+        "id": "D",
+        "text": {
+          "en": "Tell the FAQ branch to be more empathetic.",
+          "vi": "Yêu cầu nhánh FAQ đồng cảm hơn."
+        }
+      }
+    ],
+    "correct": [
+      "A"
+    ],
+    "explanation": {
+      "A": {
+        "en": "Measure, sharpen the decision boundary, and make each branch able to bail out when its assumptions break.",
+        "vi": "Đo lường, làm rõ ranh giới quyết định, và cho mỗi nhánh khả năng thoát khi giả định bị vi phạm."
+      },
+      "B": {
+        "en": "Throws away the cost and latency wins for 92% of traffic to fix a 4% problem.",
+        "vi": "Đánh đổi lợi ích chi phí, độ trễ của 92% traffic để sửa vấn đề 4%."
+      },
+      "C": {
+        "en": "Self-reported confidence is poorly calibrated; it is not a reliable routing signal on its own.",
+        "vi": "Độ tự tin model tự báo kém hiệu chỉnh; không phải tín hiệu định tuyến đáng tin khi dùng một mình."
+      },
+      "D": {
+        "en": "Tone doesn't fix a wrong answer to the wrong question.",
+        "vi": "Giọng văn không sửa được câu trả lời sai cho câu hỏi sai."
+      }
+    },
+    "lessonRef": "d1-02-workflow-vs-agent",
+    "sources": [
+      "https://www.anthropic.com/engineering/building-effective-agents"
+    ],
+    "reviewedAt": "2026-12-06"
+  },
+  {
+    "id": "d1-q-0010",
+    "domain": "d1",
+    "difficulty": 2,
+    "type": "single",
+    "scenario": {
+      "en": "A tech lead wants approval to move the standard-return workflow to an agent \"because agents are more flexible\".",
+      "vi": "Một tech lead muốn được duyệt chuyển workflow đổi trả chuẩn sang agent \"vì agent linh hoạt hơn\"."
+    },
+    "stem": {
+      "en": "Which evidence should decide this?",
+      "vi": "Bằng chứng nào nên dùng để quyết định?"
+    },
+    "options": [
+      {
+        "id": "A",
+        "text": {
+          "en": "A demo where the agent handled ten hand-picked tricky cases.",
+          "vi": "Một demo agent xử lý mười ca khó được chọn sẵn."
+        }
+      },
+      {
+        "id": "B",
+        "text": {
+          "en": "Public benchmark scores of the model.",
+          "vi": "Điểm benchmark công khai của model."
+        }
+      },
+      {
+        "id": "C",
+        "text": {
+          "en": "An eval on representative traffic comparing both designs on resolution quality, cost and latency.",
+          "vi": "Eval trên traffic đại diện so sánh hai thiết kế về chất lượng giải quyết, chi phí và độ trễ."
+        }
+      },
+      {
+        "id": "D",
+        "text": {
+          "en": "A survey of which design the developers prefer to maintain.",
+          "vi": "Khảo sát lập trình viên thích bảo trì thiết kế nào."
+        }
+      }
+    ],
+    "correct": [
+      "C"
+    ],
+    "explanation": {
+      "A": {
+        "en": "Hand-picked cases hide regressions on the common path and say nothing about cost.",
+        "vi": "Ca chọn lọc che giấu hồi quy ở luồng phổ biến và không nói gì về chi phí."
+      },
+      "B": {
+        "en": "Benchmarks don't measure your traffic, tools or policies.",
+        "vi": "Benchmark không đo traffic, tool hay chính sách của bạn."
+      },
+      "C": {
+        "en": "Only a representative eval shows whether autonomy buys enough quality to justify its cost and latency.",
+        "vi": "Chỉ eval đại diện mới cho thấy tự chủ có mang lại đủ chất lượng để bù chi phí, độ trễ hay không."
+      },
+      "D": {
+        "en": "Preference matters, but it doesn't measure customer outcomes.",
+        "vi": "Sở thích có giá trị, nhưng không đo kết quả cho khách hàng."
+      }
+    },
+    "lessonRef": "d1-02-workflow-vs-agent",
+    "sources": [
+      "https://www.anthropic.com/engineering/building-effective-agents"
+    ],
+    "reviewedAt": "2026-12-06"
+  }
+]

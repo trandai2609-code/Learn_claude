@@ -1,0 +1,250 @@
+---
+id: d1-06-enforcement
+domain: d1
+title: "Kiểm soát bằng code, không bằng prompt"
+summary: "Đặt điểm chặn xác định trước và sau mỗi tool call: điều kiện tiên quyết, chính sách, chuẩn hoá và che dữ liệu nhạy cảm — cùng mô hình với PreToolUse/PostToolUse hooks."
+minutes: 20
+level: senior
+project: techmart-support
+sources:
+  - https://docs.claude.com/en/docs/claude-code/hooks
+  - https://docs.claude.com/en/docs/agents-and-tools/tool-use/implement-tool-use
+  - https://docs.claude.com/en/docs/build-with-claude/prompt-caching
+reviewedAt: 2026-12-06
+---
+
+<Section id="tldr">
+
+<TLDR>
+
+- **Prompt định hướng, code đảm bảo.** Thứ gì là bắt buộc — tuân thủ, tài chính, bảo mật, thứ tự bước — cần một điểm chặn xác định.
+- Hai điểm chặn chuẩn: **trước khi tool chạy** (cho phép / chặn / sửa input, kiểm tra điều kiện tiên quyết) và **sau khi tool chạy** (chuẩn hoá, che dữ liệu trước khi model thấy).
+- **Điều kiện tiên quyết là state machine trong code**, không phải "nhớ làm bước 1 trước".
+- Khi chặn, **trả lý do cụ thể và bước tiếp theo** để model tự điều chỉnh — chặn câm gây vòng lặp.
+
+</TLDR>
+
+</Section>
+
+<Section id="problem">
+
+<ProjectCase>
+
+Audit quý của TechMart:
+
+1. **12% khoản hoàn tiền** được thực hiện khi khách **chưa xác minh danh tính** (`verify_customer` + OTP), dù system prompt ghi "LUÔN xác minh trước".
+2. Ba hệ thống backend trả ngày theo ba kiểu: epoch, ISO 8601, `dd/mm/yyyy`; trạng thái đơn là mã số. Model đọc nhầm `3` thành "đã giao" và hứa sai với khách.
+3. Kết quả tool chứa **số thẻ đầy đủ và số điện thoại**, đi thẳng vào ngữ cảnh model và log.
+4. Bản vá đầu tiên trả về `"not allowed"` khi chặn; agent gọi lại đúng tool đó **6 lần liên tiếp**.
+
+</ProjectCase>
+
+</Section>
+
+<Section id="model">
+
+<Flow
+  steps={[
+    { title: "tool_use", sub: "model đề xuất" },
+    { title: "Pre-tool policy", sub: "tiên quyết · chính sách · sửa input", accent: true },
+    { title: "Handler", sub: "gọi hệ thống thật" },
+    { title: "Post-tool", sub: "chuẩn hoá · che PII", accent: true },
+    { title: "tool_result", sub: "dữ liệu sạch cho model" },
+  ]}
+  caption="Hai điểm chặn xác định bao quanh mỗi lần thực thi tool"
+/>
+
+Claude Code và Claude Agent SDK cung cấp chính mô hình này qua **hooks**: `PreToolUse` chạy trước khi tool thực thi (có thể chặn hoặc chỉnh), `PostToolUse` chạy sau (xử lý kết quả). Khi bạn tự viết orchestrator trên Messages API, bạn tự xây hai lớp này.
+
+**Cái gì thuộc về prompt, cái gì thuộc về code:**
+
+| Thuộc về prompt (định hướng) | Thuộc về code (đảm bảo) |
+|---|---|
+| Giọng văn, cách xin lỗi, cách giải thích chính sách | Ngưỡng tiền, giới hạn số lần, phân quyền |
+| Thứ tự gợi ý khi điều tra vấn đề | Thứ tự bắt buộc (xác minh trước hoàn tiền) |
+| Khi nào nên hỏi thêm thông tin | Định dạng dữ liệu đưa cho model |
+| Ưu tiên giữa các phương án hợp lệ | Dữ liệu nhạy cảm nào được phép rời hệ thống |
+
+</Section>
+
+<Section id="tradeoffs">
+
+| Phương án | Đảm bảo? | Chi phí / rủi ro | Dùng khi |
+|---|---|---|---|
+| Nhấn mạnh trong prompt | Không | Rẻ; vẫn lọt một tỉ lệ | Hành vi mong muốn, không bắt buộc |
+| Few-shot ví dụ đúng | Không | Tăng token mỗi request | Cải thiện hành vi mặc định |
+| Model thứ hai kiểm tra | Không | Gấp đôi chi phí, thêm độ trễ | Đánh giá chất lượng mềm (giọng văn) |
+| Pre-tool gate trong code | **Có** | Cần viết và test policy | Mọi quy tắc bắt buộc |
+| Ẩn tool đến khi đủ điều kiện | Có | Đổi danh sách tool làm **mất prompt cache** (tools nằm đầu prefix); model có thể không biết khả năng tồn tại | Khi tool nguy hiểm và hiếm dùng |
+| Post-tool chuẩn hoá & che dữ liệu | **Có** | Cần map từng nguồn | Dữ liệu không đồng nhất, PII |
+
+> **Đánh đổi đáng nói khi review:** ẩn/hiện tool theo trạng thái nghe "an toàn hơn", nhưng thay đổi danh sách `tools` giữa các lượt làm vô hiệu prompt cache từ đầu prefix. Giữ danh sách tool ổn định và chặn bằng pre-tool gate thường rẻ hơn mà vẫn xác định.
+
+</Section>
+
+<Section id="code">
+
+<CodeTabs labels={["TypeScript", "Python"]}>
+
+```ts
+import Anthropic from "@anthropic-ai/sdk";
+
+type SessionState = { verifiedCustomerId: string | null; refundsThisSession: number };
+type Decision = { allow: true; input: Record<string, unknown> } | { allow: false; reason: string };
+type PreToolPolicy = (input: Record<string, unknown>, s: SessionState) => Decision;
+
+// 1) Pre-tool: điều kiện tiên quyết & chính sách — xác định, có unit test
+const preToolPolicies: Record<string, PreToolPolicy> = {
+  issue_refund(input, s) {
+    if (!s.verifiedCustomerId)
+      return { allow: false, reason: "PREREQUISITE_MISSING: Khách chưa được xác minh. Hãy gọi verify_customer trước." };
+    if (input.customer_id !== s.verifiedCustomerId)
+      return { allow: false, reason: "FORBIDDEN: Đơn này không thuộc khách đã xác minh. Không thử lại." };
+    if (s.refundsThisSession >= 2)
+      return { allow: false, reason: "LIMIT_REACHED: Đã đạt 2 lần hoàn tiền/phiên. Gọi escalate_to_human." };
+    return { allow: true, input };
+  },
+};
+
+// 2) Post-tool: chuẩn hoá định dạng và che dữ liệu nhạy cảm TRƯỚC khi model thấy
+const ORDER_STATUS: Record<number, string> = { 1: "PLACED", 2: "PACKED", 3: "IN_TRANSIT", 4: "DELIVERED", 9: "CANCELLED" };
+const postToolTransforms: Record<string, (raw: any) => unknown> = {
+  get_order_status: (raw) => ({
+    ...raw,
+    status: ORDER_STATUS[raw.status_code] ?? "UNKNOWN",
+    updated_at: toIso8601(raw.updated_at), // epoch | ISO | dd/mm/yyyy → ISO 8601
+  }),
+};
+const SENSITIVE = new Set(["card_number", "phone", "email", "national_id"]);
+const redact = (v: unknown) => JSON.parse(JSON.stringify(v), (k, val) => (SENSITIVE.has(k) ? "[REDACTED]" : val));
+
+export async function executeWithPolicy(
+  call: Anthropic.ToolUseBlock,
+  state: SessionState,
+  ctx: Ctx,
+): Promise<Anthropic.ToolResultBlockParam> {
+  const input = call.input as Record<string, unknown>;
+  const decision = preToolPolicies[call.name]?.(input, state) ?? { allow: true as const, input };
+  if (!decision.allow) {
+    ctx.log.info("policy_block", { tool: call.name, reason: decision.reason });
+    // Lý do cụ thể + bước tiếp theo → model tự điều chỉnh thay vì gọi lại
+    return { type: "tool_result", tool_use_id: call.id, is_error: true, content: decision.reason };
+  }
+
+  const raw = await handlers[call.name](decision.input, ctx);
+
+  // Cập nhật state machine từ kết quả thật, không từ lời model
+  if (call.name === "verify_customer" && raw.verified) state.verifiedCustomerId = raw.customer_id;
+  if (call.name === "issue_refund") state.refundsThisSession += 1;
+
+  const shaped = redact((postToolTransforms[call.name] ?? ((x: unknown) => x))(raw));
+  return { type: "tool_result", tool_use_id: call.id, content: JSON.stringify(shaped) };
+}
+```
+
+```python
+from dataclasses import dataclass
+from typing import Any, Callable
+
+ORDER_STATUS = {1: "PLACED", 2: "PACKED", 3: "IN_TRANSIT", 4: "DELIVERED", 9: "CANCELLED"}
+SENSITIVE = {"card_number", "phone", "email", "national_id"}
+
+
+@dataclass
+class SessionState:
+    verified_customer_id: str | None = None
+    refunds_this_session: int = 0
+
+
+def refund_policy(inp: dict, s: SessionState) -> tuple[bool, str | None]:
+    if not s.verified_customer_id:
+        return False, "PREREQUISITE_MISSING: Khách chưa được xác minh. Hãy gọi verify_customer trước."
+    if inp.get("customer_id") != s.verified_customer_id:
+        return False, "FORBIDDEN: Đơn này không thuộc khách đã xác minh. Không thử lại."
+    if s.refunds_this_session >= 2:
+        return False, "LIMIT_REACHED: Đã đạt 2 lần hoàn tiền/phiên. Gọi escalate_to_human."
+    return True, None
+
+
+PRE_TOOL: dict[str, Callable[[dict, SessionState], tuple[bool, str | None]]] = {"issue_refund": refund_policy}
+POST_TOOL: dict[str, Callable[[dict], dict]] = {
+    "get_order_status": lambda raw: {**raw, "status": ORDER_STATUS.get(raw["status_code"], "UNKNOWN"),
+                                     "updated_at": to_iso8601(raw["updated_at"])},
+}
+
+
+def redact(v: Any) -> Any:
+    if isinstance(v, dict):
+        return {k: "[REDACTED]" if k in SENSITIVE else redact(x) for k, x in v.items()}
+    if isinstance(v, list):
+        return [redact(x) for x in v]
+    return v
+
+
+async def execute_with_policy(call, state: SessionState, ctx) -> dict:
+    allowed, reason = PRE_TOOL.get(call.name, lambda *_: (True, None))(call.input, state)
+    if not allowed:
+        ctx.log.info("policy_block", extra={"tool": call.name, "reason": reason})
+        return {"type": "tool_result", "tool_use_id": call.id, "is_error": True, "content": reason}
+
+    raw = await HANDLERS[call.name](call.input, ctx)
+    if call.name == "verify_customer" and raw.get("verified"):
+        state.verified_customer_id = raw["customer_id"]
+    if call.name == "issue_refund":
+        state.refunds_this_session += 1
+
+    shaped = redact(POST_TOOL.get(call.name, lambda x: x)(raw))
+    return {"type": "tool_result", "tool_use_id": call.id, "content": json.dumps(shaped)}
+```
+
+</CodeTabs>
+
+Điểm reviewer senior sẽ hỏi:
+
+- **State được cập nhật từ kết quả tool thật**, không từ việc model "nói" đã xác minh.
+- **Policy là hàm thuần** → unit test từng quy tắc, chạy trong CI; prompt thì không test kiểu này được.
+- **Che dữ liệu ở post-tool** thay vì ở output: dữ liệu nhạy cảm không bao giờ vào ngữ cảnh model và không vào log.
+
+</Section>
+
+<Section id="failures">
+
+| Failure mode | Triệu chứng | Phát hiện bằng | Khắc phục |
+|---|---|---|---|
+| Bỏ qua bước bắt buộc | Hoàn tiền khi chưa xác minh | Audit chuỗi tool call theo phiên | Điều kiện tiên quyết trong pre-tool gate |
+| Chặn câm | Agent gọi lại tool bị chặn nhiều lần | Đếm `policy_block` lặp lại cùng phiên | Lý do cụ thể + bước tiếp theo trong `tool_result` |
+| Dữ liệu không đồng nhất | Model hiểu sai trạng thái, ngày | Eval với dữ liệu từ từng backend | Post-tool chuẩn hoá về một định dạng |
+| Rò PII | Số thẻ trong log hoặc trong câu trả lời | Quét log theo pattern | Che ở post-tool, trước model và log |
+| Policy lệch chính sách thật | Chặn nhầm hoặc cho qua sai | Test policy theo bảng quy tắc nghiệp vụ | Policy là code có review và test |
+| Mất cache do đổi tool | Chi phí input tăng, `cache_read` giảm | Theo dõi `usage.cache_read_input_tokens` | Giữ `tools` ổn định, chặn bằng gate |
+
+</Section>
+
+<Section id="checklist">
+
+- [ ] Mọi quy tắc "bắt buộc" có điểm chặn trong code và có unit test?
+- [ ] Điều kiện tiên quyết được theo dõi bằng state từ kết quả tool thật?
+- [ ] Khi chặn, `tool_result` nói rõ lý do và bước tiếp theo?
+- [ ] Dữ liệu từ các backend được chuẩn hoá trước khi tới model?
+- [ ] PII bị che trước khi vào ngữ cảnh model và log?
+- [ ] Danh sách tool ổn định giữa các lượt (không phá prompt cache)?
+
+</Section>
+
+<Section id="examTips">
+
+<Callout kind="warn" title="Bẫy hay gặp">
+
+- Đề có cụm **"đảm bảo", "bắt buộc", "luôn luôn", "compliance"** → tìm đáp án chặn bằng code (pre-tool hook, điều kiện tiên quyết), không phải prompt hay few-shot.
+- Dữ liệu từ nhiều nguồn khác định dạng → **PostToolUse / post-tool normalization**, không phải giải thích định dạng trong prompt.
+- "Dùng một model khác để kiểm tra" vẫn là xác suất — không phải đảm bảo.
+
+</Callout>
+
+</Section>
+
+<Section id="quiz">
+
+<Quiz ids={["d1-q-0026", "d1-q-0027", "d1-q-0028", "d1-q-0029", "d1-q-0030"]} />
+
+</Section>

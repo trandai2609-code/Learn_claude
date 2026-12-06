@@ -1,0 +1,224 @@
+---
+id: d2-03-tool-distribution
+domain: d2
+title: "Distributing tools across agents"
+summary: "Give each agent a small, role-specific toolset; use tool_choice, disable_parallel_tool_use and tool search deliberately; meet cross-role needs with a narrow tool instead of the whole set."
+minutes: 20
+level: senior
+project: researchhub
+sources:
+  - https://docs.claude.com/en/docs/agents-and-tools/tool-use/implement-tool-use
+  - https://docs.claude.com/en/docs/agents-and-tools/tool-use/tool-search-tool
+  - https://www.anthropic.com/engineering/multi-agent-research-system
+reviewedAt: 2026-12-06
+---
+
+<Section id="tldr">
+
+<TLDR>
+
+- **More tools, more wrong picks.** Each agent should get a small toolset (usually under about 10) matching its role.
+- **Cross-role needs → a narrow tool**, not the whole set: a synthesis agent that must check a figure gets a scoped `verify_claim`, not full web search.
+- **`tool_choice`**: `auto` by default; `none` when a turn must only write. On `claude-opus-5-5`, forcing `any`/a named tool returns a 400 → use descriptions + `strict`, or structured outputs.
+- **Large catalogs** (dozens or hundreds of tools, MCP) → tool search with `defer_loading`, keeping frequently used tools always loaded.
+
+</TLDR>
+
+</Section>
+
+<Section id="problem">
+
+<ProjectCase>
+
+ResearchHub originally gave **all 18 tools** to every subagent:
+
+1. The **synthesis** subagent (which only needs to write a report from findings) calls `web_search` and `fetch_url` itself → **drifts** to new sources; the report cites documents that aren't in the findings.
+2. The **search** subagent mistakenly calls `export_pdf` and `send_report_email` when asked to "send results back to the coordinator".
+3. Tool-selection accuracy on the eval: **71%** with 18 tools, **94%** when each agent has 4–6 tools.
+4. The 18 tool definitions take ~9,000 tokens at the start of every subagent request.
+
+</ProjectCase>
+
+</Section>
+
+<Section id="model">
+
+**Distribute by role:**
+
+| Agent | Tools | Not given |
+|---|---|---|
+| Coordinator | `dispatch_subagent`, `read_findings`, `check_coverage` | Direct web search — so it doesn't do the subagents' job |
+| Search | `web_search`, `fetch_url`, `submit_findings` | Sending email, exporting files |
+| Document reader | `read_document`, `extract_quotes`, `submit_findings` | Web search |
+| Synthesis | `read_findings`, `verify_claim` (narrow), `submit_report` | Web search, arbitrary fetch |
+| Publisher (a workflow, not an agent) | `export_pdf`, `send_report_email` | — runs in code after human approval |
+
+**A narrow tool for a cross-role need.** The synthesis agent sometimes needs to check a figure. Instead of `web_search`, give it `verify_claim(claim, source_url)` — it only re-reads **sources already in the findings** and returns supported / contradicted / not found. Just enough capability, zero drift risk.
+
+**Request-level controls:**
+
+| Control | Use when |
+|---|---|
+| `tool_choice: auto` | Default — the model decides whether to call a tool or answer |
+| `tool_choice: none` | A final turn that must only produce text |
+| `disable_parallel_tool_use: true` | Tools with ordering dependencies or side effects that must be sequential (at most one call per turn) |
+| Tool search + `defer_loading: true` | Large catalogs; load definitions on demand, keep core tools non-deferred |
+
+</Section>
+
+<Section id="tradeoffs">
+
+| Option | Pros | Cons | Use when |
+|---|---|---|---|
+| Every agent shares every tool | Simple, flexible | Wrong picks, drift, token cost, hard to control permissions | Prototypes |
+| Role-based toolsets | Accurate, safe, small and stable prefix | Requires clear role design | **Production default** |
+| Narrow tool for cross-role needs | Enough capability, low risk | One more tool to maintain | A role occasionally needs another role's capability |
+| Changing tools turn by turn | The model sees only what it needs | **Breaks the prompt cache** on every change | Rarely — prefer gates in code |
+| Tool search (`defer_loading`) | Large catalog, small prefix | Extra search step; frequent tools should stay loaded | Dozens of tools or more, especially via MCP |
+| Forcing with `tool_choice` | Guaranteed tool call | 400 on Opus 5.5 / Sonnet 5.5 | Older models; on current ones use `auto` + `strict` or structured outputs |
+
+</Section>
+
+<Section id="code">
+
+<CodeTabs labels={["TypeScript", "Python"]}>
+
+```ts
+import Anthropic from "@anthropic-ai/sdk";
+
+const client = new Anthropic();
+
+// Role-based toolsets — fixed definitions, fixed order (stable for prompt caching)
+const TOOLSETS = {
+  search: [webSearchTool, fetchUrlTool, submitFindingsTool],
+  reader: [readDocumentTool, extractQuotesTool, submitFindingsTool],
+  synthesis: [readFindingsTool, verifyClaimTool, submitReportTool],
+} satisfies Record<string, Anthropic.Tool[]>;
+
+// Narrow tool: only re-reads sources ALREADY in this session's findings
+const verifyClaimTool: Anthropic.Tool = {
+  name: "verify_claim",
+  description:
+    "Check whether a specific claim is supported by a source ALREADY listed in the findings. " +
+    "Cannot search the web or open new URLs. Returns SUPPORTED, CONTRADICTED or NOT_FOUND with the quoted passage.",
+  strict: true,
+  input_schema: {
+    type: "object",
+    properties: { claim: { type: "string" }, source_url: { type: "string" } },
+    required: ["claim", "source_url"],
+    additionalProperties: false,
+  },
+};
+
+export async function verifyClaim(input: { claim: string; source_url: string }, ctx: Ctx) {
+  if (!ctx.session.findingSources.has(input.source_url)) {
+    return { is_error: true, content: "NOT_ALLOWED: source is not in the findings. Use only cited sources." };
+  }
+  const doc = await ctx.cache.getDocument(input.source_url); // fetched during search; no new network call
+  return { content: JSON.stringify(await ctx.matcher.check(input.claim, doc)) };
+}
+
+export async function runRole(role: keyof typeof TOOLSETS, brief: string, opts: { finalTextOnly?: boolean } = {}) {
+  return client.messages.create({
+    model: "claude-opus-5-5",
+    max_tokens: 16000,
+    system: [{ type: "text", text: ROLE_PROMPTS[role], cache_control: { type: "ephemeral" } }],
+    tools: TOOLSETS[role],
+    // auto by default; "none" for a text-only final turn. Forcing any/a named tool → 400 on Opus 5.5.
+    tool_choice: opts.finalTextOnly ? { type: "none" } : { type: "auto", disable_parallel_tool_use: role === "synthesis" },
+    messages: [{ role: "user", content: brief }],
+  });
+}
+```
+
+```python
+import anthropic
+
+client = anthropic.Anthropic()
+
+TOOLSETS = {
+    "search": [WEB_SEARCH_TOOL, FETCH_URL_TOOL, SUBMIT_FINDINGS_TOOL],
+    "reader": [READ_DOCUMENT_TOOL, EXTRACT_QUOTES_TOOL, SUBMIT_FINDINGS_TOOL],
+    "synthesis": [READ_FINDINGS_TOOL, VERIFY_CLAIM_TOOL, SUBMIT_REPORT_TOOL],
+}
+
+VERIFY_CLAIM_TOOL = {
+    "name": "verify_claim",
+    "description": (
+        "Check whether a specific claim is supported by a source ALREADY listed in the findings. "
+        "Cannot search the web or open new URLs. Returns SUPPORTED, CONTRADICTED or NOT_FOUND with the quoted passage."
+    ),
+    "strict": True,
+    "input_schema": {
+        "type": "object",
+        "properties": {"claim": {"type": "string"}, "source_url": {"type": "string"}},
+        "required": ["claim", "source_url"],
+        "additionalProperties": False,
+    },
+}
+
+
+def run_role(role: str, brief: str, final_text_only: bool = False):
+    tool_choice = {"type": "none"} if final_text_only else {
+        "type": "auto", "disable_parallel_tool_use": role == "synthesis"}
+    return client.messages.create(
+        model="claude-opus-5-5",
+        max_tokens=16000,
+        system=[{"type": "text", "text": ROLE_PROMPTS[role], "cache_control": {"type": "ephemeral"}}],
+        tools=TOOLSETS[role],
+        tool_choice=tool_choice,
+        messages=[{"role": "user", "content": brief}],
+    )
+```
+
+</CodeTabs>
+
+What a senior reviewer will ask:
+
+- **A toolset is a security decision**, not just a quality one: an agent without a tool can't cause that side effect, even under prompt injection.
+- **Fixed tool definitions per role** → a stable prefix and effective prompt caching across every call for that role.
+- **Irreversible actions (sending email, publishing) move out of the agent** into a workflow that runs after human approval.
+
+</Section>
+
+<Section id="failures">
+
+| Failure mode | Symptom | Detected by | Mitigation |
+|---|---|---|---|
+| Agent drift | Synthesis goes looking for new sources | Citations not present in findings | Remove search from the role; add a narrow tool |
+| Wrong tool picks | Calls unrelated to the role | Per-role tool-selection evals | Small toolsets, bounded descriptions |
+| Unintended side effects | Email sent before approval | Audits on side-effecting tools | Move irreversible actions into a workflow |
+| Bloated prefix | High input tokens every turn | `usage.input_tokens` per role | Role toolsets; tool search for big catalogs |
+| Cache misses | `cache_read_input_tokens` near 0 | Cache tracking per role | Fixed tool definitions and order |
+| Parallel calls out of order | Write before the read completes | Call-order traces | `disable_parallel_tool_use` for dependent chains |
+
+</Section>
+
+<Section id="checklist">
+
+- [ ] Does each role have its own small, task-specific toolset?
+- [ ] Are cross-role needs served by narrow tools, not the whole set?
+- [ ] Do irreversible actions live outside the agent (workflow + approval)?
+- [ ] Are tool definitions and order fixed per role?
+- [ ] Is forced `tool_choice` avoided on models that don't support it?
+- [ ] Do large catalogs use tool search, with core tools not deferred?
+
+</Section>
+
+<Section id="examTips">
+
+<Callout kind="warn" title="Common traps">
+
+- A synthesis agent "drifts" because it has web search → the good answer is a **scoped narrow tool** (e.g. verify only existing sources), not "tell it in the prompt not to search".
+- "Give every agent every tool for flexibility" is almost always wrong.
+- Need a text-only turn → `tool_choice: none`; need guaranteed JSON → structured outputs.
+
+</Callout>
+
+</Section>
+
+<Section id="quiz">
+
+<Quiz ids={["d2-q-0011", "d2-q-0012", "d2-q-0013", "d2-q-0014", "d2-q-0015"]} />
+
+</Section>

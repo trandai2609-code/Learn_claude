@@ -1,0 +1,353 @@
+[
+  {
+    "id": "d4-q-0016",
+    "domain": "d4",
+    "difficulty": 2,
+    "type": "single",
+    "scenario": {
+      "en": "When an extraction fails the \"lines + tax = total\" check, the pipeline re-sends the identical request up to 5 times. 30% still fail.",
+      "vi": "Khi trích xuất fail kiểm tra \"dòng + thuế = tổng\", pipeline gửi lại y nguyên request tối đa 5 lần. 30% vẫn fail."
+    },
+    "stem": {
+      "en": "What improves the repair rate most?",
+      "vi": "Điều gì cải thiện tỷ lệ sửa nhiều nhất?"
+    },
+    "options": [
+      {
+        "id": "A",
+        "text": {
+          "en": "Raise the cap to 10 attempts.",
+          "vi": "Tăng giới hạn lên 10 lần."
+        }
+      },
+      {
+        "id": "B",
+        "text": {
+          "en": "Send the previous output and the specific failed check with its numbers back to the model, capped at 1–2 attempts.",
+          "vi": "Gửi lại cho model output trước và kiểm tra bị fail kèm số liệu cụ thể, giới hạn 1–2 lần."
+        }
+      },
+      {
+        "id": "C",
+        "text": {
+          "en": "Increase temperature on retries.",
+          "vi": "Tăng temperature khi retry."
+        }
+      },
+      {
+        "id": "D",
+        "text": {
+          "en": "Switch the model on every attempt.",
+          "vi": "Đổi model mỗi lần thử."
+        }
+      }
+    ],
+    "correct": [
+      "B"
+    ],
+    "explanation": {
+      "A": {
+        "en": "More blind attempts cost more and invite invented values.",
+        "vi": "Thêm lần thử mù chỉ tốn hơn và dễ dẫn tới bịa."
+      },
+      "B": {
+        "en": "Concrete feedback directs the correction.",
+        "vi": "Feedback cụ thể định hướng việc sửa."
+      },
+      "C": {
+        "en": "Adds randomness, not direction.",
+        "vi": "Thêm ngẫu nhiên, không thêm định hướng."
+      },
+      "D": {
+        "en": "Still no information about what was wrong.",
+        "vi": "Vẫn không có thông tin về chỗ sai."
+      }
+    },
+    "lessonRef": "d4-04-validate-retry",
+    "sources": [
+      "https://docs.claude.com/en/docs/build-with-claude/structured-outputs",
+      "https://docs.claude.com/en/docs/test-and-evaluate/strengthen-guardrails/reduce-hallucinations"
+    ],
+    "reviewedAt": "2026-12-06"
+  },
+  {
+    "id": "d4-q-0017",
+    "domain": "d4",
+    "difficulty": 3,
+    "type": "single",
+    "scenario": {
+      "en": "An invoice is missing the page with the total. After several retries, the model returns a total that passes validation but appears nowhere in the document.",
+      "vi": "Một hoá đơn thiếu trang chứa tổng tiền. Sau vài lần retry, model trả tổng tiền pass validate nhưng không xuất hiện ở đâu trong tài liệu."
+    },
+    "stem": {
+      "en": "What should the design do in this case?",
+      "vi": "Thiết kế nên làm gì trong trường hợp này?"
+    },
+    "options": [
+      {
+        "id": "A",
+        "text": {
+          "en": "Retry with a stronger model.",
+          "vi": "Retry bằng model mạnh hơn."
+        }
+      },
+      {
+        "id": "B",
+        "text": {
+          "en": "Accept it since validation passed.",
+          "vi": "Chấp nhận vì đã pass validate."
+        }
+      },
+      {
+        "id": "C",
+        "text": {
+          "en": "Classify missing information as non-fixable: don't retry, return null for the total and route to human review.",
+          "vi": "Phân loại thông tin thiếu là không sửa được: không retry, trả null cho tổng tiền và chuyển người duyệt."
+        }
+      },
+      {
+        "id": "D",
+        "text": {
+          "en": "Compute the total from the line items and save it.",
+          "vi": "Tính tổng từ các dòng rồi lưu."
+        }
+      }
+    ],
+    "correct": [
+      "C"
+    ],
+    "explanation": {
+      "A": {
+        "en": "No model can read a page that isn't there.",
+        "vi": "Không model nào đọc được trang không tồn tại."
+      },
+      "B": {
+        "en": "Passing checks with invented data is the failure.",
+        "vi": "Pass kiểm tra bằng dữ liệu bịa chính là lỗi."
+      },
+      "C": {
+        "en": "Retrying absent information pressures the model to fabricate.",
+        "vi": "Retry thông tin không tồn tại ép model bịa."
+      },
+      "D": {
+        "en": "Lines may also be incomplete; the result is unverified.",
+        "vi": "Các dòng cũng có thể thiếu; kết quả không được kiểm chứng."
+      }
+    },
+    "lessonRef": "d4-04-validate-retry",
+    "sources": [
+      "https://docs.claude.com/en/docs/test-and-evaluate/strengthen-guardrails/reduce-hallucinations"
+    ],
+    "reviewedAt": "2026-12-06"
+  },
+  {
+    "id": "d4-q-0018",
+    "domain": "d4",
+    "difficulty": 1,
+    "type": "single",
+    "scenario": {
+      "en": "The repair loop catches 529 overloaded errors and counts them as extraction attempts.",
+      "vi": "Vòng sửa lỗi bắt lỗi 529 overloaded và tính chúng là lần thử trích xuất."
+    },
+    "stem": {
+      "en": "What is the better separation?",
+      "vi": "Cách tách biệt tốt hơn là gì?"
+    },
+    "options": [
+      {
+        "id": "A",
+        "text": {
+          "en": "Add 529 to the validation errors list.",
+          "vi": "Thêm 529 vào danh sách lỗi validate."
+        }
+      },
+      {
+        "id": "B",
+        "text": {
+          "en": "Disable SDK retries and retry manually without delay.",
+          "vi": "Tắt retry của SDK và retry thủ công không chờ."
+        }
+      },
+      {
+        "id": "C",
+        "text": {
+          "en": "Send 529 details as feedback to the model.",
+          "vi": "Gửi chi tiết lỗi 529 làm feedback cho model."
+        }
+      },
+      {
+        "id": "D",
+        "text": {
+          "en": "Let the SDK's built-in retries with backoff handle transient API errors; the repair loop only handles validation failures.",
+          "vi": "Để cơ chế retry có backoff của SDK xử lý lỗi API tạm thời; vòng sửa chỉ xử lý lỗi validate."
+        }
+      }
+    ],
+    "correct": [
+      "D"
+    ],
+    "explanation": {
+      "A": {
+        "en": "Mixes infrastructure and quality concerns.",
+        "vi": "Trộn vấn đề hạ tầng với chất lượng."
+      },
+      "B": {
+        "en": "Hammering an overloaded API makes it worse.",
+        "vi": "Dồn request vào API đang quá tải làm mọi thứ tệ hơn."
+      },
+      "C": {
+        "en": "The model can't fix server overload.",
+        "vi": "Model không sửa được việc server quá tải."
+      },
+      "D": {
+        "en": "Different failures need different policies.",
+        "vi": "Lỗi khác nhau cần chính sách khác nhau."
+      }
+    },
+    "lessonRef": "d4-04-validate-retry",
+    "sources": [
+      "https://docs.claude.com/en/api/errors"
+    ],
+    "reviewedAt": "2026-12-06"
+  },
+  {
+    "id": "d4-q-0019",
+    "domain": "d4",
+    "difficulty": 2,
+    "type": "single",
+    "scenario": {
+      "en": "Invoices that still fail after repair attempts are skipped and logged at debug level. Month-end reconciliation finds missing invoices.",
+      "vi": "Hoá đơn vẫn fail sau các lần sửa bị bỏ qua và chỉ ghi log mức debug. Đối soát cuối tháng phát hiện thiếu hoá đơn."
+    },
+    "stem": {
+      "en": "What should happen instead?",
+      "vi": "Điều gì nên xảy ra thay vào đó?"
+    },
+    "options": [
+      {
+        "id": "A",
+        "text": {
+          "en": "Route them to a human review queue with the errors and all attempts, and alert on queue growth.",
+          "vi": "Đưa vào hàng đợi người duyệt kèm lỗi và mọi lần thử, và cảnh báo khi hàng đợi tăng."
+        }
+      },
+      {
+        "id": "B",
+        "text": {
+          "en": "Retry them again next day.",
+          "vi": "Thử lại vào ngày hôm sau."
+        }
+      },
+      {
+        "id": "C",
+        "text": {
+          "en": "Save the last attempt anyway.",
+          "vi": "Vẫn lưu lần thử cuối."
+        }
+      },
+      {
+        "id": "D",
+        "text": {
+          "en": "Log at error level instead of debug.",
+          "vi": "Log ở mức error thay vì debug."
+        }
+      }
+    ],
+    "correct": [
+      "A"
+    ],
+    "explanation": {
+      "A": {
+        "en": "No failure path should be silent.",
+        "vi": "Không nhánh lỗi nào được im lặng."
+      },
+      "B": {
+        "en": "Same failures, still invisible meanwhile.",
+        "vi": "Lỗi vẫn vậy, và trong lúc đó vẫn vô hình."
+      },
+      "C": {
+        "en": "Persists known-bad data.",
+        "vi": "Lưu dữ liệu đã biết là sai."
+      },
+      "D": {
+        "en": "Visible in logs, but still no owner or workflow.",
+        "vi": "Thấy trong log, nhưng vẫn không có người phụ trách hay quy trình."
+      }
+    },
+    "lessonRef": "d4-04-validate-retry",
+    "sources": [
+      "https://docs.claude.com/en/docs/test-and-evaluate/strengthen-guardrails/reduce-hallucinations"
+    ],
+    "reviewedAt": "2026-12-06"
+  },
+  {
+    "id": "d4-q-0020",
+    "domain": "d4",
+    "difficulty": 2,
+    "type": "single",
+    "scenario": {
+      "en": "Repair-rate data shows the \"currency detection\" check is fixed by retries only 8% of the time.",
+      "vi": "Dữ liệu tỷ lệ sửa cho thấy kiểm tra \"nhận diện tiền tệ\" chỉ được retry sửa 8% số lần."
+    },
+    "stem": {
+      "en": "What is the sensible response?",
+      "vi": "Phản ứng hợp lý là gì?"
+    },
+    "options": [
+      {
+        "id": "A",
+        "text": {
+          "en": "Stop retrying that check, route those cases to humans, and improve the prompt/schema for currency.",
+          "vi": "Ngừng retry kiểm tra đó, chuyển các ca này cho người, và cải thiện prompt/schema cho tiền tệ."
+        }
+      },
+      {
+        "id": "B",
+        "text": {
+          "en": "Increase retries for that check.",
+          "vi": "Tăng số lần retry cho kiểm tra đó."
+        }
+      },
+      {
+        "id": "C",
+        "text": {
+          "en": "Remove the currency check.",
+          "vi": "Bỏ kiểm tra tiền tệ."
+        }
+      },
+      {
+        "id": "D",
+        "text": {
+          "en": "Default currency to VND when it fails.",
+          "vi": "Mặc định VND khi kiểm tra fail."
+        }
+      }
+    ],
+    "correct": [
+      "A"
+    ],
+    "explanation": {
+      "A": {
+        "en": "Low-yield retries waste cost; fix the root cause.",
+        "vi": "Retry hiệu quả thấp lãng phí; hãy sửa nguyên nhân gốc."
+      },
+      "B": {
+        "en": "More of what doesn't work.",
+        "vi": "Làm nhiều hơn điều không hiệu quả."
+      },
+      "C": {
+        "en": "Lets wrong currencies through.",
+        "vi": "Để lọt tiền tệ sai."
+      },
+      "D": {
+        "en": "Silently creates wrong data for foreign invoices.",
+        "vi": "Âm thầm tạo dữ liệu sai cho hoá đơn nước ngoài."
+      }
+    },
+    "lessonRef": "d4-04-validate-retry",
+    "sources": [
+      "https://docs.claude.com/en/docs/test-and-evaluate/strengthen-guardrails/reduce-hallucinations"
+    ],
+    "reviewedAt": "2026-12-06"
+  }
+]

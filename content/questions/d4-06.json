@@ -1,0 +1,353 @@
+[
+  {
+    "id": "d4-q-0026",
+    "domain": "d4",
+    "difficulty": 2,
+    "type": "single",
+    "scenario": {
+      "en": "A pipeline adds \"Please double-check your answer\" as a follow-up turn in the same conversation. It reports \"correct\" 96% of the time and catches few real errors.",
+      "vi": "Pipeline thêm lượt \"Hãy kiểm tra lại câu trả lời\" trong cùng hội thoại. Nó báo \"đúng\" 96% số lần và bắt được rất ít lỗi thật."
+    },
+    "stem": {
+      "en": "What change most improves error detection?",
+      "vi": "Thay đổi nào cải thiện việc phát hiện lỗi nhiều nhất?"
+    },
+    "options": [
+      {
+        "id": "A",
+        "text": {
+          "en": "Ask the same conversation to check three times.",
+          "vi": "Bảo cùng hội thoại kiểm tra ba lần."
+        }
+      },
+      {
+        "id": "B",
+        "text": {
+          "en": "Raise the effort level for the self-check.",
+          "vi": "Tăng mức effort cho bước tự kiểm tra."
+        }
+      },
+      {
+        "id": "C",
+        "text": {
+          "en": "Use an independent call that sees only the source, the extraction and the criteria, with per-field verdicts.",
+          "vi": "Dùng một lời gọi độc lập chỉ thấy tài liệu gốc, kết quả trích xuất và tiêu chí, với phán quyết theo từng trường."
+        }
+      },
+      {
+        "id": "D",
+        "text": {
+          "en": "Ask for a confidence score instead.",
+          "vi": "Yêu cầu điểm tin cậy thay thế."
+        }
+      }
+    ],
+    "correct": [
+      "C"
+    ],
+    "explanation": {
+      "A": {
+        "en": "Same bias, repeated.",
+        "vi": "Cùng thiên kiến, lặp lại."
+      },
+      "B": {
+        "en": "More reasoning in the same context still anchors on the earlier answer.",
+        "vi": "Suy luận nhiều hơn trong cùng ngữ cảnh vẫn neo vào câu trả lời trước."
+      },
+      "C": {
+        "en": "Removes the bias of the context that produced the answer.",
+        "vi": "Loại bỏ thiên kiến của ngữ cảnh đã tạo ra câu trả lời."
+      },
+      "D": {
+        "en": "Self-reported scores are poorly calibrated.",
+        "vi": "Điểm tự báo cáo hiệu chỉnh kém."
+      }
+    },
+    "lessonRef": "d4-06-independent-review",
+    "sources": [
+      "https://docs.claude.com/en/docs/test-and-evaluate/strengthen-guardrails/reduce-hallucinations",
+      "https://www.anthropic.com/engineering/building-effective-agents"
+    ],
+    "reviewedAt": "2026-12-06"
+  },
+  {
+    "id": "d4-q-0027",
+    "domain": "d4",
+    "difficulty": 2,
+    "type": "single",
+    "scenario": {
+      "en": "A reviewer instance is given the extractor's full chain of reasoning along with its output. It tends to agree with the extractor's mistakes.",
+      "vi": "Instance reviewer được nhận toàn bộ chuỗi lập luận của extractor cùng output. Nó có xu hướng đồng ý với lỗi của extractor."
+    },
+    "stem": {
+      "en": "What should the reviewer receive?",
+      "vi": "Reviewer nên nhận gì?"
+    },
+    "options": [
+      {
+        "id": "A",
+        "text": {
+          "en": "The reasoning plus a note to be critical.",
+          "vi": "Lập luận kèm lời dặn hãy phản biện."
+        }
+      },
+      {
+        "id": "B",
+        "text": {
+          "en": "Only the source document, the extracted result and the review criteria.",
+          "vi": "Chỉ tài liệu gốc, kết quả trích xuất và tiêu chí review."
+        }
+      },
+      {
+        "id": "C",
+        "text": {
+          "en": "Only the extracted result.",
+          "vi": "Chỉ kết quả trích xuất."
+        }
+      },
+      {
+        "id": "D",
+        "text": {
+          "en": "The full conversation history.",
+          "vi": "Toàn bộ lịch sử hội thoại."
+        }
+      }
+    ],
+    "correct": [
+      "B"
+    ],
+    "explanation": {
+      "A": {
+        "en": "Still anchored by the reasoning.",
+        "vi": "Vẫn bị neo bởi lập luận."
+      },
+      "B": {
+        "en": "Independence requires not inheriting the author's framing.",
+        "vi": "Tính độc lập đòi hỏi không thừa hưởng cách nhìn của người viết."
+      },
+      "C": {
+        "en": "Can't verify without the source.",
+        "vi": "Không thể kiểm chứng nếu không có tài liệu gốc."
+      },
+      "D": {
+        "en": "Same as self-review.",
+        "vi": "Tương đương self-review."
+      }
+    },
+    "lessonRef": "d4-06-independent-review",
+    "sources": [
+      "https://docs.claude.com/en/docs/test-and-evaluate/strengthen-guardrails/reduce-hallucinations"
+    ],
+    "reviewedAt": "2026-12-06"
+  },
+  {
+    "id": "d4-q-0028",
+    "domain": "d4",
+    "difficulty": 2,
+    "type": "single",
+    "scenario": {
+      "en": "An 80-page framework contract is reviewed in a single pass; a discount clause on page 63 is missed.",
+      "vi": "Hợp đồng khung 80 trang được review trong một lượt; điều khoản giảm giá ở trang 63 bị bỏ sót."
+    },
+    "stem": {
+      "en": "Which review design fits?",
+      "vi": "Thiết kế review nào phù hợp?"
+    },
+    "options": [
+      {
+        "id": "A",
+        "text": {
+          "en": "Review each section separately for local issues, then run an integration pass over the extracted facts for cross-section consistency.",
+          "vi": "Review từng phần riêng cho lỗi cục bộ, rồi chạy một lượt tổng hợp trên các dữ kiện đã trích xuất để kiểm tra nhất quán giữa các phần."
+        }
+      },
+      {
+        "id": "B",
+        "text": {
+          "en": "Tell the model to read more carefully.",
+          "vi": "Dặn model đọc kỹ hơn."
+        }
+      },
+      {
+        "id": "C",
+        "text": {
+          "en": "Use a model with a bigger context window.",
+          "vi": "Dùng model có context lớn hơn."
+        }
+      },
+      {
+        "id": "D",
+        "text": {
+          "en": "Review only the first and last 10 pages.",
+          "vi": "Chỉ review 10 trang đầu và cuối."
+        }
+      }
+    ],
+    "correct": [
+      "A"
+    ],
+    "explanation": {
+      "A": {
+        "en": "Focused attention per section plus a global consistency check.",
+        "vi": "Chú ý tập trung theo phần cộng kiểm tra nhất quán toàn cục."
+      },
+      "B": {
+        "en": "Doesn't fix attention dilution.",
+        "vi": "Không khắc phục việc loãng chú ý."
+      },
+      "C": {
+        "en": "Fitting the document isn't the problem.",
+        "vi": "Vấn đề không phải là chứa vừa tài liệu."
+      },
+      "D": {
+        "en": "Misses the middle by design.",
+        "vi": "Bỏ qua phần giữa theo thiết kế."
+      }
+    },
+    "lessonRef": "d4-06-independent-review",
+    "sources": [
+      "https://docs.claude.com/en/docs/build-with-claude/prompt-engineering/chain-prompts"
+    ],
+    "reviewedAt": "2026-12-06"
+  },
+  {
+    "id": "d4-q-0029",
+    "domain": "d4",
+    "difficulty": 3,
+    "type": "single",
+    "scenario": {
+      "en": "Invoices with a self-reported confidence above 0.9 are auto-approved. Audits show their error rate is similar to the 0.8 group.",
+      "vi": "Hoá đơn có điểm tin cậy tự báo cáo trên 0,9 được tự động duyệt. Kiểm toán cho thấy tỷ lệ lỗi của nhóm này tương đương nhóm 0,8."
+    },
+    "stem": {
+      "en": "What should the team do?",
+      "vi": "Team nên làm gì?"
+    },
+    "options": [
+      {
+        "id": "A",
+        "text": {
+          "en": "Raise the threshold to 0.99.",
+          "vi": "Nâng ngưỡng lên 0,99."
+        }
+      },
+      {
+        "id": "B",
+        "text": {
+          "en": "Ask the model to be more honest about confidence.",
+          "vi": "Yêu cầu model trung thực hơn về độ tin cậy."
+        }
+      },
+      {
+        "id": "C",
+        "text": {
+          "en": "Remove human review entirely.",
+          "vi": "Bỏ hoàn toàn bước người duyệt."
+        }
+      },
+      {
+        "id": "D",
+        "text": {
+          "en": "Calibrate thresholds against labeled outcomes by score bucket, automate only where observed accuracy meets the target, and keep QA sampling.",
+          "vi": "Hiệu chỉnh ngưỡng dựa trên kết quả có nhãn theo nhóm điểm, chỉ tự động khi độ chính xác quan sát được đạt mục tiêu, và vẫn lấy mẫu QA."
+        }
+      }
+    ],
+    "correct": [
+      "D"
+    ],
+    "explanation": {
+      "A": {
+        "en": "Still uncalibrated.",
+        "vi": "Vẫn chưa hiệu chỉnh."
+      },
+      "B": {
+        "en": "Doesn't produce calibration.",
+        "vi": "Không tạo ra được hiệu chỉnh."
+      },
+      "C": {
+        "en": "Accepts the error rate blindly.",
+        "vi": "Chấp nhận tỷ lệ lỗi một cách mù quáng."
+      },
+      "D": {
+        "en": "Confidence is useful only once it's calibrated.",
+        "vi": "Độ tin cậy chỉ hữu ích khi đã được hiệu chỉnh."
+      }
+    },
+    "lessonRef": "d4-06-independent-review",
+    "sources": [
+      "https://docs.claude.com/en/docs/test-and-evaluate/strengthen-guardrails/reduce-hallucinations"
+    ],
+    "reviewedAt": "2026-12-06"
+  },
+  {
+    "id": "d4-q-0030",
+    "domain": "d4",
+    "difficulty": 1,
+    "type": "single",
+    "scenario": {
+      "en": "A reviewer must say whether each extracted field is right. Some fields can't be verified from a blurry scan.",
+      "vi": "Reviewer phải xác định từng trường trích xuất có đúng không. Một số trường không thể kiểm chứng từ bản scan mờ."
+    },
+    "stem": {
+      "en": "How should the verdict schema handle this?",
+      "vi": "Schema phán quyết nên xử lý điều này thế nào?"
+    },
+    "options": [
+      {
+        "id": "A",
+        "text": {
+          "en": "Use only CORRECT and INCORRECT.",
+          "vi": "Chỉ dùng CORRECT và INCORRECT."
+        }
+      },
+      {
+        "id": "B",
+        "text": {
+          "en": "Include CANNOT_DETERMINE as a verdict, with evidence, and route those cases to humans.",
+          "vi": "Thêm CANNOT_DETERMINE làm một phán quyết, kèm bằng chứng, và chuyển các ca này cho người."
+        }
+      },
+      {
+        "id": "C",
+        "text": {
+          "en": "Skip unverifiable fields silently.",
+          "vi": "Âm thầm bỏ qua trường không kiểm chứng được."
+        }
+      },
+      {
+        "id": "D",
+        "text": {
+          "en": "Mark them CORRECT by default.",
+          "vi": "Mặc định đánh dấu CORRECT."
+        }
+      }
+    ],
+    "correct": [
+      "B"
+    ],
+    "explanation": {
+      "A": {
+        "en": "Forces guessing on unverifiable fields.",
+        "vi": "Ép đoán với trường không kiểm chứng được."
+      },
+      "B": {
+        "en": "Forcing a binary verdict produces guesses.",
+        "vi": "Ép phán quyết nhị phân dẫn tới đoán mò."
+      },
+      "C": {
+        "en": "Hides uncertainty from downstream.",
+        "vi": "Che giấu sự không chắc chắn với bước sau."
+      },
+      "D": {
+        "en": "Converts uncertainty into false confidence.",
+        "vi": "Biến sự không chắc chắn thành tự tin giả."
+      }
+    },
+    "lessonRef": "d4-06-independent-review",
+    "sources": [
+      "https://docs.claude.com/en/docs/test-and-evaluate/strengthen-guardrails/reduce-hallucinations"
+    ],
+    "reviewedAt": "2026-12-06"
+  }
+]

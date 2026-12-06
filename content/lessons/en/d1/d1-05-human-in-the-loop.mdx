@@ -1,0 +1,244 @@
+---
+id: d1-05-human-in-the-loop
+domain: d1
+title: "Human-in-the-loop and irreversible actions"
+summary: "Design approval gates as system state, explicit escalation criteria, and structured handoffs so the person receiving the case never has to reread the transcript."
+minutes: 20
+level: senior
+project: techmart-support
+sources:
+  - https://www.anthropic.com/engineering/building-effective-agents
+  - https://docs.claude.com/en/docs/agents-and-tools/tool-use/implement-tool-use
+reviewedAt: 2026-12-06
+---
+
+<Section id="tldr">
+
+<TLDR>
+
+- **An approval gate is system state, not a sentence in the prompt:** the agent proposes → state is persisted → a human decides → the system executes (idempotently) → the agent continues.
+- **Escalate on explicit criteria:** the customer asks for a human, the request is outside policy or authority, or no progress can be made. **Not** on customer sentiment or the model's self-reported confidence.
+- When a customer asks for a human → **hand off immediately**; don't keep trying.
+- Hand off with a **structured summary**: the recipient doesn't reread the transcript.
+
+</TLDR>
+
+</Section>
+
+<Section id="problem">
+
+<ProjectCase>
+
+Since lesson D1-01, refunds above 5M VND go to an approval queue. After a month in production:
+
+1. Approvers see only *"Approve 7,200,000 VND refund for TM-1042?"*. They either rubber-stamp it or spend 20 minutes rereading the conversation.
+2. The agent **holds the connection open** while waiting; the customer closes the app and the reply is lost.
+3. The team proposes escalating on **negative sentiment scores**: the queue floods with angry-but-simple cases while calm-but-complex ones slip through.
+4. A customer writes *"let me talk to a person"* and the agent keeps trying for 3 more turns.
+5. The approval tool's webhook **fires twice** once → a double refund is narrowly avoided.
+
+</ProjectCase>
+
+</Section>
+
+<Section id="model">
+
+<Flow
+  steps={[
+    { title: "Agent proposes", sub: "issue_refund tool call" },
+    { title: "Policy (code)", sub: "over threshold → PENDING" },
+    { title: "Persist state", sub: "tell customer, end the turn", accent: true },
+    { title: "Human decides", sub: "reads a structured handoff" },
+    { title: "Idempotent execution", sub: "state transition happens once" },
+    { title: "Agent continues", sub: "tells the customer the outcome" },
+  ]}
+  caption="Waiting for approval is asynchronous: no connection is held while a person works"
+/>
+
+**Escalation criteria must be verifiable:**
+
+| Signal | Escalate? | Why |
+|---|---|---|
+| Customer asks for a human | **Yes, immediately** | Honour the explicit request; holding on makes things worse |
+| Request outside policy (e.g. competitor price match) | Yes | The agent has no authority to make exceptions |
+| Beyond authority (amount, action type) | Yes, via an approval gate | A business rule, enforced in code |
+| No progress after N attempts | Yes | Avoids loops that burn tokens and the customer's time |
+| Negative sentiment, on its own | **No** | Doesn't correlate with complexity or policy needs |
+| Low self-reported model confidence, on its own | **No** | Self-reported confidence is poorly calibrated |
+| Several customers match the details | No escalation — **ask for more identifiers** | Guessing the wrong customer is worse than asking |
+
+**Structured handoff.** The recipient often doesn't have (or doesn't have time to read) the transcript. The handoff includes: customer identity, related orders, the issue, the identified root cause, actions taken, the proposed action, the policy basis, and open questions.
+
+</Section>
+
+<Section id="tradeoffs">
+
+| Decision | Weak option | Production option | Why |
+|---|---|---|---|
+| Waiting for approval | Synchronous: hold the request open | Asynchronous: persist state, resume on an event | Approval takes minutes to hours; connections don't live that long |
+| Escalation trigger | Sentiment score, self-reported confidence | Explicit criteria + rules in code | Verifiable signals, fewer false alarms |
+| Handoff content | A link to the transcript | A schema-constrained summary | The approver decides in a minute, consistently |
+| Approval scope | Approve the whole conversation | Approve one specific action | Clear accountability, easy to audit |
+| Executing after approval | Act on every webhook received | Compare-and-set transition + idempotency key | Webhooks can be duplicated; money must not move twice |
+| Customer asks for a human | Try to solve it first | Hand off immediately with the summary | Respects the customer; prevents escalation |
+
+</Section>
+
+<Section id="code">
+
+<CodeTabs labels={["TypeScript", "Python"]}>
+
+```ts
+import { z } from "zod";
+
+// The handoff: the recipient can decide without reading the transcript
+const Handoff = z.object({
+  customer_id: z.string(),
+  order_ids: z.array(z.string()),
+  issue: z.string(), // 1–2 sentences
+  root_cause: z.string().nullable(), // null when not established — no guessing
+  actions_taken: z.array(z.string()),
+  proposed_action: z.object({ type: z.literal("refund"), order_id: z.string(), amount_vnd: z.number().int() }),
+  policy_basis: z.string(), // the policy clause that applies
+  open_questions: z.array(z.string()),
+});
+
+export async function requestApproval(conv: Conversation, handoff: z.infer<typeof Handoff>) {
+  const a = handoff.proposed_action;
+  const id = `${conv.id}:${a.order_id}:refund`; // also the payments idempotency key
+  await db.pendingActions.insertIfAbsent({ id, conversationId: conv.id, handoff, status: "PENDING" });
+  await approvalQueue.publish(id);
+  return { status: "PENDING_APPROVAL", ticket_id: id }; // the agent tells the customer, then ENDS its turn
+}
+
+// Webhook from the approval tool — may be delivered more than once
+export async function onDecision(ticketId: string, decision: "APPROVED" | "REJECTED", reviewer: string, note = "") {
+  // Compare-and-set: only one call can move PENDING → APPROVED/REJECTED
+  const p = await db.pendingActions.transition(ticketId, { from: "PENDING", to: decision, reviewer, note });
+  if (!p) return; // already handled → safely ignore
+
+  let outcome = "";
+  if (decision === "APPROVED") {
+    const r = await payments.refund({ ...p.handoff.proposed_action, idempotencyKey: p.id });
+    outcome = ` refund_id=${r.id}.`;
+  }
+  const conv = await conversations.load(p.conversationId);
+  // The system event is appended to the end of the history (append-only), then the agent continues
+  conv.messages.push({
+    role: "user",
+    content: `[SYSTEM EVENT] Request ${p.id} was ${decision === "APPROVED" ? "approved" : "rejected"} by staff.${outcome} ${note ? `Note: ${note}.` : ""} Inform the customer.`,
+  });
+  await runAgent(conv.messages, contextFor(conv));
+}
+
+// Tool for the agent: escalate as soon as the customer asks for a human
+export const escalateTool = {
+  name: "escalate_to_human",
+  description:
+    "Hand the conversation to a human agent. Call IMMEDIATELY when the customer asks to speak to a person, when the request " +
+    "is outside policy, or when no progress is possible after 2 attempts. Do not use merely because the customer is frustrated.",
+  input_schema: HANDOFF_JSON_SCHEMA,
+};
+```
+
+```python
+from typing import Literal
+
+from pydantic import BaseModel
+
+
+class ProposedRefund(BaseModel):
+    type: Literal["refund"]
+    order_id: str
+    amount_vnd: int
+
+
+class Handoff(BaseModel):
+    customer_id: str
+    order_ids: list[str]
+    issue: str
+    root_cause: str | None  # None when not established — no guessing
+    actions_taken: list[str]
+    proposed_action: ProposedRefund
+    policy_basis: str
+    open_questions: list[str]
+
+
+async def request_approval(conv: Conversation, handoff: Handoff) -> dict:
+    a = handoff.proposed_action
+    ticket_id = f"{conv.id}:{a.order_id}:refund"  # also the payments idempotency key
+    await db.pending_actions.insert_if_absent(id=ticket_id, conversation_id=conv.id,
+                                              handoff=handoff.model_dump(), status="PENDING")
+    await approval_queue.publish(ticket_id)
+    return {"status": "PENDING_APPROVAL", "ticket_id": ticket_id}
+
+
+async def on_decision(ticket_id: str, decision: Literal["APPROVED", "REJECTED"], reviewer: str, note: str = ""):
+    p = await db.pending_actions.transition(ticket_id, from_="PENDING", to=decision, reviewer=reviewer, note=note)
+    if p is None:
+        return  # duplicate webhook → safely ignore
+
+    outcome = ""
+    if decision == "APPROVED":
+        r = await payments.refund(**p.handoff["proposed_action"], idempotency_key=p.id)
+        outcome = f" refund_id={r.id}."
+    conv = await conversations.load(p.conversation_id)
+    conv.messages.append({
+        "role": "user",
+        "content": f"[SYSTEM EVENT] Request {p.id}: {decision}.{outcome} {note} Inform the customer.",
+    })
+    await run_agent(conv.messages, context_for(conv))
+```
+
+</CodeTabs>
+
+What a senior reviewer will ask:
+
+- **Two layers of de-duplication:** compare-and-set on state (duplicate webhooks) and an idempotency key at payments (network retries). Each stops a different failure.
+- **The agent ends its turn while waiting.** No polling loop inside the agent; a system event wakes the conversation up again.
+- **System events are appended, never edited into history.** On models that support it, a mid-conversation system message (`role: "system"` inside `messages`) is a dedicated channel for system events.
+
+</Section>
+
+<Section id="failures">
+
+| Failure mode | Symptom | Detected by | Mitigation |
+|---|---|---|---|
+| Rubber-stamping | Very short review times, approval rate near 100% | Review time & approval-rate metrics; sampled audits | Handoff with policy basis and root cause |
+| Duplicate execution | Refunded twice after approval | Payment reconciliation | Compare-and-set + idempotency key |
+| Lost reply while waiting | Customer never hears the outcome | Approval tickets without a follow-up message | Async: persist state, deliver via the customer's channel |
+| Flooded queue | Approval wait times grow | Queue size by escalation reason | Explicit criteria instead of sentiment |
+| Ignoring a request for a human | Complaints about a "stubborn" bot | Detect human-request phrases in logs | Escalation tool + clear description + evals for this case |
+| Stuck tickets | PENDING forever | Ticket age percentiles | Approval SLA, reminders, automatic escalation |
+
+</Section>
+
+<Section id="checklist">
+
+- [ ] Are the actions that need approval decided in code, not in the prompt?
+- [ ] Is waiting for approval asynchronous, with durable state?
+- [ ] Is the handoff schema-constrained and sufficient to decide without the transcript?
+- [ ] Is handling an approval decision idempotent (compare-and-set + idempotency key)?
+- [ ] Are escalation criteria explicit, not based on sentiment or self-reported confidence?
+- [ ] Are requests for a human handed off immediately, with evals for that case?
+
+</Section>
+
+<Section id="examTips">
+
+<Callout kind="warn" title="Common traps">
+
+- The customer **asks for a human** → the right answer is an immediate handoff; "try to resolve it first" is wrong even when the issue is simple.
+- Escalating on **sentiment analysis** or **self-reported model confidence** → usually the wrong answer.
+- "Send a link to the transcript" is a worse handoff than a structured summary.
+- Several customers match a name → **ask for more identifiers**; don't pick one by heuristic.
+
+</Callout>
+
+</Section>
+
+<Section id="quiz">
+
+<Quiz ids={["d1-q-0021", "d1-q-0022", "d1-q-0023", "d1-q-0024", "d1-q-0025"]} />
+
+</Section>

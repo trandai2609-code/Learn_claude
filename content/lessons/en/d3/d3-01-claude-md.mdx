@@ -1,0 +1,195 @@
+---
+id: d3-01-claude-md
+domain: d3
+title: "CLAUDE.md hierarchy for a monorepo"
+summary: "CLAUDE.md is project memory loaded into every session. Put each instruction at the right level (managed, user, project, subdirectory), keep it short and verifiable, and move detail into imports and rules so it doesn't burn context."
+minutes: 18
+level: senior
+project: devflow-ci
+sources:
+  - https://docs.claude.com/en/docs/claude-code/memory
+  - https://docs.claude.com/en/docs/claude-code/best-practices
+  - https://docs.claude.com/en/docs/claude-code/settings
+reviewedAt: 2026-12-06
+---
+
+<Section id="tldr">
+
+<TLDR>
+
+- CLAUDE.md is **loaded automatically at the start of every session** — every line costs context in every session, so only write what Claude **can't infer** from the code.
+- Levels: **managed policy** (company-wide) → **user** `~/.claude/CLAUDE.md` (personal, all projects) → **project** `./CLAUDE.md` (committed, the team) → **subdirectories** (loaded when Claude works with files there).
+- Long detail → `@imports` or `.claude/rules/` with `paths`; multi-step procedures → skills.
+- CLAUDE.md is **guidance, not enforcement**: anything that must "never happen" needs a permission rule or a hook.
+
+</TLDR>
+
+</Section>
+
+<Section id="problem">
+
+<ProjectCase>
+
+The DevFlow monorepo (`apps/web`, `apps/api`, `packages/payments`) has a 1,900-line root `CLAUDE.md` edited by 40 people:
+
+1. The test command says `npm test`, but the repo moved to `pnpm turbo test` three months ago → Claude runs the wrong command, then "fixes" package.json.
+2. React conventions for `apps/web` are loaded even when working in `apps/api` (Go) → ~12k tokens per session, and Claude occasionally applies React conventions to Go.
+3. Someone added "always answer in German" to the shared file.
+4. The line "NEVER edit a migration that has run" was still violated twice.
+
+</ProjectCase>
+
+</Section>
+
+<Section id="model">
+
+**Memory levels and who owns them:**
+
+| Level | Location | Shared | Good content |
+|---|---|---|---|
+| Managed policy | System path deployed by IT | The whole organization | Security, compliance standards |
+| User | `~/.claude/CLAUDE.md` | Just you, all projects | Personal preferences (reply language, style) |
+| Project | `./CLAUDE.md` or `./.claude/CLAUDE.md` | The team via git | Build/test commands, architecture, repo-wide conventions |
+| Subdirectory | `apps/api/CLAUDE.md` | The team via git | Package conventions — loaded when Claude reads files there |
+| Rules | `.claude/rules/*.md` (optionally with `paths`) | The team via git | Rules per file type/directory |
+
+Claude Code reads CLAUDE.md files from the working directory **up to the root** at startup; files in subdirectories load on demand. `@path/to/file` imports another file (including from your home directory for uncommitted personal notes).
+
+**What belongs in CLAUDE.md** — the test: *"If I delete this line, would Claude get something wrong?"* If not → delete it.
+
+| Include | Exclude |
+|---|---|
+| Exact build/test/lint commands | Explanations of languages/frameworks Claude already knows |
+| Conventions that differ from defaults ("use `Result`, don't throw") | File-by-file descriptions (Claude can read them) |
+| Repo traps ("migrations in `db/` are immutable") | Long instructions for a rare task → a skill |
+| Where to find deeper docs (`@docs/architecture.md`) | Personal preferences in the shared file |
+
+</Section>
+
+<Section id="tradeoffs">
+
+| Option | Pros | Cons | Use when |
+|---|---|---|---|
+| Everything in the root CLAUDE.md | One place, easy to find | Context cost every session, instructions get buried | Small repos |
+| Per-subdirectory CLAUDE.md | Loaded only when needed | Scattered, harder to review as a whole | Multi-stack monorepos |
+| `.claude/rules/` with `paths` | Applied by glob (e.g. `**/*.sql`) | One more mechanism to learn | Rules by file type |
+| `@import` | Keeps CLAUDE.md short, reuses existing docs | Imported files still load — not free | Docs that already exist |
+| Skill | Loaded only when relevant | Claude may not invoke it | Multi-step, infrequent procedures |
+| Hook / permission | **Guaranteed** enforcement | Must be written and maintained | "Never" rules |
+
+</Section>
+
+<Section id="code">
+
+<CodeTabs labels={["CLAUDE.md", "apps/api/CLAUDE.md", "CI check"]}>
+
+```md
+# DevFlow monorepo
+
+## Commands (pnpm + turbo — never npm/yarn)
+- Install: `pnpm install --frozen-lockfile`
+- Test one package: `pnpm turbo test --filter=@devflow/api`
+- Typecheck all: `pnpm turbo typecheck`
+- Before you say a task is done: run the package's tests and typecheck.
+
+## Architecture
+- apps/web (Next.js), apps/api (Go), packages/payments (TS, shared).
+- Deep dive: @docs/architecture.md
+
+## Repo rules
+- `db/migrations/*` already applied are immutable — create a new migration instead.
+- Money is integer minor units (`amount_vnd: int`), never floats.
+- Personal preferences go in ~/.claude/CLAUDE.md, not here.
+```
+
+```md
+# apps/api (Go)
+
+- Run tests: `go test ./... -race` from apps/api.
+- Errors: wrap with `fmt.Errorf("op: %w", err)`; never panic in handlers.
+- HTTP handlers live in internal/http; business logic in internal/core (no net/http imports there).
+```
+
+```ts
+// scripts/check-claude-md.ts — runs in CI on every PR that touches CLAUDE.md files
+import { readFileSync, existsSync } from "node:fs";
+import { globSync } from "glob";
+
+const MAX_LINES = { "CLAUDE.md": 120, nested: 60 };
+const pkgScripts = new Set(Object.keys(JSON.parse(readFileSync("package.json", "utf8")).scripts ?? {}));
+const errors: string[] = [];
+
+for (const file of globSync("**/CLAUDE.md", { ignore: ["**/node_modules/**"] })) {
+  const text = readFileSync(file, "utf8");
+  const lines = text.split("\n").length;
+  const limit = file === "CLAUDE.md" ? MAX_LINES["CLAUDE.md"] : MAX_LINES.nested;
+  if (lines > limit) errors.push(`${file}: ${lines} lines (limit ${limit}) — move details to @imports, rules or skills`);
+
+  // Every `pnpm <script>` mentioned must exist, so stale commands fail CI instead of misleading Claude
+  for (const [, script] of text.matchAll(/`pnpm (?:run )?([\w:-]+)/g)) {
+    if (!["install", "turbo", "dlx", "exec"].includes(script) && !pkgScripts.has(script)) {
+      errors.push(`${file}: references missing script "pnpm ${script}"`);
+    }
+  }
+  // Every @import must resolve
+  for (const [, path] of text.matchAll(/(?:^|\s)@([\w./-]+\.md)/g)) {
+    if (!existsSync(path)) errors.push(`${file}: import @${path} not found`);
+  }
+}
+
+if (errors.length) {
+  console.error(errors.join("\n"));
+  process.exit(1);
+}
+console.log("CLAUDE.md checks passed");
+```
+
+</CodeTabs>
+
+What a senior reviewer will ask:
+
+- **CLAUDE.md is reviewed like code**: CI checks length, that commands exist, that imports resolve — wrong docs are worse than none.
+- **The immutable-migration rule is backed by a hook/permission**; CLAUDE.md only explains *why*.
+- **Stack-specific conventions** live in subdirectories, not loaded in every session.
+
+</Section>
+
+<Section id="failures">
+
+| Failure mode | Symptom | Detected by | Mitigation |
+|---|---|---|---|
+| Stale commands | Claude runs the wrong command, then "fixes" config | CI checks commands in CLAUDE.md | Automated checks, a clear file owner |
+| CLAUDE.md bloat | Important instructions ignored, token cost | Line/token counts, observed behaviour | Trim; move to imports/rules/skills |
+| Conventions in the wrong context | React conventions applied to Go | PR review | Subdirectory CLAUDE.md or rules with `paths` |
+| Personal preferences in the shared file | Odd behaviour for the whole team | PR review | `~/.claude/CLAUDE.md` |
+| Relying on CLAUDE.md for hard rules | "NEVER" rules still violated | Audits | Permission deny or a PreToolUse hook |
+
+</Section>
+
+<Section id="checklist">
+
+- [ ] Is the root CLAUDE.md short (roughly under 150 lines), with every line passing the "would Claude get it wrong without this" test?
+- [ ] Do package-specific conventions live in subdirectories or rules with `paths`?
+- [ ] Are the commands in CLAUDE.md checked by CI?
+- [ ] No personal preferences in committed files?
+- [ ] Do "never" rules have a permission/hook behind them?
+
+</Section>
+
+<Section id="examTips">
+
+<Callout kind="warn" title="Common traps">
+
+- "Share conventions with the whole team" → **project CLAUDE.md** (committed). "Just for me, every project" → **`~/.claude/CLAUDE.md`**.
+- "Conventions for one directory/file type only" → **subdirectory CLAUDE.md** or **`.claude/rules/` with `paths`**, not the root file.
+- "Write it IN CAPITALS in CLAUDE.md" for a mandatory rule is wrong — look for **hooks / permissions**.
+
+</Callout>
+
+</Section>
+
+<Section id="quiz">
+
+<Quiz ids={["d3-q-0001", "d3-q-0002", "d3-q-0003", "d3-q-0004", "d3-q-0005"]} />
+
+</Section>

@@ -1,0 +1,234 @@
+---
+id: d4-01-explicit-criteria
+domain: d4
+title: "Tiêu chí tường minh thay vì chỉ dẫn mơ hồ"
+summary: "\"Hãy cẩn thận\", \"chỉ báo khi chắc chắn\" không đổi được hành vi. Định nghĩa từng loại cần báo bằng điều kiện kiểm chứng được, nói rõ lý do, chỉ rõ cách xử lý khi thiếu dữ liệu — rồi đo precision theo từng loại."
+minutes: 18
+level: senior
+project: invoice-extract
+sources:
+  - https://docs.claude.com/en/docs/build-with-claude/prompt-engineering/claude-prompting-best-practices
+  - https://docs.claude.com/en/docs/build-with-claude/prompt-engineering/be-clear-and-direct
+  - https://docs.claude.com/en/docs/test-and-evaluate/develop-tests
+reviewedAt: 2026-12-06
+---
+
+<Section id="tldr">
+
+<TLDR>
+
+- Chỉ dẫn mơ hồ ("báo hoá đơn đáng ngờ", "hãy thận trọng") để model **tự định nghĩa** tiêu chí → kết quả dao động, nhiều false positive.
+- Thay bằng **tiêu chí tường minh**: mỗi loại cần báo có điều kiện kiểm chứng được, ví dụ ranh giới (cái gì *không* tính), và **lý do** nghiệp vụ.
+- Nói rõ hành vi khi **thiếu thông tin**: trả `null`/"không đủ dữ liệu", không đoán.
+- **Đo precision theo từng loại**. Loại nào nhiễu thì tạm tắt hoặc chuyển sang chế độ chỉ ghi log — giữ niềm tin của người dùng quan trọng hơn bắt được mọi thứ.
+
+</TLDR>
+
+</Section>
+
+<Section id="problem">
+
+<ProjectCase>
+
+InvoiceExtract xử lý 40.000 hoá đơn/tháng cho bộ phận kế toán phải trả. Bước "kiểm tra bất thường" dùng prompt:
+
+> *"Review this invoice and flag anything suspicious. Be thorough but avoid false alarms."*
+
+1. 22% hoá đơn bị gắn cờ; kế toán kiểm tra thì 85% là báo động giả → họ **bỏ qua toàn bộ cờ**, kể cả cờ đúng.
+2. Cùng một hoá đơn chạy hai lần cho kết quả khác nhau.
+3. Hoá đơn thiếu mã số thuế bị gắn "nghi gian lận" thay vì "thiếu thông tin".
+
+</ProjectCase>
+
+</Section>
+
+<Section id="model">
+
+**Từ mơ hồ sang tường minh:**
+
+| Mơ hồ | Tường minh |
+|---|---|
+| "Báo thứ gì đáng ngờ" | Danh sách đóng các loại cờ, mỗi loại có điều kiện |
+| "Tránh báo động giả" | "Chỉ báo `DUPLICATE` khi trùng nhà cung cấp + số hoá đơn, hoặc trùng nhà cung cấp + tổng tiền + ngày trong vòng 7 ngày" |
+| "Cẩn thận với số tiền" | "Báo `TOTAL_MISMATCH` khi tổng dòng + thuế lệch tổng hoá đơn quá 1.000 VND (sai số làm tròn)" |
+| "Nếu không chắc thì thôi" | "Nếu trường không đọc được, trả `null` và thêm vào `unreadable_fields`; không suy đoán" |
+| (không có lý do) | "Kế toán xử lý mỗi cờ thủ công, ~6 phút/cờ — báo sai tốn thời gian thật" |
+
+**Cấu trúc prompt dùng thẻ XML** để tách vai trò, tiêu chí, định dạng và dữ liệu:
+
+<Flow
+  steps={[
+    { title: "Bối cảnh & lý do", sub: "ai dùng kết quả, chi phí sai" },
+    { title: "Tiêu chí", sub: "danh sách đóng, có ranh giới", accent: true },
+    { title: "Thiếu dữ liệu", sub: "null + lý do, không đoán" },
+    { title: "Định dạng", sub: "schema cố định" },
+    { title: "Dữ liệu", sub: "trong thẻ riêng" },
+  ]}
+  caption="Mỗi phần trả lời một câu hỏi mà model sẽ phải tự đoán nếu thiếu"
+/>
+
+**Model hiện tại làm theo chỉ dẫn rất sát chữ**: không nói thì không làm, nói "luôn luôn" bằng chữ in hoa dễ dẫn tới áp dụng quá mức. Viết bình thường, rõ ràng, có lý do — hiệu quả hơn nhấn mạnh.
+
+</Section>
+
+<Section id="tradeoffs">
+
+| Lựa chọn | Lợi | Hại |
+|---|---|---|
+| Chỉ dẫn mơ hồ | Viết nhanh, "linh hoạt" | Không ổn định, không đo được |
+| Danh sách cờ đóng + điều kiện | Ổn định, đo precision theo loại | Bỏ sót loại bất thường mới → thêm loại `OTHER_REVIEW` có ngưỡng chặt |
+| Ngưỡng cứng trong prompt | Rõ ràng | Thay đổi nghiệp vụ phải sửa prompt → đặt ngưỡng ở config, render vào prompt |
+| Kiểm tra số học trong code | Chính xác tuyệt đối | Không dùng được cho tiêu chí ngữ nghĩa |
+| Tắt loại cờ nhiễu | Lấy lại niềm tin nhanh | Tạm thời mất khả năng phát hiện loại đó |
+
+**Nguyên tắc:** thứ gì tính được bằng code (tổng tiền, trùng số hoá đơn) → **code**; model lo phần cần hiểu ngữ nghĩa (mô tả dịch vụ không khớp hợp đồng, nhà cung cấp đổi tài khoản ngân hàng).
+
+</Section>
+
+<Section id="code">
+
+<CodeTabs labels={["TypeScript", "Python"]}>
+
+```ts
+import Anthropic from "@anthropic-ai/sdk";
+import { z } from "zod";
+import { zodOutputFormat } from "@anthropic-ai/sdk/helpers/zod";
+
+const client = new Anthropic({ maxRetries: 3 });
+
+const Flag = z.object({
+  code: z.enum(["BANK_CHANGE", "SERVICE_NOT_IN_CONTRACT", "UNUSUAL_LINE_ITEM", "OTHER_REVIEW"]),
+  evidence: z.string(), // exact quote from the invoice
+  reason: z.string(),
+});
+const Review = z.object({ flags: z.array(Flag), unreadable_fields: z.array(z.string()) });
+
+const SYSTEM = `You review supplier invoices for TechMart's accounts-payable team.
+Each flag is checked by an accountant (~6 minutes per flag). False flags waste real time and make the team
+ignore flags altogether, so raise a flag only when a criterion below is clearly met.
+
+<criteria>
+BANK_CHANGE: the bank account on the invoice differs from vendor.bank_account in the vendor record.
+  Not a flag: same account written in a different format (spaces, dashes).
+SERVICE_NOT_IN_CONTRACT: a line item describes a service that is not in vendor.contract_services.
+  Not a flag: a synonym or more specific wording of a contracted service ("cloud hosting" vs "hosting").
+UNUSUAL_LINE_ITEM: a single line exceeds 3x the vendor's median line amount in vendor.history.
+OTHER_REVIEW: only for signs of tampering (inconsistent fonts in amounts, altered dates). Never for missing data.
+</criteria>
+
+<missing_data>
+If a field you need is unreadable or absent, add its name to unreadable_fields and do not flag because of it.
+</missing_data>
+
+Arithmetic (totals, tax) and duplicate detection are checked by code; do not flag them.
+Quote the exact invoice text in evidence for every flag.`;
+
+export async function reviewInvoice(invoiceText: string, vendor: VendorRecord) {
+  const res = await client.messages.parse({
+    model: "claude-opus-5-5",
+    max_tokens: 4096,
+    system: SYSTEM,
+    output_config: { format: zodOutputFormat(Review) },
+    messages: [{
+      role: "user",
+      content: `<vendor>${JSON.stringify(vendor)}</vendor>\n<invoice>\n${invoiceText}\n</invoice>`,
+    }],
+  });
+  if (res.stop_reason !== "end_turn" || !res.parsed_output) {
+    throw new ReviewError(`review failed: ${res.stop_reason}`, { requestId: res._request_id });
+  }
+  // Evidence must actually appear in the invoice — drop hallucinated quotes, log them for the eval set
+  const flags = res.parsed_output.flags.filter((f) => {
+    const ok = invoiceText.includes(f.evidence);
+    if (!ok) log.warn("flag_without_evidence", { code: f.code });
+    return ok;
+  });
+  return { ...res.parsed_output, flags };
+}
+```
+
+```python
+from collections import defaultdict
+from dataclasses import dataclass
+
+
+@dataclass
+class Labeled:
+    predicted: set[str]   # flag codes from the model
+    actual: set[str]      # flag codes confirmed by accountants
+
+
+def precision_by_code(rows: list[Labeled]) -> dict[str, dict[str, float]]:
+    """Per-category precision/recall on a labeled sample. Run on every prompt change."""
+    tp, fp, fn = defaultdict(int), defaultdict(int), defaultdict(int)
+    for r in rows:
+        for c in r.predicted & r.actual:
+            tp[c] += 1
+        for c in r.predicted - r.actual:
+            fp[c] += 1
+        for c in r.actual - r.predicted:
+            fn[c] += 1
+    out = {}
+    for c in set(tp) | set(fp) | set(fn):
+        p = tp[c] / (tp[c] + fp[c]) if tp[c] + fp[c] else 0.0
+        rcl = tp[c] / (tp[c] + fn[c]) if tp[c] + fn[c] else 0.0
+        out[c] = {"precision": round(p, 3), "recall": round(rcl, 3), "n_flags": tp[c] + fp[c]}
+    return out
+
+
+# Policy: a code with precision < 0.7 on >= 50 flags goes to "log only" until its criteria are fixed.
+def noisy_codes(stats: dict[str, dict[str, float]]) -> list[str]:
+    return [c for c, s in stats.items() if s["n_flags"] >= 50 and s["precision"] < 0.7]
+```
+
+</CodeTabs>
+
+Điểm reviewer senior sẽ hỏi:
+
+- **Mỗi loại cờ có điều kiện và ranh giới "không tính"** — giảm false positive tận gốc.
+- **Phần số học/trùng lặp đã chuyển sang code**; model chỉ xử lý tiêu chí cần ngữ nghĩa.
+- **Bằng chứng phải trích nguyên văn** và được kiểm tra trong code.
+- **Precision đo theo từng loại**, có chính sách tắt loại nhiễu.
+
+</Section>
+
+<Section id="failures">
+
+| Failure mode | Triệu chứng | Phát hiện bằng | Khắc phục |
+|---|---|---|---|
+| Tiêu chí mơ hồ | Tỷ lệ cờ cao, kết quả dao động | Precision theo loại, chạy lặp | Điều kiện kiểm chứng được + ranh giới |
+| Mất niềm tin | Người dùng bỏ qua mọi cờ | Tỷ lệ cờ được xử lý | Tắt loại nhiễu, sửa tiêu chí |
+| Đoán khi thiếu dữ liệu | Cờ sai loại | Review mẫu | Hướng dẫn `null` + `unreadable_fields` |
+| Model làm việc của code | Sai số học | So với tính toán | Chuyển sang code |
+| Bằng chứng bịa | Trích dẫn không có trong tài liệu | Kiểm tra chuỗi trong code | Loại bỏ và log vào eval |
+| Nhấn mạnh quá mức | Áp dụng quy tắc ở nơi không cần | Review mẫu | Viết bình thường, có lý do |
+
+</Section>
+
+<Section id="checklist">
+
+- [ ] Mỗi loại kết quả có điều kiện kiểm chứng được và ví dụ "không tính"?
+- [ ] Prompt nói rõ lý do nghiệp vụ và chi phí khi sai?
+- [ ] Có hướng dẫn rõ khi thiếu dữ liệu?
+- [ ] Phần tính toán được làm bằng code?
+- [ ] Precision/recall đo theo từng loại trên tập có nhãn?
+
+</Section>
+
+<Section id="examTips">
+
+<Callout kind="warn" title="Bẫy hay gặp">
+
+- "Nhiều false positive" → **tiêu chí tường minh theo loại**, không phải "hãy thận trọng hơn" hay hạ nhiệt độ.
+- "Người dùng mất niềm tin vào cờ" → tạm **tắt/giảm loại nhiễu** trong lúc sửa tiêu chí.
+- Đáp án thêm chữ in hoa/"CRITICAL" thường không phải là cách đúng với model hiện tại.
+
+</Callout>
+
+</Section>
+
+<Section id="quiz">
+
+<Quiz ids={["d4-q-0001", "d4-q-0002", "d4-q-0003", "d4-q-0004", "d4-q-0005"]} />
+
+</Section>

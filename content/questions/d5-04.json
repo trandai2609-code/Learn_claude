@@ -1,0 +1,353 @@
+[
+  {
+    "id": "d5-q-0016",
+    "domain": "d5",
+    "difficulty": 2,
+    "type": "single",
+    "scenario": {
+      "en": "Search subagents return paragraph summaries to the coordinator, which passes them to a writer agent. Reviewers can't trace several numbers in the final report to any source.",
+      "vi": "Subagent tìm kiếm trả đoạn tóm tắt cho coordinator, coordinator chuyển cho writer agent. Reviewer không truy được nguồn của nhiều con số trong báo cáo cuối."
+    },
+    "stem": {
+      "en": "What change fixes this at the root?",
+      "vi": "Thay đổi nào sửa tận gốc?"
+    },
+    "options": [
+      {
+        "id": "A",
+        "text": {
+          "en": "Have subagents return structured claim records (claim, value, source URL, quote, date) and carry them through synthesis.",
+          "vi": "Cho subagent trả bản ghi claim có cấu trúc (claim, giá trị, URL nguồn, trích dẫn, ngày) và mang chúng qua bước tổng hợp."
+        }
+      },
+      {
+        "id": "B",
+        "text": {
+          "en": "Ask the writer to add citations at the end.",
+          "vi": "Yêu cầu writer thêm trích dẫn ở cuối."
+        }
+      },
+      {
+        "id": "C",
+        "text": {
+          "en": "Use a larger model for the writer.",
+          "vi": "Dùng model lớn hơn cho writer."
+        }
+      },
+      {
+        "id": "D",
+        "text": {
+          "en": "Remove all numbers from reports.",
+          "vi": "Bỏ mọi con số khỏi báo cáo."
+        }
+      }
+    ],
+    "correct": [
+      "A"
+    ],
+    "explanation": {
+      "A": {
+        "en": "Provenance is preserved as data instead of reconstructed.",
+        "vi": "Provenance được giữ dưới dạng dữ liệu thay vì dựng lại."
+      },
+      "B": {
+        "en": "The writer never saw the sources.",
+        "vi": "Writer chưa từng thấy nguồn."
+      },
+      "C": {
+        "en": "The information is already gone upstream.",
+        "vi": "Thông tin đã mất từ phía trước."
+      },
+      "D": {
+        "en": "Destroys the report's value.",
+        "vi": "Huỷ giá trị của báo cáo."
+      }
+    },
+    "lessonRef": "d5-04-provenance",
+    "sources": [
+      "https://www.anthropic.com/engineering/multi-agent-research-system"
+    ],
+    "reviewedAt": "2026-12-06"
+  },
+  {
+    "id": "d5-q-0017",
+    "domain": "d5",
+    "difficulty": 2,
+    "type": "single",
+    "scenario": {
+      "en": "Two credible sources give different values for the same metric: 12,000 tons (2022 data) and 31,000 tons (2025 data).",
+      "vi": "Hai nguồn uy tín cho giá trị khác nhau của cùng chỉ số: 12.000 tấn (dữ liệu 2022) và 31.000 tấn (dữ liệu 2025)."
+    },
+    "stem": {
+      "en": "How should the report present this?",
+      "vi": "Báo cáo nên trình bày thế nào?"
+    },
+    "options": [
+      {
+        "id": "A",
+        "text": {
+          "en": "Average them to 21,500 tons.",
+          "vi": "Lấy trung bình 21.500 tấn."
+        }
+      },
+      {
+        "id": "B",
+        "text": {
+          "en": "Keep the larger number.",
+          "vi": "Giữ số lớn hơn."
+        }
+      },
+      {
+        "id": "C",
+        "text": {
+          "en": "Omit the metric because sources conflict.",
+          "vi": "Bỏ chỉ số vì nguồn mâu thuẫn."
+        }
+      },
+      {
+        "id": "D",
+        "text": {
+          "en": "Show both values with their sources and data years, presented as a change over time.",
+          "vi": "Nêu cả hai giá trị kèm nguồn và năm dữ liệu, trình bày như thay đổi theo thời gian."
+        }
+      }
+    ],
+    "correct": [
+      "D"
+    ],
+    "explanation": {
+      "A": {
+        "en": "A number no source supports.",
+        "vi": "Con số không nguồn nào hỗ trợ."
+      },
+      "B": {
+        "en": "Silently drops information.",
+        "vi": "Lặng lẽ bỏ thông tin."
+      },
+      "C": {
+        "en": "Loses a meaningful trend.",
+        "vi": "Mất một xu hướng có ý nghĩa."
+      },
+      "D": {
+        "en": "Dates explain the difference; attribution keeps it honest.",
+        "vi": "Ngày giải thích khác biệt; ghi nguồn giữ tính trung thực."
+      }
+    },
+    "lessonRef": "d5-04-provenance",
+    "sources": [
+      "https://www.anthropic.com/engineering/multi-agent-research-system",
+      "https://docs.claude.com/en/docs/test-and-evaluate/strengthen-guardrails/reduce-hallucinations"
+    ],
+    "reviewedAt": "2026-12-06"
+  },
+  {
+    "id": "d5-q-0018",
+    "domain": "d5",
+    "difficulty": 3,
+    "type": "single",
+    "scenario": {
+      "en": "Two sources cover the same year and the same scope but report different values; neither cites a methodology.",
+      "vi": "Hai nguồn cùng năm, cùng phạm vi nhưng báo giá trị khác nhau; không nguồn nào nêu phương pháp."
+    },
+    "stem": {
+      "en": "What is the right handling?",
+      "vi": "Cách xử lý đúng là gì?"
+    },
+    "options": [
+      {
+        "id": "A",
+        "text": {
+          "en": "Ask the model which source is more likely correct and use it.",
+          "vi": "Hỏi model nguồn nào có khả năng đúng hơn và dùng nó."
+        }
+      },
+      {
+        "id": "B",
+        "text": {
+          "en": "Use whichever source was published more recently.",
+          "vi": "Dùng nguồn xuất bản gần hơn."
+        }
+      },
+      {
+        "id": "C",
+        "text": {
+          "en": "Report both with attribution and explicitly flag the unresolved disagreement for the reader.",
+          "vi": "Báo cả hai kèm nguồn và gắn cờ rõ ràng mâu thuẫn chưa giải quyết cho người đọc."
+        }
+      },
+      {
+        "id": "D",
+        "text": {
+          "en": "Drop both sources.",
+          "vi": "Bỏ cả hai nguồn."
+        }
+      }
+    ],
+    "correct": [
+      "C"
+    ],
+    "explanation": {
+      "A": {
+        "en": "Replaces evidence with a guess.",
+        "vi": "Thay bằng chứng bằng phỏng đoán."
+      },
+      "B": {
+        "en": "Same period; recency doesn't decide correctness.",
+        "vi": "Cùng kỳ; độ mới không quyết định đúng sai."
+      },
+      "C": {
+        "en": "Genuine conflicts should be surfaced, not resolved by guessing.",
+        "vi": "Mâu thuẫn thật cần được nêu ra, không giải quyết bằng phỏng đoán."
+      },
+      "D": {
+        "en": "Hides evidence from the reader.",
+        "vi": "Giấu bằng chứng khỏi người đọc."
+      }
+    },
+    "lessonRef": "d5-04-provenance",
+    "sources": [
+      "https://www.anthropic.com/engineering/multi-agent-research-system"
+    ],
+    "reviewedAt": "2026-12-06"
+  },
+  {
+    "id": "d5-q-0019",
+    "domain": "d5",
+    "difficulty": 2,
+    "type": "single",
+    "scenario": {
+      "en": "A team summarizes supplied PDF reports and needs to verify in code exactly which passage supports each statement.",
+      "vi": "Một team tóm tắt các báo cáo PDF được cung cấp và cần kiểm chứng bằng code chính xác đoạn nào hỗ trợ mỗi khẳng định."
+    },
+    "stem": {
+      "en": "Which feature fits?",
+      "vi": "Tính năng nào phù hợp?"
+    },
+    "options": [
+      {
+        "id": "A",
+        "text": {
+          "en": "Ask for footnotes in the prose.",
+          "vi": "Yêu cầu chú thích cuối trang trong văn bản."
+        }
+      },
+      {
+        "id": "B",
+        "text": {
+          "en": "Citations on document blocks, which return cited passages with document and location references.",
+          "vi": "Citations trên document block, trả về đoạn được trích kèm tham chiếu tài liệu và vị trí."
+        }
+      },
+      {
+        "id": "C",
+        "text": {
+          "en": "Raise temperature for diversity.",
+          "vi": "Tăng temperature để đa dạng."
+        }
+      },
+      {
+        "id": "D",
+        "text": {
+          "en": "Use extended thinking only.",
+          "vi": "Chỉ dùng extended thinking."
+        }
+      }
+    ],
+    "correct": [
+      "B"
+    ],
+    "explanation": {
+      "A": {
+        "en": "Free-form and not reliably verifiable.",
+        "vi": "Tự do, không kiểm chứng tin cậy được."
+      },
+      "B": {
+        "en": "Exact, machine-checkable grounding in supplied documents.",
+        "vi": "Grounding chính xác, máy kiểm chứng được trong tài liệu cung cấp."
+      },
+      "C": {
+        "en": "Unrelated to grounding.",
+        "vi": "Không liên quan grounding."
+      },
+      "D": {
+        "en": "Reasoning doesn't produce verifiable references.",
+        "vi": "Suy luận không tạo tham chiếu kiểm chứng được."
+      }
+    },
+    "lessonRef": "d5-04-provenance",
+    "sources": [
+      "https://docs.claude.com/en/docs/build-with-claude/citations"
+    ],
+    "reviewedAt": "2026-12-06"
+  },
+  {
+    "id": "d5-q-0020",
+    "domain": "d5",
+    "difficulty": 2,
+    "type": "single",
+    "scenario": {
+      "en": "A 2021 forecast appears in a 2026 report as a current fact.",
+      "vi": "Một dự báo năm 2021 xuất hiện trong báo cáo năm 2026 như sự thật hiện tại."
+    },
+    "stem": {
+      "en": "Which design prevents this?",
+      "vi": "Thiết kế nào ngăn được điều này?"
+    },
+    "options": [
+      {
+        "id": "A",
+        "text": {
+          "en": "Tell the writer to avoid old sources.",
+          "vi": "Dặn writer tránh nguồn cũ."
+        }
+      },
+      {
+        "id": "B",
+        "text": {
+          "en": "Keep publication and data dates in every claim record through to the final report.",
+          "vi": "Giữ ngày xuất bản và ngày dữ liệu trong mọi bản ghi claim tới báo cáo cuối."
+        }
+      },
+      {
+        "id": "C",
+        "text": {
+          "en": "Search only the last 30 days.",
+          "vi": "Chỉ tìm 30 ngày gần nhất."
+        }
+      },
+      {
+        "id": "D",
+        "text": {
+          "en": "Add a disclaimer to the whole report.",
+          "vi": "Thêm tuyên bố miễn trừ cho cả báo cáo."
+        }
+      }
+    ],
+    "correct": [
+      "B"
+    ],
+    "explanation": {
+      "A": {
+        "en": "It can't know a source is old without dates.",
+        "vi": "Không biết nguồn cũ nếu thiếu ngày."
+      },
+      "B": {
+        "en": "Temporal context must travel with the data.",
+        "vi": "Bối cảnh thời gian phải đi cùng dữ liệu."
+      },
+      "C": {
+        "en": "Loses relevant older evidence.",
+        "vi": "Mất bằng chứng cũ nhưng liên quan."
+      },
+      "D": {
+        "en": "Doesn't fix the specific misstatement.",
+        "vi": "Không sửa khẳng định sai cụ thể."
+      }
+    },
+    "lessonRef": "d5-04-provenance",
+    "sources": [
+      "https://www.anthropic.com/engineering/multi-agent-research-system"
+    ],
+    "reviewedAt": "2026-12-06"
+  }
+]

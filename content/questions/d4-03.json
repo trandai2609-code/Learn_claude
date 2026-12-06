@@ -1,0 +1,353 @@
+[
+  {
+    "id": "d4-q-0011",
+    "domain": "d4",
+    "difficulty": 1,
+    "type": "single",
+    "scenario": {
+      "en": "An extraction pipeline asks for JSON in the prompt; 0.8% of responses include extra prose and fail to parse.",
+      "vi": "Pipeline trích xuất yêu cầu JSON trong prompt; 0,8% phản hồi có thêm văn bản và parse lỗi."
+    },
+    "stem": {
+      "en": "What is the most reliable fix?",
+      "vi": "Cách sửa chắc chắn nhất là gì?"
+    },
+    "options": [
+      {
+        "id": "A",
+        "text": {
+          "en": "Use structured outputs: output_config.format with a JSON schema.",
+          "vi": "Dùng structured outputs: output_config.format với JSON schema."
+        }
+      },
+      {
+        "id": "B",
+        "text": {
+          "en": "Add \"respond ONLY with JSON\" in capitals.",
+          "vi": "Thêm \"CHỈ trả lời bằng JSON\" bằng chữ in hoa."
+        }
+      },
+      {
+        "id": "C",
+        "text": {
+          "en": "Prefill the assistant turn with an opening brace.",
+          "vi": "Prefill lượt assistant bằng dấu mở ngoặc nhọn."
+        }
+      },
+      {
+        "id": "D",
+        "text": {
+          "en": "Strip everything before the first brace with a regex.",
+          "vi": "Dùng regex bỏ mọi thứ trước dấu ngoặc nhọn đầu tiên."
+        }
+      }
+    ],
+    "correct": [
+      "A"
+    ],
+    "explanation": {
+      "A": {
+        "en": "The response is guaranteed to be schema-valid JSON.",
+        "vi": "Phản hồi được đảm bảo là JSON hợp lệ theo schema."
+      },
+      "B": {
+        "en": "Still probabilistic.",
+        "vi": "Vẫn mang tính xác suất."
+      },
+      "C": {
+        "en": "Assistant prefill is not supported on current models.",
+        "vi": "Prefill assistant không được hỗ trợ trên model hiện tại."
+      },
+      "D": {
+        "en": "Fragile and doesn't ensure schema validity.",
+        "vi": "Dễ vỡ và không đảm bảo đúng schema."
+      }
+    },
+    "lessonRef": "d4-03-structured-output",
+    "sources": [
+      "https://docs.claude.com/en/docs/build-with-claude/structured-outputs"
+    ],
+    "reviewedAt": "2026-12-06"
+  },
+  {
+    "id": "d4-q-0012",
+    "domain": "d4",
+    "difficulty": 2,
+    "type": "single",
+    "scenario": {
+      "en": "The schema makes due_date a required string. Invoices without a due date come back with plausible but invented dates.",
+      "vi": "Schema bắt buộc due_date là chuỗi. Hoá đơn không có hạn thanh toán trả về ngày trông hợp lý nhưng là bịa."
+    },
+    "stem": {
+      "en": "How should the schema change?",
+      "vi": "Schema nên thay đổi thế nào?"
+    },
+    "options": [
+      {
+        "id": "A",
+        "text": {
+          "en": "Make the field optional.",
+          "vi": "Cho trường thành optional."
+        }
+      },
+      {
+        "id": "B",
+        "text": {
+          "en": "Keep the field required but allow null, and instruct the model to use null when the value isn't present.",
+          "vi": "Giữ trường bắt buộc nhưng cho phép null, và hướng dẫn model dùng null khi không có giá trị."
+        }
+      },
+      {
+        "id": "C",
+        "text": {
+          "en": "Add a regex pattern for dates.",
+          "vi": "Thêm pattern regex cho ngày."
+        }
+      },
+      {
+        "id": "D",
+        "text": {
+          "en": "Default it to the issue date in code.",
+          "vi": "Mặc định bằng ngày phát hành trong code."
+        }
+      }
+    ],
+    "correct": [
+      "B"
+    ],
+    "explanation": {
+      "A": {
+        "en": "Can't distinguish \"absent\" from \"forgot\".",
+        "vi": "Không phân biệt được \"không có\" với \"quên\"."
+      },
+      "B": {
+        "en": "Lets the model express absence instead of inventing.",
+        "vi": "Cho model biểu diễn sự vắng mặt thay vì bịa."
+      },
+      "C": {
+        "en": "An invented date still matches.",
+        "vi": "Ngày bịa vẫn khớp pattern."
+      },
+      "D": {
+        "en": "Creates wrong data silently.",
+        "vi": "Âm thầm tạo dữ liệu sai."
+      }
+    },
+    "lessonRef": "d4-03-structured-output",
+    "sources": [
+      "https://docs.claude.com/en/docs/build-with-claude/structured-outputs"
+    ],
+    "reviewedAt": "2026-12-06"
+  },
+  {
+    "id": "d4-q-0013",
+    "domain": "d4",
+    "difficulty": 2,
+    "type": "single",
+    "scenario": {
+      "en": "After moving to structured outputs, the team removed all validation. Some invoices with wrong totals now reach the ledger.",
+      "vi": "Sau khi chuyển sang structured outputs, team bỏ mọi bước validate. Một số hoá đơn sai tổng tiền giờ vào thẳng sổ cái."
+    },
+    "stem": {
+      "en": "What was the misunderstanding?",
+      "vi": "Hiểu lầm nằm ở đâu?"
+    },
+    "options": [
+      {
+        "id": "A",
+        "text": {
+          "en": "Structured outputs are unreliable; go back to prompt-only JSON.",
+          "vi": "Structured outputs không đáng tin; quay lại JSON qua prompt."
+        }
+      },
+      {
+        "id": "B",
+        "text": {
+          "en": "The schema needs minimum/maximum on amounts.",
+          "vi": "Schema cần minimum/maximum cho số tiền."
+        }
+      },
+      {
+        "id": "C",
+        "text": {
+          "en": "Schemas guarantee syntax, not business correctness; semantic checks like totals must still run in code.",
+          "vi": "Schema đảm bảo cú pháp, không đảm bảo đúng nghiệp vụ; kiểm tra ngữ nghĩa như tổng tiền vẫn phải chạy trong code."
+        }
+      },
+      {
+        "id": "D",
+        "text": {
+          "en": "Use a strict tool instead.",
+          "vi": "Dùng strict tool thay thế."
+        }
+      }
+    ],
+    "correct": [
+      "C"
+    ],
+    "explanation": {
+      "A": {
+        "en": "Prompt-only JSON is less reliable.",
+        "vi": "JSON chỉ qua prompt còn kém tin cậy hơn."
+      },
+      "B": {
+        "en": "Range limits don't check that totals add up.",
+        "vi": "Giới hạn khoảng không kiểm tra được tổng có khớp không."
+      },
+      "C": {
+        "en": "Valid JSON can contain wrong values.",
+        "vi": "JSON hợp lệ vẫn có thể chứa giá trị sai."
+      },
+      "D": {
+        "en": "Same syntactic guarantee only.",
+        "vi": "Cũng chỉ đảm bảo cú pháp."
+      }
+    },
+    "lessonRef": "d4-03-structured-output",
+    "sources": [
+      "https://docs.claude.com/en/docs/build-with-claude/structured-outputs"
+    ],
+    "reviewedAt": "2026-12-06"
+  },
+  {
+    "id": "d4-q-0014",
+    "domain": "d4",
+    "difficulty": 2,
+    "type": "single",
+    "scenario": {
+      "en": "An agent must call a create_payment tool with valid parameters, then return a structured summary to the caller.",
+      "vi": "Một agent phải gọi tool create_payment với tham số hợp lệ, rồi trả bản tóm tắt có cấu trúc cho bên gọi."
+    },
+    "stem": {
+      "en": "Which combination fits?",
+      "vi": "Tổ hợp nào phù hợp?"
+    },
+    "options": [
+      {
+        "id": "A",
+        "text": {
+          "en": "Force tool_choice to create_payment on claude-opus-5-5.",
+          "vi": "Ép tool_choice là create_payment trên claude-opus-5-5."
+        }
+      },
+      {
+        "id": "B",
+        "text": {
+          "en": "Only describe the parameters in the prompt.",
+          "vi": "Chỉ mô tả tham số trong prompt."
+        }
+      },
+      {
+        "id": "C",
+        "text": {
+          "en": "Use citations to ground the summary.",
+          "vi": "Dùng citations để làm căn cứ cho bản tóm tắt."
+        }
+      },
+      {
+        "id": "D",
+        "text": {
+          "en": "strict: true on the tool for valid inputs, plus output_config.format for the final summary.",
+          "vi": "strict: true trên tool để input hợp lệ, cộng output_config.format cho bản tóm tắt cuối."
+        }
+      }
+    ],
+    "correct": [
+      "D"
+    ],
+    "explanation": {
+      "A": {
+        "en": "Forced tool_choice returns 400 on this model.",
+        "vi": "tool_choice bắt buộc trả lỗi 400 trên model này."
+      },
+      "B": {
+        "en": "No guarantee.",
+        "vi": "Không có đảm bảo."
+      },
+      "C": {
+        "en": "Citations are incompatible with structured JSON outputs.",
+        "vi": "Citations không dùng chung được với JSON outputs."
+      },
+      "D": {
+        "en": "Each mechanism covers its part.",
+        "vi": "Mỗi cơ chế phụ trách một phần."
+      }
+    },
+    "lessonRef": "d4-03-structured-output",
+    "sources": [
+      "https://docs.claude.com/en/docs/build-with-claude/structured-outputs",
+      "https://docs.claude.com/en/docs/agents-and-tools/tool-use/implement-tool-use"
+    ],
+    "reviewedAt": "2026-12-06"
+  },
+  {
+    "id": "d4-q-0015",
+    "domain": "d4",
+    "difficulty": 3,
+    "type": "single",
+    "scenario": {
+      "en": "Occasionally parsed_output is null for very long invoices with hundreds of line items.",
+      "vi": "Thỉnh thoảng parsed_output là null với hoá đơn rất dài có hàng trăm dòng hàng."
+    },
+    "stem": {
+      "en": "What is the most likely cause and handling?",
+      "vi": "Nguyên nhân khả dĩ nhất và cách xử lý là gì?"
+    },
+    "options": [
+      {
+        "id": "A",
+        "text": {
+          "en": "stop_reason is max_tokens, truncating the JSON; check stop_reason, raise max_tokens or split the document.",
+          "vi": "stop_reason là max_tokens làm JSON bị cắt; kiểm tra stop_reason, tăng max_tokens hoặc tách tài liệu."
+        }
+      },
+      {
+        "id": "B",
+        "text": {
+          "en": "The schema is too strict; remove additionalProperties: false.",
+          "vi": "Schema quá chặt; bỏ additionalProperties: false."
+        }
+      },
+      {
+        "id": "C",
+        "text": {
+          "en": "The model refuses long documents.",
+          "vi": "Model từ chối tài liệu dài."
+        }
+      },
+      {
+        "id": "D",
+        "text": {
+          "en": "Schema compilation timed out.",
+          "vi": "Biên dịch schema bị timeout."
+        }
+      }
+    ],
+    "correct": [
+      "A"
+    ],
+    "explanation": {
+      "A": {
+        "en": "Truncated output can't match the schema.",
+        "vi": "Output bị cắt không thể khớp schema."
+      },
+      "B": {
+        "en": "It's required for structured outputs.",
+        "vi": "Điều này là bắt buộc với structured outputs."
+      },
+      "C": {
+        "en": "Refusal is a different, rarer stop reason.",
+        "vi": "Refusal là một stop reason khác, hiếm hơn."
+      },
+      "D": {
+        "en": "Compilation affects latency, not per-document output.",
+        "vi": "Biên dịch ảnh hưởng độ trễ, không ảnh hưởng output từng tài liệu."
+      }
+    },
+    "lessonRef": "d4-03-structured-output",
+    "sources": [
+      "https://docs.claude.com/en/docs/build-with-claude/structured-outputs"
+    ],
+    "reviewedAt": "2026-12-06"
+  }
+]

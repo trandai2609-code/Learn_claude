@@ -1,0 +1,352 @@
+[
+  {
+    "id": "d2-q-0001",
+    "domain": "d2",
+    "difficulty": 2,
+    "type": "single",
+    "scenario": {
+      "en": "TechMart's agent has get_order (\"Get order.\") and lookup_order (\"Find order.\"). In 31% of turns where the customer gives an exact order id, the agent calls the slower lookup_order.",
+      "vi": "Agent TechMart có get_order (\"Lấy đơn hàng.\") và lookup_order (\"Tìm đơn.\"). Ở 31% lượt khách đưa mã đơn chính xác, agent lại gọi lookup_order chậm hơn."
+    },
+    "stem": {
+      "en": "What is the most effective first fix?",
+      "vi": "Cách sửa đầu tiên hiệu quả nhất là gì?"
+    },
+    "options": [
+      {
+        "id": "A",
+        "text": {
+          "en": "Add few-shot examples of choosing get_order to the system prompt.",
+          "vi": "Thêm ví dụ few-shot chọn get_order vào system prompt."
+        }
+      },
+      {
+        "id": "B",
+        "text": {
+          "en": "Switch to a larger model.",
+          "vi": "Chuyển sang model lớn hơn."
+        }
+      },
+      {
+        "id": "C",
+        "text": {
+          "en": "Add a routing classifier that picks the tool before the agent runs.",
+          "vi": "Thêm classifier định tuyến chọn tool trước khi agent chạy."
+        }
+      },
+      {
+        "id": "D",
+        "text": {
+          "en": "Rewrite both descriptions with clear boundaries: when to use each, when not, and what input each expects.",
+          "vi": "Viết lại mô tả cả hai tool với ranh giới rõ: khi nào dùng, khi nào không, và mỗi tool nhận input gì."
+        }
+      }
+    ],
+    "correct": [
+      "D"
+    ],
+    "explanation": {
+      "A": {
+        "en": "Treats the symptom; the ambiguous descriptions remain and cost tokens on every request.",
+        "vi": "Chữa triệu chứng; mô tả mơ hồ vẫn còn và tốn token ở mọi request."
+      },
+      "B": {
+        "en": "A bigger model still faces the same ambiguity, at higher cost.",
+        "vi": "Model lớn hơn vẫn đối mặt cùng sự mơ hồ, với chi phí cao hơn."
+      },
+      "C": {
+        "en": "Adds a component and latency to fix what clearer contracts would fix.",
+        "vi": "Thêm thành phần và độ trễ để sửa điều mà hợp đồng rõ ràng đã sửa được."
+      },
+      "D": {
+        "en": "Tool selection is driven mainly by descriptions; removing the overlap fixes the root cause.",
+        "vi": "Việc chọn tool chủ yếu dựa vào mô tả; xoá chồng lấn là sửa nguyên nhân gốc."
+      }
+    },
+    "lessonRef": "d2-01-tool-as-api",
+    "sources": [
+      "https://www.anthropic.com/engineering/writing-tools-for-agents"
+    ],
+    "reviewedAt": "2026-12-06"
+  },
+  {
+    "id": "d2-q-0002",
+    "domain": "d2",
+    "difficulty": 2,
+    "type": "single",
+    "scenario": {
+      "en": "The model sometimes omits required fields or adds unexpected ones when calling issue_refund, causing handler exceptions.",
+      "vi": "Model đôi khi thiếu trường bắt buộc hoặc thêm trường lạ khi gọi issue_refund, gây exception trong handler."
+    },
+    "stem": {
+      "en": "Which change guarantees the tool input matches the schema?",
+      "vi": "Thay đổi nào đảm bảo input của tool khớp schema?"
+    },
+    "options": [
+      {
+        "id": "A",
+        "text": {
+          "en": "Add \"always include every field\" to the description.",
+          "vi": "Thêm \"luôn điền đủ mọi trường\" vào mô tả."
+        }
+      },
+      {
+        "id": "B",
+        "text": {
+          "en": "Set tool_choice to force issue_refund.",
+          "vi": "Đặt tool_choice ép gọi issue_refund."
+        }
+      },
+      {
+        "id": "C",
+        "text": {
+          "en": "Set strict: true on the tool definition, with required fields and additionalProperties: false.",
+          "vi": "Đặt strict: true trên định nghĩa tool, kèm các trường required và additionalProperties: false."
+        }
+      },
+      {
+        "id": "D",
+        "text": {
+          "en": "Retry the request until the input validates.",
+          "vi": "Gửi lại request cho tới khi input hợp lệ."
+        }
+      }
+    ],
+    "correct": [
+      "C"
+    ],
+    "explanation": {
+      "A": {
+        "en": "Improves odds but guarantees nothing.",
+        "vi": "Tăng xác suất nhưng không đảm bảo gì."
+      },
+      "B": {
+        "en": "Forcing a tool doesn't validate its arguments, and is rejected on Opus 5.5.",
+        "vi": "Ép tool không validate tham số, và bị từ chối trên Opus 5.5."
+      },
+      "C": {
+        "en": "Strict tool use constrains generation so tool_use.input validates against the schema.",
+        "vi": "Strict tool use ràng buộc việc sinh để tool_use.input luôn hợp lệ theo schema."
+      },
+      "D": {
+        "en": "Wasteful and still unbounded.",
+        "vi": "Lãng phí và vẫn không có giới hạn."
+      }
+    },
+    "lessonRef": "d2-01-tool-as-api",
+    "sources": [
+      "https://docs.claude.com/en/docs/agents-and-tools/tool-use/implement-tool-use"
+    ],
+    "reviewedAt": "2026-12-06"
+  },
+  {
+    "id": "d2-q-0003",
+    "domain": "d2",
+    "difficulty": 2,
+    "type": "single",
+    "scenario": {
+      "en": "get_order returns the full ERP record (180 fields). The agent sometimes quotes legacy_status instead of status to customers.",
+      "vi": "get_order trả nguyên bản ghi ERP (180 trường). Agent đôi khi báo cho khách legacy_status thay vì status."
+    },
+    "stem": {
+      "en": "What is the best design change?",
+      "vi": "Thay đổi thiết kế tốt nhất là gì?"
+    },
+    "options": [
+      {
+        "id": "A",
+        "text": {
+          "en": "Explain in the system prompt which fields to ignore.",
+          "vi": "Giải thích trong system prompt những trường nào cần bỏ qua."
+        }
+      },
+      {
+        "id": "B",
+        "text": {
+          "en": "Return a compact DTO with only the fields needed to answer customers, with unambiguous names.",
+          "vi": "Trả DTO gọn chỉ gồm các trường cần để trả lời khách, với tên không gây nhầm."
+        }
+      },
+      {
+        "id": "C",
+        "text": {
+          "en": "Increase max_tokens so the model can read all fields carefully.",
+          "vi": "Tăng max_tokens để model đọc kỹ mọi trường."
+        }
+      },
+      {
+        "id": "D",
+        "text": {
+          "en": "Ask the model to double-check the field it uses.",
+          "vi": "Yêu cầu model kiểm tra lại trường nó dùng."
+        }
+      }
+    ],
+    "correct": [
+      "B"
+    ],
+    "explanation": {
+      "A": {
+        "en": "Keeps the noise and relies on the model ignoring it every time.",
+        "vi": "Giữ nguyên nhiễu và dựa vào việc model bỏ qua nó mọi lần."
+      },
+      "B": {
+        "en": "Tool output is part of the interface; shaping it removes the confusion and saves tokens.",
+        "vi": "Output của tool là một phần của giao diện; định hình nó loại bỏ nhầm lẫn và tiết kiệm token."
+      },
+      "C": {
+        "en": "max_tokens limits output, not reading quality.",
+        "vi": "max_tokens giới hạn output, không liên quan chất lượng đọc."
+      },
+      "D": {
+        "en": "Probabilistic and adds latency.",
+        "vi": "Mang tính xác suất và thêm độ trễ."
+      }
+    },
+    "lessonRef": "d2-01-tool-as-api",
+    "sources": [
+      "https://www.anthropic.com/engineering/writing-tools-for-agents"
+    ],
+    "reviewedAt": "2026-12-06"
+  },
+  {
+    "id": "d2-q-0004",
+    "domain": "d2",
+    "difficulty": 3,
+    "type": "single",
+    "scenario": {
+      "en": "A team on claude-opus-5-5 wants extraction results as JSON and sets tool_choice: {type: \"tool\", name: \"record_invoice\"}. Requests fail with a 400.",
+      "vi": "Một team dùng claude-opus-5-5 muốn kết quả trích xuất dạng JSON và đặt tool_choice: {type: \"tool\", name: \"record_invoice\"}. Request lỗi 400."
+    },
+    "stem": {
+      "en": "What should they do instead?",
+      "vi": "Họ nên làm gì thay thế?"
+    },
+    "options": [
+      {
+        "id": "A",
+        "text": {
+          "en": "Use structured outputs (output_config.format with a JSON schema) since they only need JSON back.",
+          "vi": "Dùng structured outputs (output_config.format với JSON schema) vì họ chỉ cần JSON trả về."
+        }
+      },
+      {
+        "id": "B",
+        "text": {
+          "en": "Use tool_choice: {type: \"any\"}.",
+          "vi": "Dùng tool_choice: {type: \"any\"}."
+        }
+      },
+      {
+        "id": "C",
+        "text": {
+          "en": "Prefill the assistant turn with an opening brace.",
+          "vi": "Prefill lượt assistant bằng dấu mở ngoặc nhọn."
+        }
+      },
+      {
+        "id": "D",
+        "text": {
+          "en": "Downgrade to an older model that allows forced tools.",
+          "vi": "Hạ xuống model cũ cho phép ép tool."
+        }
+      }
+    ],
+    "correct": [
+      "A"
+    ],
+    "explanation": {
+      "A": {
+        "en": "Structured outputs constrain the response to the schema without forcing a tool call.",
+        "vi": "Structured outputs ràng buộc phản hồi theo schema mà không cần ép gọi tool."
+      },
+      "B": {
+        "en": "Forced \"any\" is also rejected on this model.",
+        "vi": "Ép \"any\" cũng bị từ chối trên model này."
+      },
+      "C": {
+        "en": "Assistant prefill returns a 400 on current models.",
+        "vi": "Prefill lượt assistant trả lỗi 400 trên các model hiện tại."
+      },
+      "D": {
+        "en": "Gives up capability to keep a pattern that has a direct replacement.",
+        "vi": "Bỏ năng lực chỉ để giữ một cách làm đã có thay thế trực tiếp."
+      }
+    },
+    "lessonRef": "d2-01-tool-as-api",
+    "sources": [
+      "https://docs.claude.com/en/docs/build-with-claude/structured-outputs"
+    ],
+    "reviewedAt": "2026-12-06"
+  },
+  {
+    "id": "d2-q-0005",
+    "domain": "d2",
+    "difficulty": 2,
+    "type": "single",
+    "scenario": {
+      "en": "Customers type order ids as \"#TM-1042\", \"tm1042\" or \"TM-1042\". The backend accepts only TM-1042, so many lookups return NOT_FOUND and the agent tells customers the order doesn't exist.",
+      "vi": "Khách gõ mã đơn dạng \"#TM-1042\", \"tm1042\" hoặc \"TM-1042\". Backend chỉ nhận TM-1042, nên nhiều lần tra trả NOT_FOUND và agent báo khách đơn không tồn tại."
+    },
+    "stem": {
+      "en": "Which combination fixes this most robustly?",
+      "vi": "Kết hợp nào khắc phục chắc chắn nhất?"
+    },
+    "options": [
+      {
+        "id": "A",
+        "text": {
+          "en": "Tell the agent to retry with different formats until one works.",
+          "vi": "Bảo agent thử lại với các định dạng khác nhau cho tới khi được."
+        }
+      },
+      {
+        "id": "B",
+        "text": {
+          "en": "Make the backend match order ids fuzzily.",
+          "vi": "Cho backend khớp mã đơn theo kiểu gần đúng."
+        }
+      },
+      {
+        "id": "C",
+        "text": {
+          "en": "Ask customers to always type the id exactly.",
+          "vi": "Yêu cầu khách luôn gõ đúng mã."
+        }
+      },
+      {
+        "id": "D",
+        "text": {
+          "en": "Document the format in the parameter description and normalize safe variants in the handler, returning INVALID_ARGUMENT with guidance otherwise.",
+          "vi": "Ghi rõ định dạng trong mô tả tham số và chuẩn hoá các biến thể an toàn trong handler, nếu không thì trả INVALID_ARGUMENT kèm hướng dẫn."
+        }
+      }
+    ],
+    "correct": [
+      "D"
+    ],
+    "explanation": {
+      "A": {
+        "en": "Wastes turns and can hit a different customer's order.",
+        "vi": "Tốn lượt và có thể trúng đơn của khách khác."
+      },
+      "B": {
+        "en": "Fuzzy matching on ids risks exposing another customer's order.",
+        "vi": "Khớp gần đúng trên mã có nguy cơ lộ đơn của khách khác."
+      },
+      "C": {
+        "en": "Pushes the system's problem onto users.",
+        "vi": "Đẩy vấn đề của hệ thống sang người dùng."
+      },
+      "D": {
+        "en": "A clear contract plus deterministic normalization handles real input; specific errors prevent false \"not found\" answers.",
+        "vi": "Hợp đồng rõ ràng cùng chuẩn hoá xác định xử lý được input thực tế; lỗi cụ thể tránh câu trả lời \"không tìm thấy\" sai."
+      }
+    },
+    "lessonRef": "d2-01-tool-as-api",
+    "sources": [
+      "https://docs.claude.com/en/docs/agents-and-tools/tool-use/implement-tool-use"
+    ],
+    "reviewedAt": "2026-12-06"
+  }
+]

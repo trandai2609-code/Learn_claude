@@ -1,0 +1,215 @@
+---
+id: d4-06-independent-review
+domain: d4
+title: "Self-review vs independent review"
+summary: "Asking a model to check its own work in the same conversation catches few of its own mistakes. Use an independent instance that sees only the document, the result and the criteria; split reviews of large documents into passes; route on calibrated confidence."
+minutes: 18
+level: senior
+project: invoice-extract
+sources:
+  - https://docs.claude.com/en/docs/test-and-evaluate/strengthen-guardrails/reduce-hallucinations
+  - https://docs.claude.com/en/docs/build-with-claude/prompt-engineering/chain-prompts
+  - https://www.anthropic.com/engineering/building-effective-agents
+reviewedAt: 2026-12-06
+---
+
+<Section id="tldr">
+
+<TLDR>
+
+- **Same-context self-review** is weak: the model still holds the reasoning that led to the error and tends to confirm itself.
+- **Independent review**: a new call with a clean context that receives only **the source document + the result + the criteria** — not the previous step's reasoning.
+- Large documents: **multi-pass review** — per section (local), then one cross-section pass (consistency, totals); a single pass over 80 pages dilutes attention.
+- **Confidence-based routing**: trust confidence scores only after **calibrating** them on labeled data; keep randomly sampling the high-confidence bucket.
+
+</TLDR>
+
+</Section>
+
+<Section id="problem">
+
+<ProjectCase>
+
+InvoiceExtract adds a "double-check" step for invoices above 500 million VND:
+
+1. The check is an extra turn — "Please verify your result" — in the **same conversation** → 96% come back "correct"; only 1 in 5 real errors is caught.
+2. An 80-page framework contract is reviewed in **a single pass** → a discount clause on page 63 is missed.
+3. The team has the model rate its own confidence 0–1 and auto-approves above 0.9 → errors in the "0.95" group are no rarer than in the "0.8" group.
+
+</ProjectCase>
+
+</Section>
+
+<Section id="model">
+
+<Flow
+  steps={[
+    { title: "Extract", sub: "instance A" },
+    { title: "Code validation", sub: "hard rules" },
+    { title: "Independent review", sub: "instance B: source + result + criteria", accent: true },
+    { title: "Route", sub: "calibrated thresholds", accent: true },
+    { title: "Auto · human review", sub: "+ QA sampling" },
+  ]}
+  caption="The reviewer never sees the author's reasoning — that's the whole point"
+/>
+
+**Comparing checks:**
+
+| Approach | Error detection | Cost | Notes |
+|---|---|---|---|
+| Same-conversation self-review | Low | Low | Confirmation bias |
+| Independent instance, same model | Medium–high | One call | Doesn't see prior reasoning |
+| Independent instance, different model | Higher for some errors | One call | Less correlated errors |
+| Per-section passes + integration | High on long documents | Many calls | Focused attention per part |
+| Code checks | Exact for hard rules | Very low | Always run first |
+
+**Designing the reviewer:** ask for a **verdict per field** with quotes, not one overall "correct/incorrect"; allow "cannot determine" instead of forcing a choice.
+
+</Section>
+
+<Section id="tradeoffs">
+
+| Decision | Choice | Trade-off |
+|---|---|---|
+| Review scope | Only high-value/high-risk invoices | Saves cost; errors in the low tier are caught only via sampling |
+| Reviewer | Independent instance, possibly another model | Extra cost; fewer correlated errors |
+| Long documents | Per-section review + an integration pass | More calls; better at catching distant inconsistencies |
+| Confidence | Calibrated on labeled data | Needs labels; uncalibrated self-reported scores are meaningless |
+| QA sampling | 2–5% of auto-approved, stratified by type | Human time; detects quality drift |
+
+</Section>
+
+<Section id="code">
+
+<CodeTabs labels={["TypeScript", "Python (calibration)"]}>
+
+```ts
+import Anthropic from "@anthropic-ai/sdk";
+import { z } from "zod";
+import { zodOutputFormat } from "@anthropic-ai/sdk/helpers/zod";
+
+const client = new Anthropic({ maxRetries: 3 });
+
+const Verdict = z.object({
+  fields: z.array(z.object({
+    field: z.string(),
+    verdict: z.enum(["CORRECT", "INCORRECT", "CANNOT_DETERMINE"]),
+    evidence: z.string(), // quote from the source document
+    corrected_value: z.string().nullable(),
+  })),
+});
+
+// Independent reviewer: fresh call, sees only source + extraction + criteria — never the extractor's reasoning
+export async function independentReview(source: string, extraction: Invoice, fields: string[]) {
+  const res = await client.messages.parse({
+    model: "claude-opus-5-5",
+    max_tokens: 8192,
+    system:
+      "You verify invoice extractions made by another system. Assume nothing is correct until you find it in the source. " +
+      "For each listed field, quote the source text that supports or contradicts the value. " +
+      "Use CANNOT_DETERMINE when the source does not settle it; do not guess.",
+    output_config: { format: zodOutputFormat(Verdict) },
+    messages: [{
+      role: "user",
+      content: `<source>\n${source}\n</source>\n<extraction>${JSON.stringify(extraction)}</extraction>\n<fields>${fields.join(", ")}</fields>`,
+    }],
+  });
+  if (res.stop_reason !== "end_turn" || !res.parsed_output) throw new Error(`review failed: ${res.stop_reason}`);
+  return res.parsed_output;
+}
+
+// Long documents: local passes per section, then one cross-section pass on the extracted facts only
+export async function reviewLongContract(sections: string[], facts: ContractFacts) {
+  const local = await Promise.all(sections.map((s, i) => reviewSection(s, facts, i))); // bounded concurrency in prod
+  const crossCheck = await reviewConsistency(facts, local.flatMap((l) => l.findings)); // totals, conflicting clauses
+  return { local, crossCheck };
+}
+
+export function route(verdict: z.infer<typeof Verdict>, calibratedConfidence: number, thresholds: { auto: number }) {
+  if (verdict.fields.some((f) => f.verdict === "INCORRECT")) return "HUMAN_FIX";
+  if (verdict.fields.some((f) => f.verdict === "CANNOT_DETERMINE")) return "HUMAN_CHECK";
+  if (calibratedConfidence < thresholds.auto) return "HUMAN_CHECK";
+  return Math.random() < 0.03 ? "AUTO_WITH_QA_SAMPLE" : "AUTO"; // keep sampling the confident bucket
+}
+```
+
+```python
+"""Calibrate an auto-approve threshold from labeled history instead of trusting raw self-reported confidence."""
+from dataclasses import dataclass
+
+
+@dataclass
+class Row:
+    score: float      # raw confidence signal (e.g. reviewer agreement + validation margin)
+    correct: bool     # ground truth from human review
+
+
+def accuracy_by_bucket(rows: list[Row], edges=(0.5, 0.7, 0.8, 0.9, 0.95, 1.01)) -> list[tuple[str, int, float]]:
+    out, lo = [], 0.0
+    for hi in edges:
+        bucket = [r for r in rows if lo <= r.score < hi]
+        if bucket:
+            out.append((f"[{lo:.2f},{hi:.2f})", len(bucket), sum(r.correct for r in bucket) / len(bucket)))
+        lo = hi
+    return out
+
+
+def auto_threshold(rows: list[Row], target_accuracy: float = 0.995, min_n: int = 200) -> float | None:
+    """Lowest score above which observed accuracy meets the target with enough samples; None if never."""
+    for t in sorted({round(r.score, 2) for r in rows}):
+        above = [r for r in rows if r.score >= t]
+        if len(above) >= min_n and sum(r.correct for r in above) / len(above) >= target_accuracy:
+            return t
+    return None  # no safe threshold: keep everything in human review
+```
+
+</CodeTabs>
+
+What a senior reviewer will ask:
+
+- **The reviewer never receives the extractor's reasoning**, only the source + result + field list.
+- **Per-field verdicts with quotes**, including a `CANNOT_DETERMINE` option.
+- **The auto-approve threshold is calibrated** on labeled data; if no threshold meets the target, nothing is automated.
+- **QA sampling continues** in the auto-approved bucket to detect drift.
+
+</Section>
+
+<Section id="failures">
+
+| Failure mode | Symptom | Detected by | Mitigation |
+|---|---|---|---|
+| Same-context self-review | "Correct" almost every time | Comparison with human review | An independent instance |
+| Reviewer sees the extractor's reasoning | Repeats the same errors | Shared-error analysis | Pass only source + result + criteria |
+| One pass over a long document | Details missed in the middle/end | Errors by page position | Per-section review + integration pass |
+| Trusting self-reported scores | The "0.95" group is still often wrong | Accuracy by score bucket | Calibrate on labeled data |
+| No sampling of auto-approved | Nobody notices quality drift | Nothing | Stratified QA sampling |
+
+</Section>
+
+<Section id="checklist">
+
+- [ ] Is the review an independent call that can't see the previous step's reasoning?
+- [ ] Are verdicts per field, with quotes and a "cannot determine" option?
+- [ ] Are long documents reviewed per section + an integration pass?
+- [ ] Is the auto-approve threshold calibrated on labeled data?
+- [ ] Is the auto-approved bucket QA-sampled?
+
+</Section>
+
+<Section id="examTips">
+
+<Callout kind="warn" title="Common traps">
+
+- "Have the model check itself in the same conversation" is usually the **weak** answer; look for an **independent instance/session**.
+- "Details are missed in very long documents" → **per-section passes + an integration pass**, not "tell it to read more carefully".
+- **Uncalibrated** self-reported confidence is no basis for auto-approval.
+
+</Callout>
+
+</Section>
+
+<Section id="quiz">
+
+<Quiz ids={["d4-q-0026", "d4-q-0027", "d4-q-0028", "d4-q-0029", "d4-q-0030"]} />
+
+</Section>

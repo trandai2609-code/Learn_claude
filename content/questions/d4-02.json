@@ -1,0 +1,354 @@
+[
+  {
+    "id": "d4-q-0006",
+    "domain": "d4",
+    "difficulty": 2,
+    "type": "single",
+    "scenario": {
+      "en": "Despite a clear rule, the extractor adds VAT again on invoices whose unit prices already include VAT. These invoices use many different layouts.",
+      "vi": "Dù có quy tắc rõ, bộ trích xuất vẫn cộng VAT lần nữa với hoá đơn có đơn giá đã gồm VAT. Các hoá đơn này có nhiều bố cục khác nhau."
+    },
+    "stem": {
+      "en": "What is the most effective next step?",
+      "vi": "Bước tiếp theo hiệu quả nhất là gì?"
+    },
+    "options": [
+      {
+        "id": "A",
+        "text": {
+          "en": "Add a few diverse examples of VAT-inclusive invoices with the correct output and a short explanation.",
+          "vi": "Thêm vài ví dụ đa dạng về hoá đơn đã gồm VAT, kèm output đúng và giải thích ngắn."
+        }
+      },
+      {
+        "id": "B",
+        "text": {
+          "en": "Repeat the VAT rule three times.",
+          "vi": "Lặp lại quy tắc VAT ba lần."
+        }
+      },
+      {
+        "id": "C",
+        "text": {
+          "en": "Lower the temperature.",
+          "vi": "Giảm temperature."
+        }
+      },
+      {
+        "id": "D",
+        "text": {
+          "en": "Remove the tax field.",
+          "vi": "Bỏ trường thuế."
+        }
+      }
+    ],
+    "correct": [
+      "A"
+    ],
+    "explanation": {
+      "A": {
+        "en": "Examples convey judgment on ambiguous layouts that rules struggle to express.",
+        "vi": "Ví dụ truyền đạt phán đoán ở bố cục mơ hồ mà quy tắc khó diễn đạt."
+      },
+      "B": {
+        "en": "Repetition doesn't show how to recognize the case.",
+        "vi": "Lặp lại không cho thấy cách nhận ra ca này."
+      },
+      "C": {
+        "en": "Doesn't teach the distinction.",
+        "vi": "Không dạy được sự phân biệt."
+      },
+      "D": {
+        "en": "Loses required data.",
+        "vi": "Mất dữ liệu cần thiết."
+      }
+    },
+    "lessonRef": "d4-02-few-shot",
+    "sources": [
+      "https://docs.claude.com/en/docs/build-with-claude/prompt-engineering/multishot-prompting"
+    ],
+    "reviewedAt": "2026-12-06"
+  },
+  {
+    "id": "d4-q-0007",
+    "domain": "d4",
+    "difficulty": 2,
+    "type": "single",
+    "scenario": {
+      "en": "After adding 12 examples, all from one large vendor, the model starts filling that vendor's name into invoices where the name is missing.",
+      "vi": "Sau khi thêm 12 ví dụ, tất cả từ một nhà cung cấp lớn, model bắt đầu điền tên nhà cung cấp đó vào hoá đơn thiếu tên."
+    },
+    "stem": {
+      "en": "What is the root cause and fix?",
+      "vi": "Nguyên nhân gốc và cách sửa là gì?"
+    },
+    "options": [
+      {
+        "id": "A",
+        "text": {
+          "en": "Too few examples; add 20 more from the same vendor.",
+          "vi": "Quá ít ví dụ; thêm 20 ví dụ từ cùng nhà cung cấp."
+        }
+      },
+      {
+        "id": "B",
+        "text": {
+          "en": "The schema allows null; make vendor_name required.",
+          "vi": "Schema cho phép null; bắt buộc vendor_name."
+        }
+      },
+      {
+        "id": "C",
+        "text": {
+          "en": "Caching is stale; disable it.",
+          "vi": "Cache bị cũ; tắt cache."
+        }
+      },
+      {
+        "id": "D",
+        "text": {
+          "en": "The examples lack diversity; use a few varied examples, tell the model not to copy example data, and measure leakage.",
+          "vi": "Ví dụ thiếu đa dạng; dùng vài ví dụ khác nhau, dặn model không sao chép dữ liệu ví dụ, và đo tỷ lệ rò rỉ."
+        }
+      }
+    ],
+    "correct": [
+      "D"
+    ],
+    "explanation": {
+      "A": {
+        "en": "Makes the bias worse.",
+        "vi": "Làm thiên lệch tệ hơn."
+      },
+      "B": {
+        "en": "Forces guessing when the name is absent.",
+        "vi": "Ép model đoán khi không có tên."
+      },
+      "C": {
+        "en": "Caching doesn't change model behaviour.",
+        "vi": "Cache không thay đổi hành vi của model."
+      },
+      "D": {
+        "en": "Models imitate surface features of homogeneous examples.",
+        "vi": "Model bắt chước đặc điểm bề mặt của các ví dụ đồng nhất."
+      }
+    },
+    "lessonRef": "d4-02-few-shot",
+    "sources": [
+      "https://docs.claude.com/en/docs/build-with-claude/prompt-engineering/multishot-prompting"
+    ],
+    "reviewedAt": "2026-12-06"
+  },
+  {
+    "id": "d4-q-0008",
+    "domain": "d4",
+    "difficulty": 1,
+    "type": "single",
+    "scenario": {
+      "en": "A developer writes examples in a different JSON shape from the production schema because it's \"easier to read\".",
+      "vi": "Một developer viết ví dụ theo dạng JSON khác schema production vì \"dễ đọc hơn\"."
+    },
+    "stem": {
+      "en": "What is the likely effect?",
+      "vi": "Hệ quả có thể xảy ra là gì?"
+    },
+    "options": [
+      {
+        "id": "A",
+        "text": {
+          "en": "No effect; the schema always wins.",
+          "vi": "Không ảnh hưởng; schema luôn thắng."
+        }
+      },
+      {
+        "id": "B",
+        "text": {
+          "en": "Faster responses.",
+          "vi": "Phản hồi nhanh hơn."
+        }
+      },
+      {
+        "id": "C",
+        "text": {
+          "en": "The model drifts toward the example format; examples should match the real output format exactly.",
+          "vi": "Model lệch dần theo định dạng ví dụ; ví dụ nên khớp chính xác định dạng đầu ra thật."
+        }
+      },
+      {
+        "id": "D",
+        "text": {
+          "en": "Better accuracy because examples are readable.",
+          "vi": "Độ chính xác cao hơn vì ví dụ dễ đọc."
+        }
+      }
+    ],
+    "correct": [
+      "C"
+    ],
+    "explanation": {
+      "A": {
+        "en": "Conflicting signals degrade quality even with constraints.",
+        "vi": "Tín hiệu mâu thuẫn làm giảm chất lượng kể cả khi có ràng buộc."
+      },
+      "B": {
+        "en": "Format doesn't change latency meaningfully.",
+        "vi": "Định dạng không thay đổi đáng kể độ trễ."
+      },
+      "C": {
+        "en": "Models copy example formatting closely.",
+        "vi": "Model sao chép định dạng ví dụ rất sát."
+      },
+      "D": {
+        "en": "Readability for humans isn't the goal here.",
+        "vi": "Dễ đọc cho người không phải mục tiêu ở đây."
+      }
+    },
+    "lessonRef": "d4-02-few-shot",
+    "sources": [
+      "https://docs.claude.com/en/docs/build-with-claude/prompt-engineering/multishot-prompting"
+    ],
+    "reviewedAt": "2026-12-06"
+  },
+  {
+    "id": "d4-q-0009",
+    "domain": "d4",
+    "difficulty": 3,
+    "type": "single",
+    "scenario": {
+      "en": "A team selects 5 examples per request based on the vendor, placing them in the system prompt. Costs rose sharply and cache reads are near zero.",
+      "vi": "Một team chọn 5 ví dụ cho mỗi request theo nhà cung cấp, đặt trong system prompt. Chi phí tăng mạnh và cache read gần như bằng 0."
+    },
+    "stem": {
+      "en": "What explains this and what should they consider?",
+      "vi": "Điều gì giải thích hiện tượng này và họ nên cân nhắc gì?"
+    },
+    "options": [
+      {
+        "id": "A",
+        "text": {
+          "en": "The cache TTL is too short; switch to 1 hour.",
+          "vi": "TTL cache quá ngắn; chuyển sang 1 giờ."
+        }
+      },
+      {
+        "id": "B",
+        "text": {
+          "en": "Changing examples alter the prefix and break caching; keep a fixed cached set unless an eval shows dynamic examples are worth the cost.",
+          "vi": "Ví dụ thay đổi làm đổi prefix và phá cache; giữ bộ cố định được cache trừ khi eval cho thấy ví dụ động đáng chi phí."
+        }
+      },
+      {
+        "id": "C",
+        "text": {
+          "en": "Examples can't be cached at all.",
+          "vi": "Ví dụ hoàn toàn không cache được."
+        }
+      },
+      {
+        "id": "D",
+        "text": {
+          "en": "Move examples to the end of the user message.",
+          "vi": "Chuyển ví dụ xuống cuối user message."
+        }
+      }
+    ],
+    "correct": [
+      "B"
+    ],
+    "explanation": {
+      "A": {
+        "en": "The prefix still differs per request.",
+        "vi": "Prefix vẫn khác nhau mỗi request."
+      },
+      "B": {
+        "en": "Caching depends on an identical prefix.",
+        "vi": "Cache phụ thuộc vào prefix giống hệt nhau."
+      },
+      "C": {
+        "en": "Fixed examples in the prefix cache fine.",
+        "vi": "Ví dụ cố định trong prefix cache bình thường."
+      },
+      "D": {
+        "en": "Still uncached and changes nothing about cost.",
+        "vi": "Vẫn không được cache và không thay đổi chi phí."
+      }
+    },
+    "lessonRef": "d4-02-few-shot",
+    "sources": [
+      "https://docs.claude.com/en/docs/build-with-claude/prompt-caching",
+      "https://docs.claude.com/en/docs/build-with-claude/prompt-engineering/multishot-prompting"
+    ],
+    "reviewedAt": "2026-12-06"
+  },
+  {
+    "id": "d4-q-0010",
+    "domain": "d4",
+    "difficulty": 2,
+    "type": "single",
+    "scenario": {
+      "en": "A teammate wants to swap two examples to fix credit-note handling and ship today.",
+      "vi": "Một đồng nghiệp muốn thay hai ví dụ để sửa xử lý credit note và phát hành ngay hôm nay."
+    },
+    "stem": {
+      "en": "What process should apply?",
+      "vi": "Quy trình nào nên áp dụng?"
+    },
+    "options": [
+      {
+        "id": "A",
+        "text": {
+          "en": "Spot-check three credit notes manually.",
+          "vi": "Kiểm tra thủ công ba credit note."
+        }
+      },
+      {
+        "id": "B",
+        "text": {
+          "en": "Ship and monitor complaints.",
+          "vi": "Phát hành rồi theo dõi khiếu nại."
+        }
+      },
+      {
+        "id": "C",
+        "text": {
+          "en": "Add the new examples without removing old ones.",
+          "vi": "Thêm ví dụ mới mà không bỏ ví dụ cũ."
+        }
+      },
+      {
+        "id": "D",
+        "text": {
+          "en": "Version the example set and run the field-level eval; ship only if credit notes improve without regressions elsewhere.",
+          "vi": "Đặt version cho bộ ví dụ và chạy eval theo trường; chỉ phát hành nếu credit note cải thiện mà không hồi quy chỗ khác."
+        }
+      }
+    ],
+    "correct": [
+      "D"
+    ],
+    "explanation": {
+      "A": {
+        "en": "Too small to detect regressions.",
+        "vi": "Quá ít để phát hiện hồi quy."
+      },
+      "B": {
+        "en": "Uses customers as the test set.",
+        "vi": "Dùng khách hàng làm tập kiểm thử."
+      },
+      "C": {
+        "en": "Still unverified and grows the prompt.",
+        "vi": "Vẫn chưa kiểm chứng và làm prompt dài thêm."
+      },
+      "D": {
+        "en": "Example changes can affect unrelated fields.",
+        "vi": "Thay đổi ví dụ có thể ảnh hưởng trường không liên quan."
+      }
+    },
+    "lessonRef": "d4-02-few-shot",
+    "sources": [
+      "https://docs.claude.com/en/docs/build-with-claude/prompt-engineering/multishot-prompting",
+      "https://docs.claude.com/en/docs/build-with-claude/prompt-engineering/claude-prompting-best-practices"
+    ],
+    "reviewedAt": "2026-12-06"
+  }
+]

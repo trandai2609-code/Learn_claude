@@ -1,0 +1,355 @@
+[
+  {
+    "id": "d3-q-0021",
+    "domain": "d3",
+    "difficulty": 1,
+    "type": "single",
+    "scenario": {
+      "en": "A pipeline step must run Claude Code without a human, then parse the result and cost in a script.",
+      "vi": "Một bước pipeline cần chạy Claude Code không có người, rồi parse kết quả và chi phí trong script."
+    },
+    "stem": {
+      "en": "Which invocation fits?",
+      "vi": "Cách gọi nào phù hợp?"
+    },
+    "options": [
+      {
+        "id": "A",
+        "text": {
+          "en": "claude -p \"...\" --output-format json",
+          "vi": "claude -p \"...\" --output-format json"
+        }
+      },
+      {
+        "id": "B",
+        "text": {
+          "en": "claude \"...\" and pipe stdin from yes.",
+          "vi": "claude \"...\" và pipe stdin từ yes."
+        }
+      },
+      {
+        "id": "C",
+        "text": {
+          "en": "claude --continue in a loop.",
+          "vi": "claude --continue trong vòng lặp."
+        }
+      },
+      {
+        "id": "D",
+        "text": {
+          "en": "Scrape the terminal output with expect.",
+          "vi": "Đọc output terminal bằng expect."
+        }
+      }
+    ],
+    "correct": [
+      "A"
+    ],
+    "explanation": {
+      "A": {
+        "en": "Print mode runs non-interactively; JSON output includes result and metadata.",
+        "vi": "Print mode chạy không tương tác; output JSON có kết quả và metadata."
+      },
+      "B": {
+        "en": "Interactive mode isn't designed for automation.",
+        "vi": "Chế độ tương tác không thiết kế cho tự động hoá."
+      },
+      "C": {
+        "en": "Resumes sessions; doesn't make it headless.",
+        "vi": "Tiếp tục phiên; không biến nó thành headless."
+      },
+      "D": {
+        "en": "Brittle; structured output exists.",
+        "vi": "Dễ vỡ; đã có output có cấu trúc."
+      }
+    },
+    "lessonRef": "d3-05-ci-cd",
+    "sources": [
+      "https://docs.claude.com/en/docs/claude-code/headless",
+      "https://docs.claude.com/en/docs/claude-code/cli-reference"
+    ],
+    "reviewedAt": "2026-12-06"
+  },
+  {
+    "id": "d3-q-0022",
+    "domain": "d3",
+    "difficulty": 2,
+    "type": "single",
+    "scenario": {
+      "en": "A CI review job kept stalling on permission prompts, so the team added --dangerously-skip-permissions on a runner that has deploy secrets.",
+      "vi": "Job review trong CI bị treo vì hỏi quyền, nên team thêm --dangerously-skip-permissions trên runner có secret deploy."
+    },
+    "stem": {
+      "en": "What should they do instead?",
+      "vi": "Họ nên làm gì thay thế?"
+    },
+    "options": [
+      {
+        "id": "A",
+        "text": {
+          "en": "Keep skipping permissions but add a CLAUDE.md warning.",
+          "vi": "Vẫn bỏ qua permission nhưng thêm cảnh báo vào CLAUDE.md."
+        }
+      },
+      {
+        "id": "B",
+        "text": {
+          "en": "Pass an explicit --allowedTools list with only the read and git-diff tools the review needs.",
+          "vi": "Truyền --allowedTools liệt kê cụ thể chỉ các tool đọc và git diff mà việc review cần."
+        }
+      },
+      {
+        "id": "C",
+        "text": {
+          "en": "Run the job as root to avoid prompts.",
+          "vi": "Chạy job bằng root để khỏi bị hỏi."
+        }
+      },
+      {
+        "id": "D",
+        "text": {
+          "en": "Increase the job timeout.",
+          "vi": "Tăng timeout của job."
+        }
+      }
+    ],
+    "correct": [
+      "B"
+    ],
+    "explanation": {
+      "A": {
+        "en": "Guidance doesn't constrain a skipped permission system.",
+        "vi": "Hướng dẫn không ràng buộc được khi permission đã bị bỏ qua."
+      },
+      "B": {
+        "en": "Removes prompts without granting arbitrary command execution.",
+        "vi": "Bỏ được việc hỏi quyền mà không cấp quyền chạy lệnh tuỳ ý."
+      },
+      "C": {
+        "en": "Increases the blast radius.",
+        "vi": "Tăng phạm vi thiệt hại."
+      },
+      "D": {
+        "en": "Prompts still block; nothing changes.",
+        "vi": "Vẫn bị chặn bởi câu hỏi quyền; không thay đổi gì."
+      }
+    },
+    "lessonRef": "d3-05-ci-cd",
+    "sources": [
+      "https://docs.claude.com/en/docs/claude-code/headless",
+      "https://docs.claude.com/en/docs/claude-code/cli-reference"
+    ],
+    "reviewedAt": "2026-12-06"
+  },
+  {
+    "id": "d3-q-0023",
+    "domain": "d3",
+    "difficulty": 2,
+    "type": "single",
+    "scenario": {
+      "en": "A workflow runs Claude reviews on pull_request_target with the ANTHROPIC_API_KEY secret, including PRs from forks.",
+      "vi": "Một workflow chạy Claude review trên pull_request_target với secret ANTHROPIC_API_KEY, kể cả PR từ fork."
+    },
+    "stem": {
+      "en": "What is the main risk and fix?",
+      "vi": "Rủi ro chính và cách sửa là gì?"
+    },
+    "options": [
+      {
+        "id": "A",
+        "text": {
+          "en": "Cost overruns; set a lower max-turns.",
+          "vi": "Vượt chi phí; đặt max-turns thấp hơn."
+        }
+      },
+      {
+        "id": "B",
+        "text": {
+          "en": "Slow reviews; add caching.",
+          "vi": "Review chậm; thêm cache."
+        }
+      },
+      {
+        "id": "C",
+        "text": {
+          "en": "Untrusted fork code and content can access secrets; use pull_request and skip or gate fork PRs.",
+          "vi": "Code và nội dung không tin cậy từ fork có thể truy cập secret; dùng pull_request và bỏ qua hoặc kiểm soát PR từ fork."
+        }
+      },
+      {
+        "id": "D",
+        "text": {
+          "en": "Rate limits; rotate keys daily.",
+          "vi": "Giới hạn tần suất; xoay key hằng ngày."
+        }
+      }
+    ],
+    "correct": [
+      "C"
+    ],
+    "explanation": {
+      "A": {
+        "en": "Not the primary risk.",
+        "vi": "Không phải rủi ro chính."
+      },
+      "B": {
+        "en": "Unrelated to the security issue.",
+        "vi": "Không liên quan tới vấn đề bảo mật."
+      },
+      "C": {
+        "en": "Prevents secret exfiltration through untrusted PRs.",
+        "vi": "Ngăn rò secret qua PR không tin cậy."
+      },
+      "D": {
+        "en": "Doesn't stop exposure.",
+        "vi": "Không ngăn được việc lộ key."
+      }
+    },
+    "lessonRef": "d3-05-ci-cd",
+    "sources": [
+      "https://docs.claude.com/en/docs/claude-code/github-actions"
+    ],
+    "reviewedAt": "2026-12-06"
+  },
+  {
+    "id": "d3-q-0024",
+    "domain": "d3",
+    "difficulty": 3,
+    "type": "single",
+    "scenario": {
+      "en": "A script decides whether to auto-merge by searching Claude's free-text review for \"LGTM\".",
+      "vi": "Một script quyết định có tự merge hay không bằng cách tìm \"LGTM\" trong review dạng text tự do của Claude."
+    },
+    "stem": {
+      "en": "What is the better design?",
+      "vi": "Thiết kế tốt hơn là gì?"
+    },
+    "options": [
+      {
+        "id": "A",
+        "text": {
+          "en": "Use a stricter regex such as ^LGTM$.",
+          "vi": "Dùng regex chặt hơn như ^LGTM$."
+        }
+      },
+      {
+        "id": "B",
+        "text": {
+          "en": "Ask Claude to say APPROVED in capitals.",
+          "vi": "Nhờ Claude viết APPROVED bằng chữ in hoa."
+        }
+      },
+      {
+        "id": "C",
+        "text": {
+          "en": "Run the review twice and merge if both say LGTM.",
+          "vi": "Chạy review hai lần và merge nếu cả hai đều LGTM."
+        }
+      },
+      {
+        "id": "D",
+        "text": {
+          "en": "Have Claude return JSON validated against a schema, keep its review advisory, and gate merges on tests and human approval.",
+          "vi": "Cho Claude trả JSON được validate theo schema, giữ review ở mức tư vấn, và đặt cổng merge ở test và người duyệt."
+        }
+      }
+    ],
+    "correct": [
+      "D"
+    ],
+    "explanation": {
+      "A": {
+        "en": "Still parsing free text for a high-stakes decision.",
+        "vi": "Vẫn parse text tự do cho quyết định quan trọng."
+      },
+      "B": {
+        "en": "Same problem with a different token.",
+        "vi": "Cùng vấn đề, chỉ khác từ khoá."
+      },
+      "C": {
+        "en": "Doubles cost without fixing the gate design.",
+        "vi": "Gấp đôi chi phí mà không sửa thiết kế cổng."
+      },
+      "D": {
+        "en": "Structured, validated output and objective gates.",
+        "vi": "Output có cấu trúc, được validate và cổng khách quan."
+      }
+    },
+    "lessonRef": "d3-05-ci-cd",
+    "sources": [
+      "https://docs.claude.com/en/docs/claude-code/headless"
+    ],
+    "reviewedAt": "2026-12-06"
+  },
+  {
+    "id": "d3-q-0025",
+    "domain": "d3",
+    "difficulty": 2,
+    "type": "single",
+    "scenario": {
+      "en": "A headless job that fixes lint errors occasionally runs for 45+ minutes as Claude keeps alternating between two fixes.",
+      "vi": "Một job headless sửa lỗi lint đôi khi chạy hơn 45 phút vì Claude cứ đổi qua lại giữa hai cách sửa."
+    },
+    "stem": {
+      "en": "Which controls should be added?",
+      "vi": "Nên thêm biện pháp kiểm soát nào?"
+    },
+    "options": [
+      {
+        "id": "A",
+        "text": {
+          "en": "--max-turns on the Claude run and a job-level timeout, with the outcome logged.",
+          "vi": "--max-turns cho lần chạy Claude và timeout ở tầng job, kèm log kết quả."
+        }
+      },
+      {
+        "id": "B",
+        "text": {
+          "en": "A bigger runner.",
+          "vi": "Runner mạnh hơn."
+        }
+      },
+      {
+        "id": "C",
+        "text": {
+          "en": "Disable lint.",
+          "vi": "Tắt lint."
+        }
+      },
+      {
+        "id": "D",
+        "text": {
+          "en": "Retry the job automatically on timeout.",
+          "vi": "Tự chạy lại job khi timeout."
+        }
+      }
+    ],
+    "correct": [
+      "A"
+    ],
+    "explanation": {
+      "A": {
+        "en": "Bounds cost and time and surfaces non-convergence.",
+        "vi": "Giới hạn chi phí, thời gian và làm lộ ra việc không hội tụ."
+      },
+      "B": {
+        "en": "The loop isn't CPU-bound.",
+        "vi": "Vòng lặp không bị giới hạn bởi CPU."
+      },
+      "C": {
+        "en": "Removes the quality check.",
+        "vi": "Bỏ mất kiểm tra chất lượng."
+      },
+      "D": {
+        "en": "Repeats the same runaway loop.",
+        "vi": "Lặp lại đúng vòng lặp mất kiểm soát."
+      }
+    },
+    "lessonRef": "d3-05-ci-cd",
+    "sources": [
+      "https://docs.claude.com/en/docs/claude-code/headless",
+      "https://docs.claude.com/en/docs/claude-code/cli-reference"
+    ],
+    "reviewedAt": "2026-12-06"
+  }
+]

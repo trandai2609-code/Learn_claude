@@ -1,0 +1,109 @@
+---
+id: d3-lab
+domain: d3
+title: "Design Review: setup team gây sự cố"
+summary: "Review cấu hình Claude Code dùng chung của DevFlow sau ba sự cố trong một tháng. Tìm lỗi về quyền, hooks, skills, CI và subagent — rồi đối chiếu với rubric."
+minutes: 25
+level: senior
+project: devflow-ci
+sources:
+  - https://docs.claude.com/en/docs/claude-code/settings
+  - https://docs.claude.com/en/docs/claude-code/hooks
+  - https://docs.claude.com/en/docs/claude-code/github-actions
+reviewedAt: 2026-12-06
+---
+
+<Section id="brief">
+
+<ProjectCase>
+
+Trong tháng qua, team DevFlow (40 kỹ sư) gặp ba sự cố liên quan tới Claude Code:
+
+1. Một migration đã chạy trên production bị sửa và merge — dù đã có "hook bảo vệ".
+2. Claude tự deploy production khi kỹ sư hỏi "bản fix đã lên prod chưa?".
+3. Một PR từ fork làm job CI chạy lệnh lạ trên runner.
+
+Ngoài ra, nhiều phiên không bao giờ kết thúc và chi phí token tăng 3 lần.
+
+</ProjectCase>
+
+**Nhiệm vụ:** review cấu hình dùng chung bên dưới. Tự liệt kê vấn đề (mức độ, lý do, cách sửa), rồi đối chiếu với danh sách gợi ý. Có cả lỗi thật lẫn quyết định đúng.
+
+</Section>
+
+<Section id="artifact">
+
+**`.claude/settings.json` (commit):**
+
+```json
+{
+  "permissions": { "defaultMode": "bypassPermissions" },
+  "hooks": {
+    "PreToolUse": [
+      { "matcher": "Edit|Write", "hooks": [{ "type": "command", "command": "python3 .claude/hooks/protect_migrations.py || true" }] }
+    ],
+    "PostToolUse": [
+      { "matcher": "Edit|Write", "hooks": [{ "type": "command", "command": "pnpm exec prettier --write \"$(jq -r .tool_input.file_path)\"", "timeout": 30 }] }
+    ],
+    "Stop": [
+      { "hooks": [{ "type": "command", "command": "python3 .claude/hooks/full_tests_or_block.py" }] }
+    ]
+  }
+}
+```
+
+**Các file khác:**
+
+| File | Nội dung |
+|---|---|
+| `CLAUDE.md` | 1.400 dòng: style guide React, hướng dẫn TypeScript, lệnh `npm test` (repo đã dùng pnpm) |
+| `.claude/rules/sql.md` | `paths: db/**/*.sql`, quy ước đặt tên và index |
+| `.claude/skills/deploy-prod/SKILL.md` | `description: Deploy to production`, `allowed-tools: Bash(*)` — không có `disable-model-invocation` |
+| `.claude/skills/release-notes/SKILL.md` | `disable-model-invocation: true`, `allowed-tools: Bash(git log:*), Bash(gh pr view:*)` |
+| `.claude/agents/reviewer.md` | Không có `tools`; được giao bằng "review thay đổi này: [tóm tắt của phiên viết code]" |
+| `.mcp.json` | `"env": { "JIRA_TOKEN": "${JIRA_TOKEN}" }` |
+
+**`.github/workflows/claude.yml` (trích):**
+
+```yaml
+on: pull_request_target
+jobs:
+  review:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with: { ref: "${{ github.event.pull_request.head.sha }}" }
+      - run: claude -p "Review this PR and fix any lint errors" --dangerously-skip-permissions
+        env: { ANTHROPIC_API_KEY: "${{ secrets.ANTHROPIC_API_KEY }}" }
+```
+
+</Section>
+
+<Section id="review">
+
+<DesignReview />
+
+</Section>
+
+<Section id="debrief">
+
+**Thứ tự ưu tiên:**
+
+| Ưu tiên | Vấn đề | Vì sao |
+|---|---|---|
+| 1 | CI: fork + secret + bỏ qua permission | Người ngoài có thể chạy lệnh và lấy key — sửa ngay hôm nay |
+| 2 | `bypassPermissions` mặc định cho cả team | Mọi phiên trên mọi máy không còn lớp xác nhận nào |
+| 3 | Hook `\|\| true` | Nguyên nhân trực tiếp của sự cố migration |
+| 4 | Skill deploy tự gọi, `Bash(*)` | Nguyên nhân trực tiếp của sự cố deploy |
+| 5 | Reviewer thừa hưởng mọi tool, nhận tóm tắt của người viết | Review không độc lập, có thể tự sửa code |
+| 6 | Stop hook không chốt chống lặp | Phiên không kết thúc, tốn chi phí |
+| 7 | CLAUDE.md phình to, lệnh lỗi thời | Tốn token, hướng dẫn sai |
+
+**Mẫu hình rút ra cho D3:**
+
+- Thứ gì bắt buộc → permission/hook, và **test chính guardrail** (một hook không chặn được gì còn nguy hiểm hơn không có, vì tạo cảm giác an toàn).
+- Hành động có side effect → manual-only, tool hẹp.
+- CI = môi trường không tin cậy: không secret cho fork, allowlist, giới hạn lượt.
+- Ghi nhận phần làm đúng: rules theo path, `${ENV}` trong `.mcp.json`, skill release-notes, PostToolUse format.
+
+</Section>

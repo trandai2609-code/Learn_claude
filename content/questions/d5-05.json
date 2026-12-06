@@ -1,0 +1,353 @@
+[
+  {
+    "id": "d5-q-0021",
+    "domain": "d5",
+    "difficulty": 2,
+    "type": "single",
+    "scenario": {
+      "en": "Extraction accuracy is 97% overall. The team proposes removing human review for all invoices.",
+      "vi": "Độ chính xác trích xuất tổng thể là 97%. Team đề xuất bỏ review của người cho mọi hoá đơn."
+    },
+    "stem": {
+      "en": "What should happen first?",
+      "vi": "Nên làm gì trước?"
+    },
+    "options": [
+      {
+        "id": "A",
+        "text": {
+          "en": "Remove review; 97% is high enough.",
+          "vi": "Bỏ review; 97% đủ cao."
+        }
+      },
+      {
+        "id": "B",
+        "text": {
+          "en": "Raise the overall target to 99% first.",
+          "vi": "Nâng mục tiêu tổng lên 99% trước."
+        }
+      },
+      {
+        "id": "C",
+        "text": {
+          "en": "Measure accuracy per document type and per field, and reduce review only for segments proven accurate, keeping sampled audits.",
+          "vi": "Đo độ chính xác theo loại chứng từ và theo trường, chỉ giảm review ở phân đoạn đã chứng minh chính xác, và vẫn giữ lấy mẫu kiểm tra."
+        }
+      },
+      {
+        "id": "D",
+        "text": {
+          "en": "Ask the model to report its own confidence and trust it.",
+          "vi": "Yêu cầu model tự báo độ tự tin và tin vào đó."
+        }
+      }
+    ],
+    "correct": [
+      "C"
+    ],
+    "explanation": {
+      "A": {
+        "en": "Ignores segment-level failures.",
+        "vi": "Bỏ qua lỗi ở mức phân đoạn."
+      },
+      "B": {
+        "en": "Still an aggregate.",
+        "vi": "Vẫn là con số tổng."
+      },
+      "C": {
+        "en": "Aggregates can hide weak segments.",
+        "vi": "Con số tổng có thể che phân đoạn yếu."
+      },
+      "D": {
+        "en": "Uncalibrated confidence isn't evidence.",
+        "vi": "Độ tự tin chưa hiệu chỉnh không phải bằng chứng."
+      }
+    },
+    "lessonRef": "d5-05-evals",
+    "sources": [
+      "https://docs.claude.com/en/docs/test-and-evaluate/define-success",
+      "https://docs.claude.com/en/docs/test-and-evaluate/develop-tests"
+    ],
+    "reviewedAt": "2026-12-06"
+  },
+  {
+    "id": "d5-q-0022",
+    "domain": "d5",
+    "difficulty": 2,
+    "type": "single",
+    "scenario": {
+      "en": "An LLM judge rates outputs 4.6/5 on average, but agrees with human reviewers only 62% of the time.",
+      "vi": "Một LLM judge chấm trung bình 4,6/5, nhưng chỉ đồng ý với reviewer người 62% số lần."
+    },
+    "stem": {
+      "en": "What is the right next step?",
+      "vi": "Bước tiếp theo đúng là gì?"
+    },
+    "options": [
+      {
+        "id": "A",
+        "text": {
+          "en": "Use the judge as-is; averages are stable.",
+          "vi": "Dùng judge như hiện tại; trung bình ổn định."
+        }
+      },
+      {
+        "id": "B",
+        "text": {
+          "en": "Switch to a 1–10 scale.",
+          "vi": "Đổi sang thang 1–10."
+        }
+      },
+      {
+        "id": "C",
+        "text": {
+          "en": "Drop human review entirely to avoid disagreement.",
+          "vi": "Bỏ hẳn review của người để tránh bất đồng."
+        }
+      },
+      {
+        "id": "D",
+        "text": {
+          "en": "Tighten the rubric (specific criteria, evidence first) and re-calibrate against human labels before using it as a gate.",
+          "vi": "Siết rubric (tiêu chí cụ thể, bằng chứng trước) và hiệu chỉnh lại với nhãn của người trước khi dùng làm cổng chặn."
+        }
+      }
+    ],
+    "correct": [
+      "D"
+    ],
+    "explanation": {
+      "A": {
+        "en": "Stable but wrong.",
+        "vi": "Ổn định nhưng sai."
+      },
+      "B": {
+        "en": "Scale granularity isn't the problem.",
+        "vi": "Độ mịn thang điểm không phải vấn đề."
+      },
+      "C": {
+        "en": "Removes the ground truth.",
+        "vi": "Mất ground truth."
+      },
+      "D": {
+        "en": "A judge is only trustworthy once it agrees with humans.",
+        "vi": "Judge chỉ đáng tin khi đồng thuận với người."
+      }
+    },
+    "lessonRef": "d5-05-evals",
+    "sources": [
+      "https://docs.claude.com/en/docs/test-and-evaluate/develop-tests"
+    ],
+    "reviewedAt": "2026-12-06"
+  },
+  {
+    "id": "d5-q-0023",
+    "domain": "d5",
+    "difficulty": 2,
+    "type": "single",
+    "scenario": {
+      "en": "A prompt change to fix date formats silently broke VAT extraction; the regression was found weeks later.",
+      "vi": "Một thay đổi prompt để sửa định dạng ngày âm thầm làm hỏng việc trích VAT; hồi quy bị phát hiện sau vài tuần."
+    },
+    "stem": {
+      "en": "What process prevents this?",
+      "vi": "Quy trình nào ngăn được điều này?"
+    },
+    "options": [
+      {
+        "id": "A",
+        "text": {
+          "en": "A labeled eval set run in CI on every prompt/model change, with per-field thresholds that block merges.",
+          "vi": "Một eval set có nhãn chạy trong CI cho mọi thay đổi prompt/model, với ngưỡng theo trường để chặn merge."
+        }
+      },
+      {
+        "id": "B",
+        "text": {
+          "en": "Manually test a few invoices before deploying.",
+          "vi": "Kiểm tra thủ công vài hoá đơn trước khi deploy."
+        }
+      },
+      {
+        "id": "C",
+        "text": {
+          "en": "Freeze the prompt permanently.",
+          "vi": "Đóng băng prompt vĩnh viễn."
+        }
+      },
+      {
+        "id": "D",
+        "text": {
+          "en": "Monitor customer complaints.",
+          "vi": "Theo dõi khiếu nại khách hàng."
+        }
+      }
+    ],
+    "correct": [
+      "A"
+    ],
+    "explanation": {
+      "A": {
+        "en": "Catches regressions before release.",
+        "vi": "Bắt hồi quy trước khi phát hành."
+      },
+      "B": {
+        "en": "Small and inconsistent coverage.",
+        "vi": "Phủ nhỏ và không nhất quán."
+      },
+      "C": {
+        "en": "Prevents improvements.",
+        "vi": "Ngăn cải tiến."
+      },
+      "D": {
+        "en": "Detects too late.",
+        "vi": "Phát hiện quá muộn."
+      }
+    },
+    "lessonRef": "d5-05-evals",
+    "sources": [
+      "https://docs.claude.com/en/docs/test-and-evaluate/develop-tests"
+    ],
+    "reviewedAt": "2026-12-06"
+  },
+  {
+    "id": "d5-q-0024",
+    "domain": "d5",
+    "difficulty": 2,
+    "type": "single",
+    "scenario": {
+      "en": "Which fields should be graded with code rather than an LLM judge in an invoice extraction eval?",
+      "vi": "Trong eval trích xuất hoá đơn, trường nào nên chấm bằng code thay vì LLM judge?"
+    },
+    "stem": {
+      "en": "Pick the best answer.",
+      "vi": "Chọn đáp án tốt nhất."
+    },
+    "options": [
+      {
+        "id": "A",
+        "text": {
+          "en": "Only free-text notes.",
+          "vi": "Chỉ ghi chú văn bản tự do."
+        }
+      },
+      {
+        "id": "B",
+        "text": {
+          "en": "Objectively checkable fields: tax IDs, invoice numbers, dates, normalized amounts, schema validity.",
+          "vi": "Các trường kiểm tra khách quan được: mã số thuế, số hoá đơn, ngày, số tiền đã chuẩn hoá, schema hợp lệ."
+        }
+      },
+      {
+        "id": "C",
+        "text": {
+          "en": "None; the judge is more flexible.",
+          "vi": "Không trường nào; judge linh hoạt hơn."
+        }
+      },
+      {
+        "id": "D",
+        "text": {
+          "en": "All fields, graded by humans only.",
+          "vi": "Mọi trường, chỉ do người chấm."
+        }
+      }
+    ],
+    "correct": [
+      "B"
+    ],
+    "explanation": {
+      "A": {
+        "en": "That's where judges are needed.",
+        "vi": "Đó là nơi cần judge."
+      },
+      "B": {
+        "en": "Code is cheap, deterministic and exact for these.",
+        "vi": "Code rẻ, xác định và chính xác với các trường này."
+      },
+      "C": {
+        "en": "Adds cost and noise for exact checks.",
+        "vi": "Thêm chi phí và nhiễu cho phép kiểm tra chính xác."
+      },
+      "D": {
+        "en": "Doesn't scale or run in CI.",
+        "vi": "Không mở rộng và không chạy được trong CI."
+      }
+    },
+    "lessonRef": "d5-05-evals",
+    "sources": [
+      "https://docs.claude.com/en/docs/test-and-evaluate/develop-tests"
+    ],
+    "reviewedAt": "2026-12-06"
+  },
+  {
+    "id": "d5-q-0025",
+    "domain": "d5",
+    "difficulty": 3,
+    "type": "single",
+    "scenario": {
+      "en": "The model outputs a confidence score per field. The team wants to auto-approve fields marked \"high\".",
+      "vi": "Model trả điểm tự tin cho từng trường. Team muốn tự duyệt các trường được đánh \"high\"."
+    },
+    "stem": {
+      "en": "What is required before relying on it?",
+      "vi": "Cần gì trước khi dựa vào nó?"
+    },
+    "options": [
+      {
+        "id": "A",
+        "text": {
+          "en": "Nothing; the model knows its own uncertainty.",
+          "vi": "Không cần gì; model biết độ bất định của chính nó."
+        }
+      },
+      {
+        "id": "B",
+        "text": {
+          "en": "Ask the model to be more conservative.",
+          "vi": "Yêu cầu model thận trọng hơn."
+        }
+      },
+      {
+        "id": "C",
+        "text": {
+          "en": "Calibrate on a labeled validation set: check that \"high\" actually meets the accuracy target per segment.",
+          "vi": "Hiệu chỉnh trên validation set có nhãn: kiểm tra \"high\" thực sự đạt mục tiêu chính xác theo từng phân đoạn."
+        }
+      },
+      {
+        "id": "D",
+        "text": {
+          "en": "Use temperature 0.",
+          "vi": "Dùng temperature 0."
+        }
+      }
+    ],
+    "correct": [
+      "C"
+    ],
+    "explanation": {
+      "A": {
+        "en": "Self-reports are often poorly calibrated.",
+        "vi": "Tự báo thường hiệu chỉnh kém."
+      },
+      "B": {
+        "en": "Still unmeasured.",
+        "vi": "Vẫn chưa được đo."
+      },
+      "C": {
+        "en": "Self-reported confidence must be validated against ground truth.",
+        "vi": "Độ tự tin tự báo phải được kiểm chứng với ground truth."
+      },
+      "D": {
+        "en": "Doesn't calibrate confidence.",
+        "vi": "Không hiệu chỉnh độ tự tin."
+      }
+    },
+    "lessonRef": "d5-05-evals",
+    "sources": [
+      "https://docs.claude.com/en/docs/test-and-evaluate/define-success"
+    ],
+    "reviewedAt": "2026-12-06"
+  }
+]

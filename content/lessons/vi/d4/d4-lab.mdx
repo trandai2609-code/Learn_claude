@@ -1,0 +1,92 @@
+---
+id: d4-lab
+domain: d4
+title: "Design Review: sai 3% số tiền"
+summary: "Kế toán phát hiện 3% hoá đơn được InvoiceExtract ghi sai số tiền. Review pipeline trích xuất để tìm các nguyên nhân về prompt, schema, ví dụ, retry, batch và review — rồi đối chiếu với rubric."
+minutes: 25
+level: senior
+project: invoice-extract
+sources:
+  - https://docs.claude.com/en/docs/build-with-claude/structured-outputs
+  - https://docs.claude.com/en/docs/build-with-claude/batch-processing
+  - https://docs.claude.com/en/docs/build-with-claude/prompt-engineering/multishot-prompting
+reviewedAt: 2026-12-06
+---
+
+<Section id="brief">
+
+<ProjectCase>
+
+Đối soát quý cho thấy **3% hoá đơn** do InvoiceExtract xử lý bị ghi sai số tiền. Phân bố lỗi:
+
+1. Tập trung ở hoá đơn **nước ngoài** (USD, EUR) và hoá đơn **miễn thuế**.
+2. Một nhóm lỗi "số tiền đúng nhưng của hoá đơn khác" — chỉ xuất hiện ở luồng xử lý đêm.
+3. Hoá đơn trên 500 triệu VND đã "được kiểm tra hai lần" nhưng vẫn sai.
+4. Kế toán thừa nhận không còn đọc các cờ bất thường.
+
+</ProjectCase>
+
+**Nhiệm vụ:** review pipeline bên dưới, tìm các nguyên nhân gốc, xếp mức độ và đề xuất cách sửa. Có cả lỗi thật lẫn quyết định đúng.
+
+</Section>
+
+<Section id="artifact">
+
+**Luồng xử lý:**
+
+| Bước | Thiết kế hiện tại |
+|---|---|
+| Trích xuất | `claude-opus-5-5`, `output_config.format` với JSON schema; system prompt có 10 ví dụ, `cache_control` |
+| Ví dụ | 10 hoá đơn tiếng Việt của Công ty Phát Đạt, số tiền dạng `1.234.567` |
+| Schema | `total: number`, `subtotal: number`, `tax_amount: number` (bắt buộc), không có `currency`; `total_source_quote: string` |
+| Prompt | "Extract carefully. Convert amounts to numbers." |
+| Validate | Code kiểm tra `subtotal + tax_amount ≈ total` và `total_source_quote` có trong văn bản |
+| Retry | Validate fail → gửi lại **y nguyên** request, tối đa 5 lần; lưu kết quả đầu tiên pass |
+| Review | Hoá đơn trên 500 triệu: thêm lượt "Double-check the amounts above." trong cùng hội thoại |
+| Bất thường | Prompt "Flag anything unusual about this invoice" → 19% hoá đơn bị gắn cờ |
+| Luồng đêm | Batches API cho tồn đọng; tải lên trực tiếp dùng API thường |
+
+**Bộ thu kết quả batch:**
+
+```python
+batch = client.messages.batches.create(
+    requests=[{"custom_id": f"req-{i}", "params": build_params(inv)} for i, inv in enumerate(invoices)]
+)
+# ... wait until ended ...
+results = list(client.messages.batches.results(batch.id))
+for inv, r in zip(invoices, results):
+    if r.result.type == "succeeded":
+        save(inv.id, parse(r.result.message))
+```
+
+</Section>
+
+<Section id="review">
+
+<DesignReview />
+
+</Section>
+
+<Section id="debrief">
+
+**Thứ tự ưu tiên:**
+
+| Ưu tiên | Vấn đề | Vì sao |
+|---|---|---|
+| 1 | Ghép kết quả batch theo vị trí | Ghi số tiền vào nhầm hoá đơn — lỗi dữ liệu nghiêm trọng nhất, sửa nhanh |
+| 2 | Float, không có tiền tệ | Nguyên nhân chính của lỗi ở hoá đơn nước ngoài |
+| 3 | Thuế bắt buộc không nullable | Nguyên nhân chính của lỗi ở hoá đơn miễn thuế/đã gồm VAT |
+| 4 | Ví dụ đồng nhất | Củng cố lỗi định dạng số; rò tên nhà cung cấp |
+| 5 | Retry mù 5 lần | Biến lỗi thành giá trị "khớp phép cộng" nhưng không có trong tài liệu |
+| 6 | Self-review cùng ngữ cảnh | Cảm giác an toàn giả ở nhóm giá trị cao |
+| 7 | Cờ bất thường mơ hồ | Kênh cảnh báo đã mất tác dụng |
+
+**Mẫu hình rút ra cho D4:**
+
+- Schema phải biểu diễn được thực tế: tiền là số nguyên + tiền tệ, thứ có thể vắng mặt thì nullable.
+- Ví dụ đa dạng, mỗi ví dụ một điểm; đo rò rỉ.
+- Retry có feedback, có giới hạn; thông tin không có thì không retry.
+- Review độc lập; batch luôn ghép theo `custom_id`.
+- Ghi nhận phần đúng: JSON outputs, cache prefix, batch đúng chỗ, kiểm tra trích dẫn.
+
+</Section>

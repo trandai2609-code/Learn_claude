@@ -1,0 +1,274 @@
+---
+id: d1-03-coordinator-subagent
+domain: d1
+title: "Coordinator–subagent decomposition"
+summary: "Design a coordinator that delegates to subagents: explicit briefs, structured data contracts, hub-and-spoke communication, and a coverage check on the decomposition itself."
+minutes: 20
+level: senior
+project: researchhub
+sources:
+  - https://www.anthropic.com/engineering/multi-agent-research-system
+  - https://docs.claude.com/en/docs/claude-code/sub-agents
+reviewedAt: 2026-12-06
+---
+
+<Section id="tldr">
+
+<TLDR>
+
+- **Subagents do not inherit the coordinator's context.** Everything they need — goal, constraints, known facts — must be in the brief.
+- A good brief = **objective, scope (in/out), constraints, structured output format, done criteria**.
+- **Hub-and-spoke:** all communication goes through the coordinator, for observability, consistent error handling and controlled information flow.
+- Overall quality is capped by **the decomposition step**: a narrow decomposition leaves gaps even when every subagent does perfect work.
+
+</TLDR>
+
+</Section>
+
+<Section id="problem">
+
+<ProjectCase>
+
+ResearchHub produces research reports with a coordinator and subagents for web search, document reading and synthesis. Four problems this month:
+
+1. The report "Impact of AI on the creative industries" covered only **painting and graphic design**, missing music, film and writing. Logs show every subagent did exactly what it was asked.
+2. The user told the coordinator "only use sources from 2025 onwards", yet the search subagent still returned 2021 sources.
+3. The coordinator passed the **entire 120,000-token history** to each subagent: expensive, and the subagents got distracted by irrelevant material.
+4. Subagents returned prose without sources; the synthesis step lost every citation.
+
+</ProjectCase>
+
+</Section>
+
+<Section id="model">
+
+<FanOut
+  root={{ title: "Coordinator", sub: "decompose · write briefs · check coverage · synthesize", accent: true }}
+  branches={[
+    { title: "Search subagent", sub: "tool: web_search · own brief" },
+    { title: "Reader subagent", sub: "tool: fetch_doc · own brief" },
+    { title: "Data subagent", sub: "tool: query_dataset · own brief" },
+  ]}
+  join={{ title: "Synthesis", sub: "reads structured Findings only, keeps sources" }}
+  caption="Each subagent gets a clean context, minimal tools, and returns data under one contract"
+/>
+
+**Context isolation is a feature, not a limitation.** Each subagent starts with an empty context: more focused, cheaper, and not distracted by other work's history. The price is that the coordinator must **actively pass** exactly what each subagent needs.
+
+**The coordinator owns three responsibilities that cannot be delegated:**
+
+| Responsibility | Why a subagent can't own it |
+|---|---|
+| Decomposing the question into dimensions to cover | Only the coordinator sees the whole question and the user's requirements |
+| Checking coverage before and after the run | A subagent knows only its own slice, so it can't know what's missing |
+| Synthesis and resolving conflicts between results | Requires seeing all results at once |
+
+**The data contract** between agents should be structured: every claim carries evidence, a source URL, a publication date, and a list of what was *not* found. Free-form prose loses provenance at synthesis time.
+
+In Claude Code and the Claude Agent SDK, subagents are defined with their own system prompt and tool list; a coordinator can only spawn subagents if the subagent-spawning tool is in its allowed tools.
+
+</Section>
+
+<Section id="tradeoffs">
+
+| Decision | Weak option | Production option | Why |
+|---|---|---|---|
+| Context for subagents | Pass the full history | A curated brief: goal, constraints, relevant facts | Cheaper, more focused; constraints don't get buried |
+| Subagent output | Free-form prose | A `Findings` schema with sources and `gaps` | Preserves provenance; synthesis doesn't guess |
+| Communication | Subagents call each other directly | Hub-and-spoke through the coordinator | Observable, one place for error handling, no hidden flows |
+| Decomposition | One pass, unchecked | Explicit dimensions + a coverage check | Decomposition errors are the hardest to spot |
+| Tools per subagent | Every subagent gets every tool | Only the tools its role needs | Less tool-selection confusion, smaller risk surface |
+| Number of subagents | The more the better | As many as truly independent dimensions | Each costs tokens; overlap makes synthesis harder |
+
+</Section>
+
+<Section id="code">
+
+<CodeTabs labels={["TypeScript", "Python"]}>
+
+```ts
+import { z } from "zod";
+
+// The data contract between subagents and the coordinator
+const Findings = z.object({
+  subtopic: z.string(),
+  claims: z.array(
+    z.object({
+      claim: z.string(),
+      evidence: z.string(), // short excerpt supporting the claim
+      source_url: z.string().url(),
+      published: z.string().nullable(), // null when unknown — never invented
+    }),
+  ),
+  gaps: z.array(z.string()), // what was searched for but not found — explicit, not silent
+});
+type Findings = z.infer<typeof Findings>;
+
+type Brief = {
+  objective: string;
+  inScope: string[];
+  outOfScope: string[];
+  constraints: string[]; // e.g. "only sources published on or after 2025-01-01"
+  knownFacts: string[]; // facts the coordinator already has, to avoid rework
+  doneWhen: string;
+};
+
+const renderBrief = (b: Brief) =>
+  [
+    `## Objective\n${b.objective}`,
+    `## In scope\n- ${b.inScope.join("\n- ")}`,
+    `## Out of scope\n- ${b.outOfScope.join("\n- ")}`,
+    `## Hard constraints\n- ${b.constraints.join("\n- ")}`,
+    `## Already known\n- ${b.knownFacts.join("\n- ") || "(nothing yet)"}`,
+    `## Done when\n${b.doneWhen}`,
+  ].join("\n\n");
+
+// Each subagent type: its own system prompt + minimal tools
+const SUBAGENTS = {
+  web_search: { system: SEARCH_PROMPT, tools: [webSearchTool] },
+  doc_reader: { system: READER_PROMPT, tools: [fetchDocTool] },
+} as const;
+
+async function runSubagent(kind: keyof typeof SUBAGENTS, brief: Brief): Promise<Findings> {
+  const spec = SUBAGENTS[kind];
+  // runAgentLoop = the loop from lesson D1-01, finishing with schema-constrained JSON
+  const out = await runAgentLoop({
+    system: spec.system,
+    tools: spec.tools,
+    messages: [{ role: "user", content: renderBrief(brief) }],
+    outputSchema: FINDINGS_JSON_SCHEMA,
+    maxTurns: 10,
+  });
+  return Findings.parse(out); // a contract violation is an error, never silently accepted
+}
+
+export async function research(question: string, userConstraints: string[]) {
+  // 1) Decompose into explicit DIMENSIONS first, then into subtopics
+  const plan = await planDecomposition(question); // { dimensions: string[], subtopics: {dimension, kind, brief}[] }
+
+  // 2) Check the decomposition's coverage — the cheapest place to catch this bug
+  const uncovered = plan.dimensions.filter((d) => !plan.subtopics.some((s) => s.dimension === d));
+  if (uncovered.length) throw new PlanError(`Decomposition misses: ${uncovered.join(", ")}`);
+
+  // 3) User constraints go into EVERY brief — subagents never see the original conversation
+  const subtopics = plan.subtopics.map((s) => ({
+    ...s,
+    brief: { ...s.brief, constraints: [...s.brief.constraints, ...userConstraints] },
+  }));
+
+  const results = await Promise.all(subtopics.map((s) => runSubagent(s.kind, s.brief)));
+
+  // 4) Synthesis receives structured Findings only, never raw transcripts
+  return synthesize(question, plan.dimensions, results);
+}
+```
+
+```python
+from pydantic import BaseModel, HttpUrl
+
+
+class Claim(BaseModel):
+    claim: str
+    evidence: str
+    source_url: HttpUrl
+    published: str | None  # None when unknown — never invented
+
+
+class Findings(BaseModel):
+    subtopic: str
+    claims: list[Claim]
+    gaps: list[str]  # what was searched for but not found
+
+
+class Brief(BaseModel):
+    objective: str
+    in_scope: list[str]
+    out_of_scope: list[str]
+    constraints: list[str]
+    known_facts: list[str]
+    done_when: str
+
+
+SUBAGENTS = {
+    "web_search": {"system": SEARCH_PROMPT, "tools": [WEB_SEARCH_TOOL]},
+    "doc_reader": {"system": READER_PROMPT, "tools": [FETCH_DOC_TOOL]},
+}
+
+
+async def run_subagent(kind: str, brief: Brief) -> Findings:
+    spec = SUBAGENTS[kind]
+    out = await run_agent_loop(
+        system=spec["system"],
+        tools=spec["tools"],
+        messages=[{"role": "user", "content": render_brief(brief)}],
+        output_schema=Findings.model_json_schema(),
+        max_turns=10,
+    )
+    return Findings.model_validate(out)  # a contract violation is an error
+
+
+async def research(question: str, user_constraints: list[str]):
+    plan = await plan_decomposition(question)
+    uncovered = [d for d in plan.dimensions if not any(s.dimension == d for s in plan.subtopics)]
+    if uncovered:
+        raise PlanError(f"Decomposition misses: {', '.join(uncovered)}")
+
+    for s in plan.subtopics:  # user constraints go into EVERY brief
+        s.brief.constraints += user_constraints
+
+    results = await asyncio.gather(*(run_subagent(s.kind, s.brief) for s in plan.subtopics))
+    return await synthesize(question, plan.dimensions, results)
+```
+
+</CodeTabs>
+
+What a senior reviewer will ask:
+
+- **Dimensions first, subtopics second.** Listing the dimensions to cover explicitly (music, film, writing, visual art…) turns a coverage bug into a check in code.
+- **`gaps` is mandatory.** "Not found" is important input for synthesis; without it, the report implicitly asserts things nobody verified.
+- **User constraints are copied into every brief** — the only place a subagent can see them.
+
+</Section>
+
+<Section id="failures">
+
+| Failure mode | Symptom | Detected by | Mitigation |
+|---|---|---|---|
+| Narrow decomposition | A correct report missing a whole area | Per-dimension coverage check; evals with broad questions | Explicit dimensions, checked before running |
+| Lost constraints | Subagents violate user requirements | Validating output against constraints (e.g. publication dates) | Copy constraints into briefs; validate outputs against them |
+| Context bloat | Cost per report rises; subagents drift | Input tokens per subagent | Curated briefs instead of full history |
+| Lost provenance | Reports without sources, or wrong ones | Check every claim has a URL | Schema requires `source_url`; synthesis keeps the mapping |
+| Duplicated work | Two subagents search for the same thing | Compare queries across subagents | Clear in/out scope in briefs |
+| Hidden flows between subagents | Failures can't be traced | Missing steps in traces | Hub-and-spoke: every result returns to the coordinator |
+
+</Section>
+
+<Section id="checklist">
+
+- [ ] Does the coordinator list the dimensions to cover explicitly and check coverage?
+- [ ] Does every brief have an objective, in/out scope, constraints and done criteria?
+- [ ] Are the user's constraints passed into every brief?
+- [ ] Is subagent output schema-constrained, with sources and `gaps`?
+- [ ] Does each subagent have only the tools its role needs?
+- [ ] Does all communication go through the coordinator, and is it traced?
+
+</Section>
+
+<Section id="examTips">
+
+<Callout kind="warn" title="Common traps">
+
+- A report missing a major area while every subagent "did well" → the root cause is **the coordinator's decomposition**, not the search queries or the synthesis step.
+- A subagent "ignores" a requirement the coordinator knew → subagents **do not inherit context**; fix the brief, not the model.
+- "Pass the full history to subagents" is usually wrong when the question mentions cost or focus.
+- Asking the synthesis step to "add citations" is wrong — it will invent sources.
+
+</Callout>
+
+</Section>
+
+<Section id="quiz">
+
+<Quiz ids={["d1-q-0011", "d1-q-0012", "d1-q-0013", "d1-q-0014", "d1-q-0015"]} />
+
+</Section>

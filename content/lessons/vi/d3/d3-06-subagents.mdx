@@ -1,0 +1,185 @@
+---
+id: d3-06-subagents
+domain: d3
+title: "Subagent & cô lập ngữ cảnh"
+summary: "Subagent trong Claude Code có context window riêng, bộ tool và model riêng, chỉ trả kết quả cuối về phiên chính. Dùng để giữ ngữ cảnh chính sạch, chạy việc độc lập song song và review độc lập — không dùng cho mọi thứ."
+minutes: 18
+level: senior
+project: devflow-ci
+sources:
+  - https://docs.claude.com/en/docs/claude-code/sub-agents
+  - https://docs.claude.com/en/docs/claude-code/best-practices
+  - https://www.anthropic.com/engineering/multi-agent-research-system
+reviewedAt: 2026-12-06
+---
+
+<Section id="tldr">
+
+<TLDR>
+
+- Subagent định nghĩa trong `.claude/agents/<tên>.md` (project) hoặc `~/.claude/agents/` (cá nhân): frontmatter `name`, `description`, `tools`, `model`; thân file là system prompt.
+- Mỗi subagent chạy trong **context window riêng**; phiên chính chỉ nhận **kết quả tóm tắt** — đọc 200 file log không làm đầy ngữ cảnh chính.
+- Dùng khi: khám phá/tìm kiếm rộng, việc **độc lập** có thể chạy song song, **review độc lập** (không mang thiên kiến của phiên viết code).
+- Không dùng khi: việc nhỏ, việc cần toàn bộ ngữ cảnh hội thoại, việc các bước phụ thuộc chặt — subagent khởi động "lạnh" và tốn thêm token.
+
+</TLDR>
+
+</Section>
+
+<Section id="problem">
+
+<ProjectCase>
+
+DevFlow dùng Claude Code cho một sự cố production:
+
+1. Phiên chính đọc 150 file log và 40 file code để tìm nguyên nhân → ngữ cảnh đầy, phải compact, mất các quyết định đã chốt.
+2. Một subagent `reviewer` được cấp **mọi tool** → "review" xong thì tự sửa luôn code và push.
+3. Mỗi việc nhỏ đều giao cho subagent → chậm gấp đôi, subagent hỏi lại những điều phiên chính đã biết.
+
+</ProjectCase>
+
+</Section>
+
+<Section id="model">
+
+<FanOut
+  root={{ title: "Phiên chính", sub: "giữ quyết định & kế hoạch" }}
+  branches={[
+    { title: "log-investigator", sub: "Read, Grep · haiku" },
+    { title: "code-explorer", sub: "Read, Grep, Glob" },
+    { title: "reviewer", sub: "chỉ đọc · độc lập" },
+  ]}
+  join={{ title: "Tóm tắt có cấu trúc", sub: "kết luận + bằng chứng" }}
+  caption="Subagent đọc nhiều, trả về ít; phiên chính giữ ngữ cảnh gọn"
+/>
+
+| Thuộc tính | Ý nghĩa | Thực hành tốt |
+|---|---|---|
+| `description` | Phiên chính dựa vào đây để quyết định giao việc | Nêu rõ khi nào dùng; "use proactively" nếu muốn tự giao |
+| `tools` | Tool được phép; bỏ trống = thừa hưởng toàn bộ | Luôn liệt kê; reviewer chỉ đọc |
+| `model` | Model cho subagent | Tìm kiếm/tóm tắt → model nhanh; phân tích khó → model mạnh |
+| System prompt (thân file) | Vai trò, quy trình, **định dạng kết quả trả về** | Yêu cầu kết luận + bằng chứng (file:dòng), giới hạn độ dài |
+
+Subagent **không thấy** lịch sử hội thoại chính — mọi ngữ cảnh cần thiết phải nằm trong lời giao việc. Ngược lại, phiên chính **chỉ thấy** kết quả cuối, không thấy quá trình.
+
+</Section>
+
+<Section id="tradeoffs">
+
+| Lựa chọn | Lợi | Hại |
+|---|---|---|
+| Làm trong phiên chính | Đủ ngữ cảnh, không khởi động lại | Ngữ cảnh phình, dễ phải compact |
+| Subagent khám phá | Ngữ cảnh chính sạch | Mất chi tiết không có trong tóm tắt |
+| Nhiều subagent song song | Nhanh cho việc độc lập | Tốn token gấp nhiều lần; xung đột nếu cùng sửa file |
+| Subagent review độc lập | Không thiên kiến của người viết | Phải truyền đủ tiêu chí review |
+| Tool kế thừa toàn bộ | Tiện | Vi phạm least privilege |
+| Model rẻ cho subagent | Giảm chi phí | Chất lượng kém hơn với việc khó |
+
+</Section>
+
+<Section id="code">
+
+<CodeTabs labels={[".claude/agents/log-investigator.md", ".claude/agents/reviewer.md", "Giao việc"]}>
+
+```md
+---
+name: log-investigator
+description: Investigates production logs and traces for an incident. Use proactively when the user asks to find the cause of an error, spike or outage and the logs are large.
+tools: Read, Grep, Glob
+model: haiku
+---
+
+You investigate incidents in exported logs under ./incident/.
+
+Process:
+1. Find the first occurrence of the error and the 5 minutes before it.
+2. Correlate by request_id / trace_id across services.
+3. Distinguish cause from symptoms (timeouts after a deploy are usually symptoms).
+
+Return ONLY this, under 300 words:
+- Hypothesis (one sentence) and confidence (low/medium/high)
+- Evidence: up to 8 bullets, each with file:line and the exact log excerpt
+- What would falsify the hypothesis
+- Open questions you could not answer from the logs
+```
+
+```md
+---
+name: reviewer
+description: Independent code reviewer. Use after a change is implemented, before committing. Reviews the diff against the stated requirements; never edits files.
+tools: Read, Grep, Glob, Bash(git diff:*), Bash(pnpm test:*)
+model: opus
+---
+
+You review a change you did not write. You will receive the requirements and the base ref.
+
+- Read the diff and the surrounding code. Run the affected tests.
+- Check: requirement coverage, error handling, concurrency, security, tests that actually assert behaviour.
+- Do NOT fix anything. Report findings ranked by severity (critical/major/minor) with file:line,
+  a concrete failure scenario for each, and say explicitly if you found nothing significant.
+```
+
+```text
+> Use the log-investigator subagent on ./incident/2026-12-05 to find why payment
+  callbacks failed between 14:02 and 14:20. Context: we deployed api v2.31 at 14:00,
+  which changed the webhook signature library. Return its hypothesis and evidence.
+
+> Use two code-explorer subagents in parallel: one maps how webhooks are verified in
+  apps/api, the other lists every caller of verifySignature in packages/. Then summarise.
+
+> Now that the fix is implemented, use the reviewer subagent. Requirements: callbacks
+  signed with either the old or new key are accepted during the 24h rotation window.
+  Base ref: origin/main.
+```
+
+</CodeTabs>
+
+Điểm reviewer senior sẽ hỏi:
+
+- **Định dạng trả về được quy định** (giả thuyết, bằng chứng file:dòng, giới hạn chữ) → phiên chính nhận dữ liệu dùng được, không phải bản kể lể.
+- **Lời giao việc mang đủ ngữ cảnh** (thời điểm deploy, thay đổi thư viện) vì subagent không thấy lịch sử.
+- **Reviewer không có tool ghi** và nhận yêu cầu gốc, không nhận "ý kiến" của phiên viết code.
+- **Song song chỉ cho việc độc lập, chỉ đọc** — không để hai subagent cùng sửa một file.
+
+</Section>
+
+<Section id="failures">
+
+| Failure mode | Triệu chứng | Phát hiện bằng | Khắc phục |
+|---|---|---|---|
+| Ngữ cảnh chính bị đầy | Compact liên tục, quên quyết định | Theo dõi dung lượng ngữ cảnh | Giao việc đọc nhiều cho subagent |
+| Subagent quá quyền | Review rồi tự sửa, push | Diff/audit | `tools` chỉ đọc |
+| Thiếu ngữ cảnh khi giao | Subagent làm sai hướng | Kết quả lạc đề | Lời giao việc đầy đủ, tiêu chí rõ |
+| Kết quả trả về dài, mơ hồ | Phiên chính lại phải đọc lại | Độ dài kết quả | Định dạng trả về bắt buộc |
+| Lạm dụng subagent | Chậm, tốn token cho việc nhỏ | Chi phí/phiên | Việc nhỏ làm trong phiên chính |
+| Xung đột song song | Hai subagent sửa cùng file | Conflict | Song song chỉ cho việc chỉ đọc hoặc file tách biệt |
+
+</Section>
+
+<Section id="checklist">
+
+- [ ] Mỗi subagent có `description` rõ khi nào dùng?
+- [ ] `tools` liệt kê tường minh, đúng least privilege?
+- [ ] System prompt quy định định dạng kết quả trả về ngắn gọn?
+- [ ] Lời giao việc đủ ngữ cảnh mà subagent không tự có?
+- [ ] Song song chỉ cho việc độc lập, không ghi cùng file?
+
+</Section>
+
+<Section id="examTips">
+
+<Callout kind="warn" title="Bẫy hay gặp">
+
+- "Giữ ngữ cảnh chính sạch khi phải đọc rất nhiều file" → **subagent**.
+- "Review khách quan, không bị ảnh hưởng bởi phiên viết code" → **subagent/phiên độc lập**, chỉ đọc.
+- Subagent **không thấy** hội thoại chính — đáp án giả định "subagent biết những gì đã bàn" là sai.
+
+</Callout>
+
+</Section>
+
+<Section id="quiz">
+
+<Quiz ids={["d3-q-0026", "d3-q-0027", "d3-q-0028", "d3-q-0029", "d3-q-0030"]} />
+
+</Section>

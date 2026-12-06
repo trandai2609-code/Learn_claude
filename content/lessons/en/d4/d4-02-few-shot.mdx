@@ -1,0 +1,206 @@
+---
+id: d4-02-few-shot
+domain: d4
+title: "Few-shot for edge cases"
+summary: "Examples are the fastest way to convey judgment on ambiguous cases that rules struggle to express. Use few, diverse examples drawn from real failures, in the exact output format — and prove with evals that they help rather than hurt."
+minutes: 18
+level: senior
+project: invoice-extract
+sources:
+  - https://docs.claude.com/en/docs/build-with-claude/prompt-engineering/multishot-prompting
+  - https://docs.claude.com/en/docs/build-with-claude/prompt-engineering/claude-prompting-best-practices
+  - https://docs.claude.com/en/docs/build-with-claude/prompt-caching
+reviewedAt: 2026-12-06
+---
+
+<Section id="tldr">
+
+<TLDR>
+
+- Rules say **what**; examples show **how to apply them** on ambiguous cases (credit notes, multi-currency invoices, prices with or without VAT).
+- **3–5 diverse examples** wrapped in `<example>` tags, in the real output format. The model imitates **everything** in examples — including surface features you didn't intend.
+- Draw examples from **real eval failures**, one teaching point per example; add a short explanation for hard cases.
+- Examples live in the stable part of the prompt → **cacheable**. Every change to the example set must re-run the eval.
+
+</TLDR>
+
+</Section>
+
+<Section id="problem">
+
+<ProjectCase>
+
+With explicit criteria in place, InvoiceExtract still fails on three groups:
+
+1. **Credit notes** are extracted with positive amounts → the ledger increases the payable instead of reducing it.
+2. Invoices labelled "Unit price (VAT included)" → the model adds VAT again.
+3. The team added 12 examples, all invoices from the same large vendor → the model started **filling in that vendor's name** on invoices with no vendor name.
+
+</ProjectCase>
+
+</Section>
+
+<Section id="model">
+
+**When to use examples vs rules:**
+
+| Need | Rules | Examples |
+|---|---|---|
+| Exact output format | Schema/structured output | Extra support |
+| Judgment boundaries ("VAT included?") | Hard to state fully | **Most effective** |
+| Hard constraints (total = lines + tax) | Checked in code | Can't replace code |
+| Rare but costly cases (credit notes) | One rule line | One example + an explanation |
+
+**Designing the example set:**
+
+| Principle | Why |
+|---|---|
+| Diverse vendors, layouts, languages | Prevents learning surface features |
+| One clear teaching point per example | Easy to tell which example helps or hurts |
+| "Normal" examples alongside edge cases | Prevents treating everything as an edge case |
+| Fake/anonymized data | No real PII in prompts |
+| Exactly the real output format | The model copies the examples' format |
+| Short explanations on hard cases | The model learns *why* and generalizes better |
+
+</Section>
+
+<Section id="tradeoffs">
+
+| Option | Pros | Cons |
+|---|---|---|
+| Zero-shot + criteria | Short prompt | No guidance on ambiguous cases |
+| 3–5 diverse examples | Clear gains on edge cases | Token cost (reduced by caching) |
+| Dozens of examples | Broad coverage | Token cost, surface-feature learning, hard to maintain |
+| Dynamic examples (chosen per vendor/type) | More relevant | A changing prefix → lost caching; needs retrieval |
+| Fixed examples in the system prompt | Cacheable | Less tailored to each case |
+
+Default: **a small fixed example set** in the cached part; move to dynamic examples only when the eval shows the gain beats the lost caching.
+
+</Section>
+
+<Section id="code">
+
+<CodeTabs labels={["TypeScript", "Python (eval)"]}>
+
+```ts
+import Anthropic from "@anthropic-ai/sdk";
+import { readFileSync } from "node:fs";
+import { zodOutputFormat } from "@anthropic-ai/sdk/helpers/zod";
+import { Invoice } from "./schema"; // the same Zod schema used for real output
+
+const client = new Anthropic({ maxRetries: 3 });
+
+type Shot = { teaches: string; input: string; output: unknown; note?: string };
+
+// Curated, versioned file — every shot is validated against the real output schema at startup
+const shots: Shot[] = JSON.parse(readFileSync("prompts/invoice-shots.v7.json", "utf8"));
+for (const s of shots) Invoice.parse(s.output);
+if (new Set(shots.map((s) => s.teaches)).size !== shots.length) throw new Error("each shot must teach one distinct point");
+
+const examples = shots.map((s, i) => `<example index="${i + 1}">
+<invoice>${s.input}</invoice>
+${s.note ? `<why>${s.note}</why>\n` : ""}<output>${JSON.stringify(s.output)}</output>
+</example>`).join("\n");
+
+const SYSTEM = `You extract supplier invoices into the given JSON schema for accounts payable.
+Rules: amounts are integers in minor units; credit notes have negative totals; if prices already include VAT,
+do not add VAT again; unreadable fields are null. Never fill a field from the examples — they show the method, not data.
+
+<examples>
+${examples}
+</examples>`;
+
+export async function extract(invoiceText: string) {
+  const res = await client.messages.parse({
+    model: "claude-opus-5-5",
+    max_tokens: 8192,
+    system: [{ type: "text", text: SYSTEM, cache_control: { type: "ephemeral" } }], // stable prefix: rules + shots
+    output_config: { format: zodOutputFormat(Invoice) },
+    messages: [{ role: "user", content: `<invoice>\n${invoiceText}\n</invoice>` }],
+  });
+  if (res.stop_reason !== "end_turn" || !res.parsed_output) throw new Error(`extract failed: ${res.stop_reason}`);
+  log.info("extract", { cache_read: res.usage.cache_read_input_tokens, input: res.usage.input_tokens });
+  return res.parsed_output;
+}
+```
+
+```python
+"""Compare shot sets on the labeled eval set before shipping a new version."""
+import json
+from statistics import mean
+
+FIELDS = ["vendor_name", "invoice_number", "currency", "total_minor", "tax_minor", "is_credit_note"]
+
+
+def field_accuracy(predicted: list[dict], gold: list[dict]) -> dict[str, float]:
+    return {f: mean(1.0 if p.get(f) == g.get(f) else 0.0 for p, g in zip(predicted, gold)) for f in FIELDS}
+
+
+def leakage_rate(predicted: list[dict], shots: list[dict]) -> float:
+    """How often a value that only appears in the shots shows up in outputs (copying, not extracting)."""
+    shot_vendors = {s["output"]["vendor_name"] for s in shots}
+    gold_vendors = {p.get("vendor_name") for p in predicted}
+    leaked = [p for p in predicted if p.get("vendor_name") in shot_vendors - gold_vendors]
+    return len(leaked) / max(len(predicted), 1)
+
+
+def compare(run_a: str, run_b: str, gold_path: str) -> None:
+    gold = [json.loads(l) for l in open(gold_path, encoding="utf-8")]
+    for name in (run_a, run_b):
+        pred = [json.loads(l) for l in open(name, encoding="utf-8")]
+        acc = field_accuracy(pred, gold)
+        print(name, {k: round(v, 3) for k, v in acc.items()})
+        # Ship only if no field regresses by more than 1 point and credit notes improve
+```
+
+</CodeTabs>
+
+What a senior reviewer will ask:
+
+- **Every example is validated with the real output schema** — a malformed example teaches the wrong format.
+- **Every example states what it teaches**, with a duplicate check → a deliberate, maintainable set.
+- **An explicit "don't copy data from the examples" instruction** + a leakage rate measured in the eval.
+- **Examples sit in the cached prefix**, are versioned (`v7`) and compared in the eval before changing.
+
+</Section>
+
+<Section id="failures">
+
+| Failure mode | Symptom | Detected by | Mitigation |
+|---|---|---|---|
+| Examples too similar | The model learns surface features | Leakage of example values | Diverse vendors/layouts |
+| Data leaking from examples | Names/numbers copied from examples | `leakage_rate` | Clear instruction + distinctive example data |
+| Malformed examples | Output drifts from the schema | Validate examples at startup | Validate against the real schema |
+| Too many examples | Token cost, latency | Token monitoring | 3–5 examples, one point each |
+| Unverified example changes | Regressions in other fields | Per-field eval | Run the eval before changing versions |
+| Dynamic examples breaking the cache | Higher cost | `cache_read_input_tokens` | Keep examples fixed in the prefix |
+
+</Section>
+
+<Section id="checklist">
+
+- [ ] 3–5 diverse examples, each teaching one point?
+- [ ] Examples in the exact output format, validated against the schema?
+- [ ] "Normal" examples alongside edge cases?
+- [ ] No real PII; an instruction not to copy example data?
+- [ ] Is the example set versioned, cached, and changed only through the eval?
+
+</Section>
+
+<Section id="examTips">
+
+<Callout kind="warn" title="Common traps">
+
+- "The model mishandles ambiguous cases even though the rules are clear" → **few-shot for edge cases**, with explanations.
+- "Outputs copy values from the examples / stick to one vendor's traits" → the examples **lack diversity**.
+- Few-shot **doesn't replace** code checks for hard constraints.
+
+</Callout>
+
+</Section>
+
+<Section id="quiz">
+
+<Quiz ids={["d4-q-0006", "d4-q-0007", "d4-q-0008", "d4-q-0009", "d4-q-0010"]} />
+
+</Section>

@@ -1,0 +1,86 @@
+{
+  "examCode": "CCA-F",
+  "questionCount": 60,
+  "durationMinutes": 120,
+  "scale": { "min": 100, "max": 1000, "pass": 720 },
+  "unlockThreshold": 0.8,
+  "weightsNote": "Weights come from third-party study guides; Anthropic has not published an official public breakdown.",
+  "projects": {
+    "techmart-support": { "en": "TechMart Support Agent", "vi": "TechMart Support Agent" },
+    "researchhub": { "en": "ResearchHub Multi-Agent", "vi": "ResearchHub Multi-Agent" },
+    "devflow-ci": { "en": "DevFlow – Claude Code for a team", "vi": "DevFlow – Claude Code cho team" },
+    "invoice-extract": { "en": "InvoiceExtract", "vi": "InvoiceExtract" }
+  },
+  "domains": [
+    {
+      "id": "d1",
+      "weight": 27,
+      "title": { "en": "Agentic Architecture & Orchestration", "vi": "Kiến trúc Agent & Điều phối" },
+      "lessons": [
+        { "id": "d1-01-agentic-loop", "kind": "lesson", "title": { "en": "Production-grade agentic loop", "vi": "Agentic loop production-grade" } },
+        { "id": "d1-02-workflow-vs-agent", "kind": "lesson", "title": { "en": "Workflow vs agent: the cost of autonomy", "vi": "Workflow vs Agent: cái giá của tự chủ" } },
+        { "id": "d1-03-coordinator-subagent", "kind": "lesson", "title": { "en": "Coordinator–subagent decomposition", "vi": "Phân rã Coordinator–subagent" } },
+        { "id": "d1-04-parallel-fanout", "kind": "lesson", "title": { "en": "Parallel fan-out and partial failure", "vi": "Fan-out song song & lỗi một phần" } },
+        { "id": "d1-05-human-in-the-loop", "kind": "lesson", "title": { "en": "Human-in-the-loop and irreversible actions", "vi": "Human-in-the-loop & hành động không đảo ngược" } },
+        { "id": "d1-06-enforcement", "kind": "lesson", "title": { "en": "Enforce in code, not in prompts", "vi": "Kiểm soát bằng code, không bằng prompt" } },
+        { "id": "d1-07-session-state", "kind": "lesson", "title": { "en": "Session state, resume and fork", "vi": "Session state, resume & fork" } },
+        { "id": "d1-lab", "kind": "lab", "title": { "en": "Design Review: refund agent", "vi": "Design Review: agent hoàn tiền" } }
+      ]
+    },
+    {
+      "id": "d2",
+      "weight": 18,
+      "title": { "en": "Tool Design & MCP Integration", "vi": "Thiết kế Tool & Tích hợp MCP" },
+      "lessons": [
+        { "id": "d2-01-tool-as-api", "kind": "lesson", "title": { "en": "Design tools like public APIs", "vi": "Thiết kế tool như API công khai" } },
+        { "id": "d2-02-tool-errors", "kind": "lesson", "title": { "en": "Tool error contracts", "vi": "Hợp đồng lỗi của tool" } },
+        { "id": "d2-03-tool-distribution", "kind": "lesson", "title": { "en": "Distributing tools across agents", "vi": "Phân bổ tool giữa các agent" } },
+        { "id": "d2-04-mcp", "kind": "lesson", "title": { "en": "MCP servers, scopes and secrets", "vi": "MCP: server, phạm vi & secret" } },
+        { "id": "d2-05-tool-security", "kind": "lesson", "title": { "en": "Tool security and prompt injection", "vi": "Bảo mật tool & prompt injection" } },
+        { "id": "d2-lab", "kind": "lab", "title": { "en": "Design Review: 15 overlapping tools", "vi": "Design Review: 15 tool chồng chéo" } }
+      ]
+    },
+    {
+      "id": "d3",
+      "weight": 20,
+      "title": { "en": "Claude Code Configuration & Workflows", "vi": "Cấu hình & Quy trình Claude Code" },
+      "lessons": [
+        { "id": "d3-01-claude-md", "kind": "lesson", "title": { "en": "CLAUDE.md hierarchy for a monorepo", "vi": "Phân cấp CLAUDE.md cho monorepo" } },
+        { "id": "d3-02-rules-commands-skills", "kind": "lesson", "title": { "en": "Path rules, commands and skills", "vi": "Rules theo path, commands & skills" } },
+        { "id": "d3-03-hooks", "kind": "lesson", "title": { "en": "Hooks as guardrails", "vi": "Hooks làm guardrail" } },
+        { "id": "d3-04-plan-mode-tdd", "kind": "lesson", "title": { "en": "Plan mode and TDD loops", "vi": "Plan mode & vòng lặp TDD" } },
+        { "id": "d3-05-ci-cd", "kind": "lesson", "title": { "en": "Claude Code in CI/CD", "vi": "Claude Code trong CI/CD" } },
+        { "id": "d3-06-subagents", "kind": "lesson", "title": { "en": "Subagents and context isolation", "vi": "Subagent & cô lập ngữ cảnh" } },
+        { "id": "d3-lab", "kind": "lab", "title": { "en": "Design Review: a team setup causing incidents", "vi": "Design Review: setup team gây sự cố" } }
+      ]
+    },
+    {
+      "id": "d4",
+      "weight": 20,
+      "title": { "en": "Prompt Engineering & Structured Output", "vi": "Prompt Engineering & Structured Output" },
+      "lessons": [
+        { "id": "d4-01-explicit-criteria", "kind": "lesson", "title": { "en": "Explicit criteria over vague instructions", "vi": "Tiêu chí tường minh thay vì chỉ dẫn mơ hồ" } },
+        { "id": "d4-02-few-shot", "kind": "lesson", "title": { "en": "Few-shot for edge cases", "vi": "Few-shot cho ca biên" } },
+        { "id": "d4-03-structured-output", "kind": "lesson", "title": { "en": "Structured output with schemas", "vi": "Structured output với schema" } },
+        { "id": "d4-04-validate-retry", "kind": "lesson", "title": { "en": "Validate, retry with feedback", "vi": "Validate → retry có feedback" } },
+        { "id": "d4-05-batches", "kind": "lesson", "title": { "en": "Message Batches in production", "vi": "Message Batches trên production" } },
+        { "id": "d4-06-independent-review", "kind": "lesson", "title": { "en": "Self-review vs independent review", "vi": "Self-review vs review độc lập" } },
+        { "id": "d4-lab", "kind": "lab", "title": { "en": "Design Review: 3% wrong amounts", "vi": "Design Review: sai 3% số tiền" } }
+      ]
+    },
+    {
+      "id": "d5",
+      "weight": 15,
+      "title": { "en": "Context Management & Reliability", "vi": "Quản lý Ngữ cảnh & Độ tin cậy" },
+      "lessons": [
+        { "id": "d5-01-long-context", "kind": "lesson", "title": { "en": "Long conversations and case facts", "vi": "Hội thoại dài & case facts" } },
+        { "id": "d5-02-prompt-caching", "kind": "lesson", "title": { "en": "Prompt caching by design", "vi": "Thiết kế cho prompt caching" } },
+        { "id": "d5-03-escalation", "kind": "lesson", "title": { "en": "Escalation and error propagation", "vi": "Escalation & lan truyền lỗi" } },
+        { "id": "d5-04-provenance", "kind": "lesson", "title": { "en": "Provenance and conflicting sources", "vi": "Provenance & nguồn mâu thuẫn" } },
+        { "id": "d5-05-evals", "kind": "lesson", "title": { "en": "Evals for LLM systems", "vi": "Evals cho hệ thống LLM" } },
+        { "id": "d5-06-observability-cost", "kind": "lesson", "title": { "en": "Observability and cost control", "vi": "Observability & kiểm soát chi phí" } },
+        { "id": "d5-lab", "kind": "lab", "title": { "en": "Design Review: the agent that forgets", "vi": "Design Review: agent hay quên" } }
+      ]
+    }
+  ]
+}

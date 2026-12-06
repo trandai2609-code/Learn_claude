@@ -1,0 +1,186 @@
+{
+  "id": "d2-lab",
+  "domain": "d2",
+  "findings": [
+    {
+      "id": "overlapping-lookups",
+      "kind": "issue",
+      "severity": "major",
+      "title": {
+        "en": "Four overlapping order lookups (get_order, find_order, search_orders, lookup_order_by_email) with one-line descriptions.",
+        "vi": "Bốn tool tra đơn chồng chéo (get_order, find_order, search_orders, lookup_order_by_email) với mô tả một dòng."
+      },
+      "explanation": {
+        "en": "The model chooses tools from names and descriptions. Near-identical tools with vague descriptions cause wrong picks, retries and inconsistent behaviour between turns.",
+        "vi": "Model chọn tool dựa trên tên và mô tả. Các tool gần giống nhau với mô tả mơ hồ dẫn tới chọn sai, gọi lại và hành vi không nhất quán giữa các lượt."
+      },
+      "fix": {
+        "en": "Consolidate into one orders_search tool with explicit, mutually exclusive filters (order_id | email | phone), and write descriptions that state when to use it, limits and what it returns.",
+        "vi": "Gộp thành một tool orders_search với bộ lọc tường minh, loại trừ nhau (order_id | email | phone), và viết mô tả nêu rõ khi nào dùng, giới hạn và dữ liệu trả về."
+      },
+      "lessonRef": "d2-01-tool-as-api"
+    },
+    {
+      "id": "errors-as-success",
+      "kind": "issue",
+      "severity": "major",
+      "title": {
+        "en": "Tools catch every exception and return {\"ok\": false} as a normal result, without is_error, category or next step.",
+        "vi": "Tool bắt mọi exception rồi trả {\"ok\": false} như kết quả bình thường, không có is_error, category hay bước tiếp theo."
+      },
+      "explanation": {
+        "en": "The model can't tell a timeout from \"order not found\" or a permission error, so it retries non-retryable failures or tells the customer the order doesn't exist.",
+        "vi": "Model không phân biệt được timeout với \"không tìm thấy đơn\" hay lỗi quyền, nên nó gọi lại các lỗi không nên thử lại hoặc báo khách rằng đơn không tồn tại."
+      },
+      "fix": {
+        "en": "Return is_error: true with a category (TRANSIENT, NOT_FOUND, PERMISSION, VALIDATION), whether it's retryable and an actionable next step; keep valid empty results as successes.",
+        "vi": "Trả is_error: true kèm category (TRANSIENT, NOT_FOUND, PERMISSION, VALIDATION), có thể thử lại hay không và bước tiếp theo cụ thể; kết quả rỗng hợp lệ vẫn là thành công."
+      },
+      "lessonRef": "d2-02-tool-errors"
+    },
+    {
+      "id": "all-tools-everywhere",
+      "kind": "issue",
+      "severity": "major",
+      "title": {
+        "en": "All 15 tools, including issue_refund and run_sql, are given to the coordinator and every subagent.",
+        "vi": "Cả 15 tool, kể cả issue_refund và run_sql, được giao cho coordinator và mọi subagent."
+      },
+      "explanation": {
+        "en": "The shipping-research subagent only needs read tools. Extra tools increase wrong choices and give a read-only role the power to move money.",
+        "vi": "Subagent tra cứu vận chuyển chỉ cần tool đọc. Tool thừa làm tăng chọn sai và trao cho vai trò chỉ đọc quyền chuyển tiền."
+      },
+      "fix": {
+        "en": "Give each agent a small, role-specific tool set (4–6 tools); keep side-effecting tools with the agent that owns the policy checks.",
+        "vi": "Mỗi agent nhận bộ tool nhỏ theo vai trò (4–6 tool); tool có side effect chỉ nằm ở agent sở hữu bước kiểm tra policy."
+      },
+      "lessonRef": "d2-03-tool-distribution"
+    },
+    {
+      "id": "free-sql",
+      "kind": "issue",
+      "severity": "critical",
+      "title": {
+        "en": "run_sql(query) executes model-written SQL with the read-write service account.",
+        "vi": "run_sql(query) chạy SQL do model viết bằng service account có quyền đọc-ghi."
+      },
+      "explanation": {
+        "en": "Any mistake or injected instruction can update or delete production data. A description saying \"SELECT only\" enforces nothing.",
+        "vi": "Bất kỳ sai sót hay chỉ dẫn bị chèn nào cũng có thể sửa hoặc xoá dữ liệu production. Mô tả ghi \"chỉ SELECT\" không thực thi được gì."
+      },
+      "fix": {
+        "en": "Replace it with narrow, parameterized read tools backed by a read-only role, table/column allowlists, timeouts and row limits.",
+        "vi": "Thay bằng các tool đọc hẹp, có tham số, chạy bằng role chỉ đọc, allowlist bảng/cột, timeout và giới hạn dòng."
+      },
+      "lessonRef": "d2-04-mcp"
+    },
+    {
+      "id": "open-fetch",
+      "kind": "issue",
+      "severity": "critical",
+      "title": {
+        "en": "fetch_url accepts any URL and follows redirects, and the agent reads customer emails in the same context.",
+        "vi": "fetch_url nhận mọi URL và theo redirect, trong khi agent đọc email khách trong cùng ngữ cảnh."
+      },
+      "explanation": {
+        "en": "An injected instruction in an email can make the agent fetch internal endpoints (SSRF) or send customer data to an attacker's URL.",
+        "vi": "Một chỉ dẫn bị chèn trong email có thể khiến agent fetch endpoint nội bộ (SSRF) hoặc gửi dữ liệu khách tới URL của kẻ tấn công."
+      },
+      "fix": {
+        "en": "Enforce an https host allowlist in the tool, refuse redirects and internal address ranges, and separate the email reader from tools with side effects or egress.",
+        "vi": "Thực thi allowlist host https ngay trong tool, từ chối redirect và dải địa chỉ nội bộ, và tách phần đọc email khỏi tool có side effect hoặc egress."
+      },
+      "lessonRef": "d2-05-tool-security"
+    },
+    {
+      "id": "committed-token",
+      "kind": "issue",
+      "severity": "critical",
+      "title": {
+        "en": "The committed .mcp.json contains the Zendesk API token in plain text.",
+        "vi": ".mcp.json được commit chứa API token Zendesk dạng văn bản thường."
+      },
+      "explanation": {
+        "en": "Everyone with repository access, and the git history forever, holds a production credential.",
+        "vi": "Mọi người có quyền vào repo, và lịch sử git mãi mãi, đều nắm credential production."
+      },
+      "fix": {
+        "en": "Revoke the token, use ${ZENDESK_TOKEN} expansion or OAuth for the remote server, and add secret scanning to CI.",
+        "vi": "Thu hồi token, dùng mở rộng ${ZENDESK_TOKEN} hoặc OAuth cho server từ xa, và thêm secret scanning vào CI."
+      },
+      "lessonRef": "d2-04-mcp"
+    },
+    {
+      "id": "forced-tool-choice",
+      "kind": "issue",
+      "severity": "minor",
+      "title": {
+        "en": "The classification step forces tool_choice {type: \"tool\", name: \"classify\"} on claude-opus-5-5.",
+        "vi": "Bước phân loại ép tool_choice {type: \"tool\", name: \"classify\"} trên claude-opus-5-5."
+      },
+      "explanation": {
+        "en": "Forced tool_choice (any or a named tool) is rejected with a 400 on Opus 5.5, so the step fails at runtime.",
+        "vi": "tool_choice bắt buộc (any hoặc một tool cụ thể) bị từ chối với lỗi 400 trên Opus 5.5, nên bước này lỗi khi chạy."
+      },
+      "fix": {
+        "en": "Use output_config.format with a JSON schema for classification, or tool_choice auto with a strict tool; consider a cheaper model for this step.",
+        "vi": "Dùng output_config.format với JSON schema cho phân loại, hoặc tool_choice auto với tool strict; cân nhắc model rẻ hơn cho bước này."
+      },
+      "lessonRef": "d2-01-tool-as-api"
+    },
+    {
+      "id": "strict-schemas",
+      "kind": "distractor",
+      "title": {
+        "en": "Write tools use strict: true with additionalProperties: false and every field listed in required.",
+        "vi": "Tool ghi dùng strict: true với additionalProperties: false và liệt kê mọi trường trong required."
+      },
+      "explanation": {
+        "en": "Strict schemas guarantee inputs match the contract — correct practice for tools with side effects.",
+        "vi": "Schema strict đảm bảo input khớp hợp đồng — đúng chuẩn cho tool có side effect."
+      }
+    },
+    {
+      "id": "namespaced-names",
+      "kind": "distractor",
+      "title": {
+        "en": "Tool names are namespaced by service: orders_*, shipments_*, tickets_*.",
+        "vi": "Tên tool có namespace theo dịch vụ: orders_*, shipments_*, tickets_*."
+      },
+      "explanation": {
+        "en": "Consistent prefixes help the model and humans tell tools apart — a sound convention.",
+        "vi": "Tiền tố nhất quán giúp model và con người phân biệt tool — một quy ước tốt."
+      }
+    },
+    {
+      "id": "paginated-results",
+      "kind": "distractor",
+      "title": {
+        "en": "Search results are capped at 20 items with a next_cursor for more.",
+        "vi": "Kết quả tìm kiếm giới hạn 20 mục, kèm next_cursor để lấy thêm."
+      },
+      "explanation": {
+        "en": "Bounded, paginated results protect the context window — correct design.",
+        "vi": "Kết quả có giới hạn và phân trang giúp bảo vệ context window — thiết kế đúng."
+      }
+    },
+    {
+      "id": "refund-reason-enum",
+      "kind": "distractor",
+      "title": {
+        "en": "issue_refund takes reason as an enum (DAMAGED, LATE, WRONG_ITEM, OTHER) and an idempotency_key.",
+        "vi": "issue_refund nhận reason dạng enum (DAMAGED, LATE, WRONG_ITEM, OTHER) và idempotency_key."
+      },
+      "explanation": {
+        "en": "Enums make inputs reportable and validatable; the idempotency key prevents double refunds on retry.",
+        "vi": "Enum giúp input dễ validate và thống kê; idempotency key chống hoàn tiền hai lần khi gọi lại."
+      }
+    }
+  ],
+  "sources": [
+    "https://docs.claude.com/en/docs/agents-and-tools/tool-use/implement-tool-use",
+    "https://docs.claude.com/en/docs/claude-code/mcp",
+    "https://docs.claude.com/en/docs/test-and-evaluate/strengthen-guardrails/mitigate-jailbreaks"
+  ],
+  "reviewedAt": "2026-12-06"
+}

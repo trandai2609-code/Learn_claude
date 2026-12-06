@@ -1,0 +1,240 @@
+---
+id: d5-06-observability-cost
+domain: d5
+title: "Observability & kiểm soát chi phí"
+summary: "Agent trên production cần trace đủ để debug và chi phí quy được về nguồn. Log mọi lệnh gọi với request ID, model, usage đầy đủ (gồm trường cache), stop reason và các bước tool; áp ngân sách bằng code; và giảm chi phí bằng đúng đòn bẩy — caching, routing, batching, cắt gọn — có đo, không đoán."
+minutes: 20
+level: senior
+project: techmart-support
+sources:
+  - https://docs.claude.com/en/api/messages
+  - https://docs.claude.com/en/docs/about-claude/pricing
+  - https://docs.claude.com/en/api/rate-limits
+  - https://docs.claude.com/en/docs/build-with-claude/batch-processing
+reviewedAt: 2026-12-06
+---
+
+<Section id="tldr">
+
+<TLDR>
+
+- Trace **mọi lệnh gọi model**: request ID, model, `usage` (input, output, `cache_creation_input_tokens`, `cache_read_input_tokens`), độ trễ, `stop_reason`, và các tool call của bước đó — liên kết bằng ID hội thoại/lần chạy.
+- **Quy chi phí** theo tính năng, tenant và hội thoại. "Hoá đơn tăng" không hành động được; "luồng hoàn tiền, tenant X, input token +40% từ bản phát hành" thì được.
+- **Ngân sách bằng code**: `max_tokens`, số lượt agent tối đa, ngân sách token/chi phí mỗi hội thoại, và retry biết rate limit. Xử lý `stop_reason` tường minh (`max_tokens`, `refusal`, `tool_use`, `end_turn`).
+- Đòn bẩy chi phí theo thứ tự: **caching** (prefix ổn định), **cắt gọn** ngữ cảnh và output tool, **routing** bước dễ sang model nhỏ hơn, **Batches** cho việc offline (giảm 50%) — mỗi đòn bẩy được kiểm chứng bằng eval.
+
+</TLDR>
+
+</Section>
+
+<Section id="problem">
+
+<ProjectCase>
+
+Chi phí agent hỗ trợ TechMart tăng gấp đôi trong một tháng, và một sự cố không chẩn đoán được:
+
+1. Log chỉ chứa văn bản trả lời cuối — **không request ID, không usage, không stop reason**.
+2. Một hội thoại lặp 140 lần gọi tool (gọi lại `get_order` cùng ID) và đốt chi phí bằng 3.000 cuộc chat bình thường.
+3. Câu trả lời đôi khi bị cắt giữa câu: `stop_reason: "max_tokens"` không bao giờ được kiểm tra.
+4. Mọi bước — kể cả "phân loại ngôn ngữ tin nhắn" — đều chạy trên model lớn nhất.
+
+</ProjectCase>
+
+</Section>
+
+<Section id="model">
+
+**Một span trace ghi gì:**
+
+| Trường | Vì sao |
+|---|---|
+| `conversation_id`, `turn`, `step` | Dựng lại vòng lặp agent |
+| `request_id` | Đối chiếu với log phía nhà cung cấp và hỗ trợ |
+| `model` | Chi phí và chất lượng theo model |
+| `usage.*` gồm trường cache | Chi phí thật; sức khoẻ cache |
+| `latency_ms`, `ttft_ms` | Hiệu năng |
+| `stop_reason` | Bị cắt, từ chối, vòng lặp tool |
+| Tên tool, hash input, kích thước kết quả, lỗi | Phát hiện vòng lặp và kết quả phình to |
+| `feature`, `tenant` | Quy chi phí |
+
+<Flow
+  steps={[
+    { title: "Gắn instrument", sub: "span mỗi lệnh gọi và bước tool" },
+    { title: "Quy nguồn", sub: "tính năng · tenant · hội thoại", accent: true },
+    { title: "Ngân sách", sub: "lượt, token, chi phí — bằng code", accent: true },
+    { title: "Cảnh báo", sub: "bất thường, vòng lặp, tỷ lệ cache" },
+    { title: "Tối ưu", sub: "đòn bẩy có đo + eval" },
+  ]}
+  caption="Không kiểm soát được thứ không quy được nguồn"
+/>
+
+**Đòn bẩy chi phí:**
+
+| Đòn bẩy | Khi nào | Cần chú ý |
+|---|---|---|
+| Prompt caching | Prefix ổn định lớn, gọi lặp lại | Kẻ phá cache âm thầm (D5-02) |
+| Cắt gọn ngữ cảnh/kết quả tool | Lịch sử và payload phình to | Cắt mất trường thực sự cần |
+| Routing model | Bước dễ (phân loại, trích xuất) | Chất lượng từng bước được route, theo eval |
+| Batches | Việc không tương tác | Độ trễ tới 24 giờ; khớp theo `custom_id` |
+| `max_tokens` và giới hạn lượt | Luôn luôn | Bị cắt — kiểm tra `stop_reason` |
+
+</Section>
+
+<Section id="tradeoffs">
+
+| Lựa chọn | Ưu | Nhược |
+|---|---|---|
+| Chỉ log câu trả lời cuối | Rẻ, đơn giản | Không debug được, không quy chi phí |
+| Log toàn bộ prompt/response | Debug tối đa | Rủi ro PII, chi phí lưu trữ → che, lấy mẫu, giới hạn lưu |
+| Span có cấu trúc + payload lấy mẫu | Cân bằng | Công gắn instrument |
+| Một model lớn cho mọi việc | Đơn giản, chất lượng cao | Trả quá nhiều cho bước dễ |
+| Routing theo bước | Tiết kiệm lớn | Logic routing, eval từng bước |
+| Ngân sách cứng mỗi hội thoại | Chặn vòng lặp mất kiểm soát | Một số ca dài hợp lệ cần escalate |
+
+</Section>
+
+<Section id="code">
+
+<CodeTabs labels={["TypeScript", "Python"]}>
+
+```ts
+import Anthropic from "@anthropic-ai/sdk";
+
+const client = new Anthropic({ maxRetries: 4 }); // SDK retries 429/5xx with backoff and respects retry-after
+
+const BUDGET = { maxTurns: 25, maxInputTokens: 400_000, maxSameToolCalls: 3 };
+
+export async function tracedCall(ctx: { conversationId: string; turn: number; step: string; feature: string; tenant: string },
+                                 params: Anthropic.MessageCreateParamsNonStreaming) {
+  const t0 = performance.now();
+  try {
+    const res = await client.messages.create(params);
+    const u = res.usage;
+    tracer.span("llm.call", {
+      ...ctx,
+      request_id: res._request_id,
+      model: res.model,
+      input_tokens: u.input_tokens,
+      output_tokens: u.output_tokens,
+      cache_write_tokens: u.cache_creation_input_tokens ?? 0,
+      cache_read_tokens: u.cache_read_input_tokens ?? 0,
+      stop_reason: res.stop_reason,
+      latency_ms: Math.round(performance.now() - t0),
+      tools: res.content.filter((b) => b.type === "tool_use").map((b) => b.name),
+    });
+    return res;
+  } catch (err) {
+    tracer.span("llm.error", {
+      ...ctx,
+      status: err instanceof Anthropic.APIError ? err.status : undefined,
+      request_id: err instanceof Anthropic.APIError ? err.requestID : undefined,
+      latency_ms: Math.round(performance.now() - t0),
+    });
+    throw err;
+  }
+}
+
+// Agent loop guard: budgets and loop detection enforced in code, not in the prompt
+export function checkBudget(state: { turns: number; inputTokens: number; toolCalls: Map<string, number> },
+                            res: Anthropic.Message): "continue" | "escalate" {
+  state.turns++;
+  state.inputTokens += res.usage.input_tokens + (res.usage.cache_read_input_tokens ?? 0) + (res.usage.cache_creation_input_tokens ?? 0);
+  for (const b of res.content) {
+    if (b.type !== "tool_use") continue;
+    const key = `${b.name}:${stableHash(b.input)}`; // same tool + same input = possible loop
+    const n = (state.toolCalls.get(key) ?? 0) + 1;
+    state.toolCalls.set(key, n);
+    if (n > BUDGET.maxSameToolCalls) return "escalate";
+  }
+  if (state.turns > BUDGET.maxTurns || state.inputTokens > BUDGET.maxInputTokens) return "escalate";
+  return "continue";
+}
+```
+
+```python
+import anthropic
+
+client = anthropic.Anthropic(max_retries=4)
+
+
+def handle_stop_reason(msg: anthropic.types.Message, log) -> str:
+    """Never treat every response as a complete answer."""
+    match msg.stop_reason:
+        case "end_turn" | "stop_sequence":
+            return "done"
+        case "tool_use":
+            return "run_tools"
+        case "max_tokens":
+            log.warning("truncated", extra={"request_id": msg._request_id, "output_tokens": msg.usage.output_tokens})
+            return "truncated"      # raise max_tokens, continue, or shorten the task — never ship half an answer
+        case "refusal":
+            log.info("refusal", extra={"request_id": msg._request_id})
+            return "escalate"
+        case _:
+            log.warning("unexpected_stop", extra={"stop_reason": msg.stop_reason})
+            return "escalate"
+
+
+ROUTES = {
+    "detect_language": "claude-haiku-5-5",   # cheap, simple, validated on the eval
+    "classify_intent": "claude-haiku-5-5",
+    "resolve_case": "claude-opus-5-5",       # multi-step reasoning with tools
+}
+
+
+def route(step: str) -> str:
+    # Unknown steps go to the strongest model; routing changes must pass the per-step eval
+    return ROUTES.get(step, "claude-opus-5-5")
+```
+
+</CodeTabs>
+
+Điểm reviewer senior sẽ hỏi:
+
+- **Mọi lệnh gọi phát một span** với request ID, usage đầy đủ gồm trường cache, stop reason và tag quy nguồn.
+- **Ngân sách và phát hiện vòng lặp áp bằng code**; vượt ngưỡng thì escalate thay vì lặng lẽ chạy tiếp.
+- **`stop_reason` được xử lý tường minh**, nên câu trả lời bị cắt hay bị từ chối không tới khách như thể đã hoàn chỉnh.
+- **Routing theo bước và được kiểm chứng bằng eval**; log payload được che và lấy mẫu.
+
+</Section>
+
+<Section id="failures">
+
+| Failure mode | Triệu chứng | Phát hiện bằng | Khắc phục |
+|---|---|---|---|
+| Không request ID hay usage | Không chẩn đoán được sự cố | — | Span mỗi lệnh gọi kèm ID và usage |
+| Vòng lặp tool mất kiểm soát | Một hội thoại tốn bằng hàng nghìn | Bộ đếm cùng tool + input | Phát hiện vòng lặp, ngân sách, escalate |
+| Không kiểm tra `max_tokens` | Câu trả lời bị cắt | Metric `stop_reason` | Xử lý tường minh |
+| Model lớn nhất cho mọi bước | Chi phí cao cho việc dễ | Chi phí theo bước | Routing được eval kiểm chứng |
+| Chi phí không quy nguồn | "Hoá đơn tăng" | — | Tag tính năng/tenant |
+| Log PII thô | Rủi ro tuân thủ | Audit log | Che, lấy mẫu, giới hạn lưu trữ |
+
+</Section>
+
+<Section id="checklist">
+
+- [ ] Mọi lệnh gọi log request ID, model, usage đầy đủ (gồm cache), độ trễ, stop reason?
+- [ ] Chi phí quy theo tính năng, tenant và hội thoại?
+- [ ] Ngân sách lượt/token và phát hiện vòng lặp áp bằng code?
+- [ ] Mọi `stop_reason` được xử lý tường minh?
+- [ ] Tối ưu chi phí (caching, routing, batching, cắt gọn) được kiểm chứng bằng eval?
+
+</Section>
+
+<Section id="examTips">
+
+<Callout kind="warn" title="Bẫy hay gặp">
+
+- "Chi phí tăng gấp đôi, không rõ nguyên nhân" → trước tiên **gắn instrument và quy nguồn** (usage theo tính năng/tenant, trường cache), rồi mới tối ưu.
+- Vòng lặp agent mất kiểm soát được chặn bằng **ngân sách và phát hiện vòng lặp trong code**, không bằng prompt "đừng lặp tool".
+- Model rẻ hơn cho bước dễ là hợp lý — **chỉ sau khi eval từng bước** xác nhận chất lượng.
+
+</Callout>
+
+</Section>
+
+<Section id="quiz">
+
+<Quiz ids={["d5-q-0026", "d5-q-0027", "d5-q-0028", "d5-q-0029", "d5-q-0030"]} />
+
+</Section>

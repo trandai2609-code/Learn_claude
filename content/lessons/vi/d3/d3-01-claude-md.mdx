@@ -1,0 +1,195 @@
+---
+id: d3-01-claude-md
+domain: d3
+title: "Phân cấp CLAUDE.md cho monorepo"
+summary: "CLAUDE.md là bộ nhớ dự án được nạp vào mọi phiên. Đặt đúng tầng (managed, user, project, thư mục con), giữ ngắn và có thể kiểm chứng, tách chi tiết ra import và rules để không đốt context."
+minutes: 18
+level: senior
+project: devflow-ci
+sources:
+  - https://docs.claude.com/en/docs/claude-code/memory
+  - https://docs.claude.com/en/docs/claude-code/best-practices
+  - https://docs.claude.com/en/docs/claude-code/settings
+reviewedAt: 2026-12-06
+---
+
+<Section id="tldr">
+
+<TLDR>
+
+- CLAUDE.md được nạp **tự động vào đầu mỗi phiên** — mỗi dòng tốn context ở mọi phiên, nên chỉ ghi điều Claude **không tự suy ra được** từ code.
+- Tầng: **managed policy** (toàn công ty) → **user** `~/.claude/CLAUDE.md` (cá nhân, mọi dự án) → **project** `./CLAUDE.md` (commit, cả team) → **thư mục con** (nạp khi Claude làm việc với file trong thư mục đó).
+- Chi tiết dài → `@import` hoặc `.claude/rules/` có `paths`; quy trình nhiều bước → skill.
+- CLAUDE.md là **hướng dẫn**, không phải cơ chế bắt buộc: thứ gì "không bao giờ được xảy ra" phải là permission hoặc hook.
+
+</TLDR>
+
+</Section>
+
+<Section id="problem">
+
+<ProjectCase>
+
+Monorepo DevFlow (`apps/web`, `apps/api`, `packages/payments`) có một `CLAUDE.md` gốc 1.900 dòng do 40 người cùng sửa:
+
+1. Lệnh test ghi `npm test` nhưng repo đã chuyển sang `pnpm turbo test` từ 3 tháng trước → Claude chạy lệnh sai rồi tự "sửa" package.json.
+2. Quy ước React của `apps/web` được nạp cả khi làm việc ở `apps/api` (Go) → tốn ~12k token mỗi phiên, Claude thỉnh thoảng áp quy ước React vào Go.
+3. Một người thêm "luôn trả lời bằng tiếng Đức" vào file chung.
+4. Dòng "KHÔNG BAO GIỜ sửa migration đã chạy" vẫn bị vi phạm hai lần.
+
+</ProjectCase>
+
+</Section>
+
+<Section id="model">
+
+**Các tầng bộ nhớ và ai sở hữu:**
+
+| Tầng | Vị trí | Chia sẻ | Nội dung phù hợp |
+|---|---|---|---|
+| Managed policy | Đường dẫn hệ thống do IT triển khai | Toàn tổ chức | Chuẩn bảo mật, compliance |
+| User | `~/.claude/CLAUDE.md` | Chỉ bạn, mọi dự án | Sở thích cá nhân (ngôn ngữ trả lời, phong cách) |
+| Project | `./CLAUDE.md` hoặc `./.claude/CLAUDE.md` | Team qua git | Lệnh build/test, kiến trúc, quy ước toàn repo |
+| Thư mục con | `apps/api/CLAUDE.md` | Team qua git | Quy ước riêng của package — nạp khi Claude đọc file trong thư mục đó |
+| Rules | `.claude/rules/*.md` (có thể kèm `paths`) | Team qua git | Quy tắc theo loại file/thư mục |
+
+Claude Code đọc CLAUDE.md từ thư mục làm việc **đi ngược lên gốc** khi khởi động; file ở thư mục con chỉ được nạp khi cần. `@path/to/file` import nội dung file khác (kể cả từ thư mục home cho ghi chú cá nhân không commit).
+
+**Viết gì vào CLAUDE.md** — phép thử: *"Nếu xoá dòng này, Claude có làm sai không?"* Nếu không → xoá.
+
+| Nên có | Không nên có |
+|---|---|
+| Lệnh build/test/lint chính xác | Giải thích ngôn ngữ/framework Claude đã biết |
+| Quy ước khác mặc định ("dùng `Result` thay vì throw") | Mô tả từng file (Claude tự đọc được) |
+| Bẫy của repo ("migration trong `db/` là bất biến") | Hướng dẫn dài cho một tác vụ hiếm → skill |
+| Nơi tìm tài liệu sâu (`@docs/architecture.md`) | Sở thích cá nhân trong file chung |
+
+</Section>
+
+<Section id="tradeoffs">
+
+| Lựa chọn | Lợi | Hại | Dùng khi |
+|---|---|---|---|
+| Mọi thứ trong CLAUDE.md gốc | Một chỗ, dễ tìm | Tốn context mọi phiên, chỉ dẫn bị "chìm" | Repo nhỏ |
+| CLAUDE.md theo thư mục con | Chỉ nạp khi cần | Rải rác, khó review tổng thể | Monorepo nhiều stack |
+| `.claude/rules/` có `paths` | Áp theo glob (vd `**/*.sql`) | Thêm một cơ chế phải học | Quy tắc theo loại file |
+| `@import` | Giữ CLAUDE.md ngắn, tái dùng tài liệu có sẵn | File import vẫn được nạp — không miễn phí | Tài liệu đã tồn tại |
+| Skill | Chỉ nạp khi liên quan | Claude có thể không gọi | Quy trình nhiều bước, ít dùng |
+| Hook / permission | **Chắc chắn** thực thi | Phải viết và bảo trì | Quy tắc "không bao giờ" |
+
+</Section>
+
+<Section id="code">
+
+<CodeTabs labels={["CLAUDE.md", "apps/api/CLAUDE.md", "CI check"]}>
+
+```md
+# DevFlow monorepo
+
+## Commands (pnpm + turbo — never npm/yarn)
+- Install: `pnpm install --frozen-lockfile`
+- Test one package: `pnpm turbo test --filter=@devflow/api`
+- Typecheck all: `pnpm turbo typecheck`
+- Before you say a task is done: run the package's tests and typecheck.
+
+## Architecture
+- apps/web (Next.js), apps/api (Go), packages/payments (TS, shared).
+- Deep dive: @docs/architecture.md
+
+## Repo rules
+- `db/migrations/*` already applied are immutable — create a new migration instead.
+- Money is integer minor units (`amount_vnd: int`), never floats.
+- Personal preferences go in ~/.claude/CLAUDE.md, not here.
+```
+
+```md
+# apps/api (Go)
+
+- Run tests: `go test ./... -race` from apps/api.
+- Errors: wrap with `fmt.Errorf("op: %w", err)`; never panic in handlers.
+- HTTP handlers live in internal/http; business logic in internal/core (no net/http imports there).
+```
+
+```ts
+// scripts/check-claude-md.ts — runs in CI on every PR that touches CLAUDE.md files
+import { readFileSync, existsSync } from "node:fs";
+import { globSync } from "glob";
+
+const MAX_LINES = { "CLAUDE.md": 120, nested: 60 };
+const pkgScripts = new Set(Object.keys(JSON.parse(readFileSync("package.json", "utf8")).scripts ?? {}));
+const errors: string[] = [];
+
+for (const file of globSync("**/CLAUDE.md", { ignore: ["**/node_modules/**"] })) {
+  const text = readFileSync(file, "utf8");
+  const lines = text.split("\n").length;
+  const limit = file === "CLAUDE.md" ? MAX_LINES["CLAUDE.md"] : MAX_LINES.nested;
+  if (lines > limit) errors.push(`${file}: ${lines} lines (limit ${limit}) — move details to @imports, rules or skills`);
+
+  // Every `pnpm <script>` mentioned must exist, so stale commands fail CI instead of misleading Claude
+  for (const [, script] of text.matchAll(/`pnpm (?:run )?([\w:-]+)/g)) {
+    if (!["install", "turbo", "dlx", "exec"].includes(script) && !pkgScripts.has(script)) {
+      errors.push(`${file}: references missing script "pnpm ${script}"`);
+    }
+  }
+  // Every @import must resolve
+  for (const [, path] of text.matchAll(/(?:^|\s)@([\w./-]+\.md)/g)) {
+    if (!existsSync(path)) errors.push(`${file}: import @${path} not found`);
+  }
+}
+
+if (errors.length) {
+  console.error(errors.join("\n"));
+  process.exit(1);
+}
+console.log("CLAUDE.md checks passed");
+```
+
+</CodeTabs>
+
+Điểm reviewer senior sẽ hỏi:
+
+- **CLAUDE.md được review như code**: CI kiểm tra độ dài, lệnh còn tồn tại, import còn hợp lệ — tài liệu sai còn tệ hơn không có.
+- **Quy tắc bất biến (migration) có thêm hook/permission chặn**, CLAUDE.md chỉ giải thích *vì sao*.
+- **Quy ước theo stack** nằm ở thư mục con, không nạp vào mọi phiên.
+
+</Section>
+
+<Section id="failures">
+
+| Failure mode | Triệu chứng | Phát hiện bằng | Khắc phục |
+|---|---|---|---|
+| Lệnh lỗi thời | Claude chạy lệnh sai rồi "sửa" cấu hình | CI kiểm tra lệnh trong CLAUDE.md | Kiểm tra tự động, chủ sở hữu file rõ ràng |
+| CLAUDE.md phình to | Chỉ dẫn quan trọng bị bỏ qua, tốn token | Đếm dòng/token, quan sát hành vi | Cắt bớt, chuyển sang import/rules/skill |
+| Quy ước sai ngữ cảnh | Áp quy ước React vào Go | Review PR | CLAUDE.md theo thư mục con hoặc rules có `paths` |
+| Sở thích cá nhân trong file chung | Hành vi lạ cho cả team | Review PR | `~/.claude/CLAUDE.md` |
+| Dựa vào CLAUDE.md cho quy tắc cứng | Quy tắc "KHÔNG BAO GIỜ" vẫn bị vi phạm | Audit | Permission deny hoặc PreToolUse hook |
+
+</Section>
+
+<Section id="checklist">
+
+- [ ] CLAUDE.md gốc ngắn (khoảng dưới 150 dòng), mỗi dòng qua phép thử "xoá thì Claude có sai không"?
+- [ ] Quy ước riêng của từng package nằm ở thư mục con hoặc rules có `paths`?
+- [ ] Lệnh trong CLAUDE.md được CI kiểm tra?
+- [ ] Không có sở thích cá nhân trong file commit?
+- [ ] Quy tắc "không bao giờ" có permission/hook đi kèm?
+
+</Section>
+
+<Section id="examTips">
+
+<Callout kind="warn" title="Bẫy hay gặp">
+
+- "Chia sẻ quy ước cho cả team" → **project CLAUDE.md** (commit). "Chỉ cho tôi, mọi dự án" → **`~/.claude/CLAUDE.md`**.
+- "Quy ước chỉ cho một thư mục/loại file" → **CLAUDE.md thư mục con** hoặc **`.claude/rules/` với `paths`**, không phải nhét vào file gốc.
+- Đáp án "viết IN HOA trong CLAUDE.md" cho quy tắc bắt buộc là sai — tìm **hook / permission**.
+
+</Callout>
+
+</Section>
+
+<Section id="quiz">
+
+<Quiz ids={["d3-q-0001", "d3-q-0002", "d3-q-0003", "d3-q-0004", "d3-q-0005"]} />
+
+</Section>

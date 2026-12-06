@@ -1,0 +1,352 @@
+[
+  {
+    "id": "d2-q-0016",
+    "domain": "d2",
+    "difficulty": 1,
+    "type": "single",
+    "scenario": {
+      "en": "DevFlow wants every engineer who clones the repo to get the same Jira and staging-db MCP servers in Claude Code.",
+      "vi": "DevFlow muốn mọi kỹ sư clone repo đều có cùng MCP server Jira và staging-db trong Claude Code."
+    },
+    "stem": {
+      "en": "Where should the configuration live?",
+      "vi": "Cấu hình nên nằm ở đâu?"
+    },
+    "options": [
+      {
+        "id": "A",
+        "text": {
+          "en": "In each engineer's user scope.",
+          "vi": "Trong user scope của từng kỹ sư."
+        }
+      },
+      {
+        "id": "B",
+        "text": {
+          "en": "In each engineer's local scope.",
+          "vi": "Trong local scope của từng kỹ sư."
+        }
+      },
+      {
+        "id": "C",
+        "text": {
+          "en": "In CLAUDE.md as instructions for installing them.",
+          "vi": "Trong CLAUDE.md dưới dạng hướng dẫn cài đặt."
+        }
+      },
+      {
+        "id": "D",
+        "text": {
+          "en": "In a committed .mcp.json at the repository root (project scope).",
+          "vi": "Trong .mcp.json được commit ở gốc repo (project scope)."
+        }
+      }
+    ],
+    "correct": [
+      "D"
+    ],
+    "explanation": {
+      "A": {
+        "en": "User scope is personal and not shared through the repo.",
+        "vi": "User scope là cá nhân và không chia sẻ qua repo."
+      },
+      "B": {
+        "en": "Local scope is personal to one machine and project.",
+        "vi": "Local scope chỉ riêng một máy và một dự án."
+      },
+      "C": {
+        "en": "Manual setup drifts; configuration should be declarative and shared.",
+        "vi": "Cài thủ công sẽ lệch nhau; cấu hình nên khai báo và chia sẻ."
+      },
+      "D": {
+        "en": "Project scope is shared via version control, so everyone gets identical server names and settings.",
+        "vi": "Project scope được chia sẻ qua version control, nên ai cũng có cùng tên server và thiết lập."
+      }
+    },
+    "lessonRef": "d2-04-mcp",
+    "sources": [
+      "https://docs.claude.com/en/docs/claude-code/mcp"
+    ],
+    "reviewedAt": "2026-12-06"
+  },
+  {
+    "id": "d2-q-0017",
+    "domain": "d2",
+    "difficulty": 2,
+    "type": "single",
+    "scenario": {
+      "en": "The shared .mcp.json needs a database connection string that contains a password.",
+      "vi": "File .mcp.json dùng chung cần chuỗi kết nối database có chứa mật khẩu."
+    },
+    "stem": {
+      "en": "How should the secret be supplied?",
+      "vi": "Secret nên được cung cấp thế nào?"
+    },
+    "options": [
+      {
+        "id": "A",
+        "text": {
+          "en": "Reference an environment variable (e.g. ${STAGING_DB_URL}) that each machine or CI sets.",
+          "vi": "Tham chiếu biến môi trường (vd ${STAGING_DB_URL}) do từng máy hoặc CI thiết lập."
+        }
+      },
+      {
+        "id": "B",
+        "text": {
+          "en": "Commit it, since the repo is private.",
+          "vi": "Commit luôn vì repo là private."
+        }
+      },
+      {
+        "id": "C",
+        "text": {
+          "en": "Base64-encode it in the file.",
+          "vi": "Mã hoá base64 trong file."
+        }
+      },
+      {
+        "id": "D",
+        "text": {
+          "en": "Put it in CLAUDE.md so Claude can pass it to the server.",
+          "vi": "Đặt trong CLAUDE.md để Claude truyền cho server."
+        }
+      }
+    ],
+    "correct": [
+      "A"
+    ],
+    "explanation": {
+      "A": {
+        "en": "Environment variable expansion keeps secrets out of version control.",
+        "vi": "Mở rộng biến môi trường giữ secret ngoài version control."
+      },
+      "B": {
+        "en": "Private repos still leak through forks, logs and broad access.",
+        "vi": "Repo private vẫn rò qua fork, log và quyền truy cập rộng."
+      },
+      "C": {
+        "en": "Encoding is not encryption.",
+        "vi": "Mã hoá base64 không phải là mã hoá bảo mật."
+      },
+      "D": {
+        "en": "Puts the secret into model context and the repo.",
+        "vi": "Đưa secret vào ngữ cảnh model và vào repo."
+      }
+    },
+    "lessonRef": "d2-04-mcp",
+    "sources": [
+      "https://docs.claude.com/en/docs/claude-code/mcp"
+    ],
+    "reviewedAt": "2026-12-06"
+  },
+  {
+    "id": "d2-q-0018",
+    "domain": "d2",
+    "difficulty": 2,
+    "type": "single",
+    "scenario": {
+      "en": "An MCP server exposes get_schema(), returning a 300-table schema (40,000 tokens). The model calls it at the start of nearly every session.",
+      "vi": "Một MCP server expose get_schema(), trả schema 300 bảng (40.000 token). Model gọi nó ở đầu gần như mọi phiên."
+    },
+    "stem": {
+      "en": "What is the better design?",
+      "vi": "Thiết kế tốt hơn là gì?"
+    },
+    "options": [
+      {
+        "id": "A",
+        "text": {
+          "en": "Paste the whole schema into CLAUDE.md.",
+          "vi": "Dán toàn bộ schema vào CLAUDE.md."
+        }
+      },
+      {
+        "id": "B",
+        "text": {
+          "en": "Expose per-table schemas as MCP resources the user or agent loads selectively.",
+          "vi": "Expose schema từng bảng dưới dạng MCP resource để người dùng hoặc agent nạp có chọn lọc."
+        }
+      },
+      {
+        "id": "C",
+        "text": {
+          "en": "Keep the tool but tell the model to call it only once.",
+          "vi": "Giữ tool nhưng dặn model chỉ gọi một lần."
+        }
+      },
+      {
+        "id": "D",
+        "text": {
+          "en": "Compress the schema output.",
+          "vi": "Nén output schema."
+        }
+      }
+    ],
+    "correct": [
+      "B"
+    ],
+    "explanation": {
+      "A": {
+        "en": "Loads 40,000 tokens into every session regardless of need.",
+        "vi": "Nạp 40.000 token vào mọi phiên dù có cần hay không."
+      },
+      "B": {
+        "en": "Read-only reference data fits resources, loaded only when and where needed.",
+        "vi": "Dữ liệu tham chiếu chỉ đọc hợp với resource, chỉ nạp khi và ở đâu cần."
+      },
+      "C": {
+        "en": "Still loads the whole schema; instructions don't make it selective.",
+        "vi": "Vẫn nạp cả schema; chỉ dẫn không làm nó có chọn lọc."
+      },
+      "D": {
+        "en": "Saves some tokens but keeps the all-or-nothing design.",
+        "vi": "Tiết kiệm chút token nhưng giữ thiết kế tất-cả-hoặc-không."
+      }
+    },
+    "lessonRef": "d2-04-mcp",
+    "sources": [
+      "https://modelcontextprotocol.io/docs/getting-started/intro"
+    ],
+    "reviewedAt": "2026-12-06"
+  },
+  {
+    "id": "d2-q-0019",
+    "domain": "d2",
+    "difficulty": 2,
+    "type": "single",
+    "scenario": {
+      "en": "An internal MCP tool run_sql(query) can read and write every table. Claude ran a DELETE on staging while \"cleaning test data\".",
+      "vi": "Tool MCP nội bộ run_sql(query) đọc và ghi được mọi bảng. Claude đã chạy DELETE trên staging khi \"dọn dữ liệu test\"."
+    },
+    "stem": {
+      "en": "Which change best prevents a repeat?",
+      "vi": "Thay đổi nào ngăn tái diễn tốt nhất?"
+    },
+    "options": [
+      {
+        "id": "A",
+        "text": {
+          "en": "Add \"never write data\" to the tool description.",
+          "vi": "Thêm \"không bao giờ ghi dữ liệu\" vào mô tả tool."
+        }
+      },
+      {
+        "id": "B",
+        "text": {
+          "en": "Reject queries containing the word DELETE.",
+          "vi": "Từ chối truy vấn chứa từ DELETE."
+        }
+      },
+      {
+        "id": "C",
+        "text": {
+          "en": "Replace it with a narrow read-only tool: table allowlist, row limit, timeout, read-only DB role and transaction.",
+          "vi": "Thay bằng tool hẹp chỉ đọc: allowlist bảng, giới hạn dòng, timeout, role DB và transaction chỉ đọc."
+        }
+      },
+      {
+        "id": "D",
+        "text": {
+          "en": "Ask Claude to confirm before running SQL.",
+          "vi": "Yêu cầu Claude xác nhận trước khi chạy SQL."
+        }
+      }
+    ],
+    "correct": [
+      "C"
+    ],
+    "explanation": {
+      "A": {
+        "en": "A description is guidance, not enforcement.",
+        "vi": "Mô tả là hướng dẫn, không phải kiểm soát."
+      },
+      "B": {
+        "en": "String filters are easy to bypass (UPDATE, TRUNCATE, casing).",
+        "vi": "Lọc chuỗi dễ bị lách (UPDATE, TRUNCATE, chữ hoa thường)."
+      },
+      "C": {
+        "en": "Least privilege enforced by the database makes destructive actions impossible.",
+        "vi": "Least privilege do database thực thi khiến hành động phá huỷ không thể xảy ra."
+      },
+      "D": {
+        "en": "Still relies on the model; the capability remains.",
+        "vi": "Vẫn dựa vào model; năng lực đó vẫn còn."
+      }
+    },
+    "lessonRef": "d2-04-mcp",
+    "sources": [
+      "https://docs.claude.com/en/docs/claude-code/mcp"
+    ],
+    "reviewedAt": "2026-12-06"
+  },
+  {
+    "id": "d2-q-0020",
+    "domain": "d2",
+    "difficulty": 2,
+    "type": "single",
+    "scenario": {
+      "en": "Half the team registered the Jira server as \"jira\" and half as \"jira-cloud\". CLAUDE.md instructions and permission rules referencing mcp__jira__ tools only work for some people.",
+      "vi": "Một nửa team đăng ký server Jira tên \"jira\", nửa kia tên \"jira-cloud\". Hướng dẫn trong CLAUDE.md và permission rules tham chiếu tool mcp__jira__ chỉ đúng với một số người."
+    },
+    "stem": {
+      "en": "What is the root-cause fix?",
+      "vi": "Cách sửa tận gốc là gì?"
+    },
+    "options": [
+      {
+        "id": "A",
+        "text": {
+          "en": "Duplicate every rule for both names.",
+          "vi": "Nhân đôi mọi rule cho cả hai tên."
+        }
+      },
+      {
+        "id": "B",
+        "text": {
+          "en": "Tell Claude in CLAUDE.md that both names mean the same thing.",
+          "vi": "Ghi trong CLAUDE.md rằng hai tên là một."
+        }
+      },
+      {
+        "id": "C",
+        "text": {
+          "en": "Define the server once in the project's .mcp.json so names are identical for everyone.",
+          "vi": "Định nghĩa server một lần trong .mcp.json của dự án để tên giống nhau với mọi người."
+        }
+      },
+      {
+        "id": "D",
+        "text": {
+          "en": "Ask everyone to rename it manually.",
+          "vi": "Yêu cầu mọi người tự đổi tên."
+        }
+      }
+    ],
+    "correct": [
+      "C"
+    ],
+    "explanation": {
+      "A": {
+        "en": "Treats the symptom and grows with each variant.",
+        "vi": "Chữa triệu chứng và phình theo mỗi biến thể."
+      },
+      "B": {
+        "en": "Permission rules and hooks match names deterministically; prose doesn't help them.",
+        "vi": "Permission rules và hooks khớp tên một cách xác định; văn bản không giúp được."
+      },
+      "C": {
+        "en": "Tool names derive from the server name; shared project config removes the drift.",
+        "vi": "Tên tool lấy từ tên server; cấu hình dự án dùng chung xoá bỏ sự lệch."
+      },
+      "D": {
+        "en": "Manual fixes drift again for new joiners.",
+        "vi": "Sửa tay sẽ lệch lại với người mới."
+      }
+    },
+    "lessonRef": "d2-04-mcp",
+    "sources": [
+      "https://docs.claude.com/en/docs/claude-code/mcp"
+    ],
+    "reviewedAt": "2026-12-06"
+  }
+]

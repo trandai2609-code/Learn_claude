@@ -1,0 +1,189 @@
+{
+  "id": "d1-lab",
+  "domain": "d1",
+  "findings": [
+    {
+      "id": "loop-exit-on-text",
+      "kind": "issue",
+      "severity": "major",
+      "title": {
+        "en": "The loop exits when the first content block is text, instead of branching on stop_reason.",
+        "vi": "Vòng lặp thoát khi khối nội dung đầu tiên là text, thay vì rẽ nhánh theo stop_reason."
+      },
+      "explanation": {
+        "en": "Claude often writes a short text block before its tool_use blocks. Checking content[0] ends the turn while tool calls are still pending, and it ignores max_tokens, refusal and pause_turn entirely.",
+        "vi": "Claude thường viết một khối text ngắn trước các khối tool_use. Kiểm tra content[0] sẽ kết thúc lượt khi tool call còn đang chờ, và bỏ qua hoàn toàn max_tokens, refusal và pause_turn."
+      },
+      "fix": {
+        "en": "Switch on stop_reason: tool_use → execute every tool_use block; end_turn → done; max_tokens / refusal / pause_turn → their own handling.",
+        "vi": "Rẽ nhánh theo stop_reason: tool_use → thực thi mọi khối tool_use; end_turn → xong; max_tokens / refusal / pause_turn → xử lý riêng."
+      },
+      "lessonRef": "d1-01-agentic-loop"
+    },
+    {
+      "id": "no-budget",
+      "kind": "issue",
+      "severity": "major",
+      "title": {
+        "en": "`while (true)` with no iteration, token or time budget.",
+        "vi": "`while (true)` không có giới hạn số vòng, token hay thời gian."
+      },
+      "explanation": {
+        "en": "A tool that keeps failing, or a model that keeps re-planning, burns tokens until the request times out. Nothing records why the loop stopped.",
+        "vi": "Một tool lỗi liên tục, hoặc model liên tục lập kế hoạch lại, sẽ đốt token tới khi request timeout. Không có gì ghi lại vì sao vòng lặp dừng."
+      },
+      "fix": {
+        "en": "Cap iterations and tokens per conversation, return a structured BUDGET_EXCEEDED outcome and escalate to a human.",
+        "vi": "Giới hạn số vòng và token mỗi hội thoại, trả kết quả có cấu trúc BUDGET_EXCEEDED và chuyển cho người."
+      },
+      "lessonRef": "d1-01-agentic-loop"
+    },
+    {
+      "id": "limit-in-prompt",
+      "kind": "issue",
+      "severity": "critical",
+      "title": {
+        "en": "The 5M VND approval threshold and verify-before-refund rule exist only in the system prompt.",
+        "vi": "Ngưỡng duyệt 5 triệu và quy tắc xác minh trước khi hoàn tiền chỉ nằm trong system prompt."
+      },
+      "explanation": {
+        "en": "Prompt instructions are probabilistic. A financial control that fails a few percent of the time is a compliance incident, not a quality issue.",
+        "vi": "Chỉ dẫn trong prompt mang tính xác suất. Một kiểm soát tài chính thất bại vài phần trăm là sự cố compliance, không phải vấn đề chất lượng."
+      },
+      "fix": {
+        "en": "A pre-tool policy on issue_refund: require a verified customer in session state; above the threshold return PENDING_APPROVAL instead of executing.",
+        "vi": "Pre-tool policy cho issue_refund: bắt buộc khách đã xác minh trong state phiên; vượt ngưỡng thì trả PENDING_APPROVAL thay vì thực thi."
+      },
+      "lessonRef": "d1-06-enforcement"
+    },
+    {
+      "id": "sync-approval",
+      "kind": "issue",
+      "severity": "major",
+      "title": {
+        "en": "waitForApproval() polls inside the request and holds the customer's connection open for up to 30 minutes.",
+        "vi": "waitForApproval() polling ngay trong request và giữ kết nối của khách tới 30 phút."
+      },
+      "explanation": {
+        "en": "Approvals take minutes to hours; connections, workers and mobile apps don't live that long. When the connection drops, the decision is never delivered.",
+        "vi": "Việc duyệt mất vài phút tới vài giờ; kết nối, worker và app di động không sống lâu như vậy. Khi kết nối rớt, quyết định không bao giờ tới được khách."
+      },
+      "fix": {
+        "en": "Persist a PENDING action, end the turn, and resume the conversation from the approval webhook with a compare-and-set transition.",
+        "vi": "Lưu hành động PENDING, kết thúc lượt, và tiếp tục hội thoại từ webhook duyệt với chuyển trạng thái compare-and-set."
+      },
+      "lessonRef": "d1-05-human-in-the-loop"
+    },
+    {
+      "id": "sentiment-escalation",
+      "kind": "issue",
+      "severity": "major",
+      "title": {
+        "en": "Escalation to a human triggers when the sentiment score drops below −0.6.",
+        "vi": "Chuyển cho người khi điểm sentiment xuống dưới −0.6."
+      },
+      "explanation": {
+        "en": "Sentiment doesn't correlate with complexity or policy needs: angry-but-simple cases flood the queue while calm customers who explicitly ask for a human are ignored.",
+        "vi": "Sentiment không tương quan với độ phức tạp hay nhu cầu chính sách: ca giận dữ nhưng đơn giản làm ngập hàng đợi, còn khách bình tĩnh yêu cầu gặp người thì bị bỏ qua."
+      },
+      "fix": {
+        "en": "Explicit criteria: the customer asks for a human, the request is outside policy or authority, or no progress after N attempts — with a structured handoff.",
+        "vi": "Tiêu chí rõ ràng: khách yêu cầu gặp người, yêu cầu ngoài chính sách hay thẩm quyền, hoặc không tiến triển sau N lần — kèm handoff có cấu trúc."
+      },
+      "lessonRef": "d1-05-human-in-the-loop"
+    },
+    {
+      "id": "replay-side-effects",
+      "kind": "issue",
+      "severity": "critical",
+      "title": {
+        "en": "After a crash, recovery replays the conversation log and re-executes every tool call, including issue_refund.",
+        "vi": "Sau crash, cơ chế khôi phục chạy lại log hội thoại và thực thi lại mọi tool call, kể cả issue_refund."
+      },
+      "explanation": {
+        "en": "Re-executing side effects on recovery is how customers get refunded twice. Replaying a log that ends in a tool_use with no tool_result also fails validation.",
+        "vi": "Thực thi lại side effect khi khôi phục chính là cách khách được hoàn tiền hai lần. Chạy lại log kết thúc bằng tool_use không có tool_result cũng bị lỗi validate."
+      },
+      "fix": {
+        "en": "Checkpoint at turn boundaries; route side effects through a ledger with idempotency keys so a repeated call returns the recorded result.",
+        "vi": "Checkpoint tại ranh giới lượt; cho side effect đi qua ledger với idempotency key để lần gọi lặp trả về kết quả đã ghi."
+      },
+      "lessonRef": "d1-07-session-state"
+    },
+    {
+      "id": "full-transcript-to-subagents",
+      "kind": "issue",
+      "severity": "minor",
+      "title": {
+        "en": "The coordinator forwards the entire customer transcript to the fraud-check subagent.",
+        "vi": "Coordinator chuyển nguyên transcript của khách cho subagent kiểm tra gian lận."
+      },
+      "explanation": {
+        "en": "The subagent pays for and is distracted by irrelevant turns, and receives personal data it doesn't need. Its output is also harder to evaluate.",
+        "vi": "Subagent phải trả tiền cho, và bị phân tán bởi, các lượt không liên quan, đồng thời nhận dữ liệu cá nhân không cần thiết. Kết quả của nó cũng khó đánh giá hơn."
+      },
+      "fix": {
+        "en": "Pass a structured brief: order and payment facts, the question to answer, and the expected output schema.",
+        "vi": "Truyền một brief có cấu trúc: dữ kiện đơn và thanh toán, câu hỏi cần trả lời, và schema kết quả mong đợi."
+      },
+      "lessonRef": "d1-03-coordinator-subagent"
+    },
+    {
+      "id": "haiku-router",
+      "kind": "distractor",
+      "title": {
+        "en": "A claude-haiku-5-5 classifier routes simple FAQ and order-status requests to fixed workflows before the agent.",
+        "vi": "Một classifier claude-haiku-5-5 định tuyến câu hỏi FAQ và tra trạng thái đơn đơn giản sang workflow cố định trước khi tới agent."
+      },
+      "explanation": {
+        "en": "This is a sound workflow-before-agent pattern: cheap, predictable paths for predictable requests; the agent handles only open-ended cases.",
+        "vi": "Đây là mô hình workflow-trước-agent hợp lý: đường đi rẻ, dễ đoán cho yêu cầu dễ đoán; agent chỉ xử lý các ca mở."
+      },
+      "lessonRef": "d1-02-workflow-vs-agent"
+    },
+    {
+      "id": "parallel-lookups",
+      "kind": "distractor",
+      "title": {
+        "en": "get_order and get_shipment may be called in the same turn and are executed concurrently.",
+        "vi": "get_order và get_shipment có thể được gọi trong cùng một lượt và được thực thi song song."
+      },
+      "explanation": {
+        "en": "Independent read-only lookups are safe to run in parallel, as long as every tool_use gets its tool_result in the next user message.",
+        "vi": "Các tra cứu chỉ đọc, độc lập với nhau chạy song song là an toàn, miễn mọi tool_use đều có tool_result trong message user kế tiếp."
+      },
+      "lessonRef": "d1-04-parallel-fanout"
+    },
+    {
+      "id": "specific-errors",
+      "kind": "distractor",
+      "title": {
+        "en": "Tool failures return is_error: true with an error category and a suggested next step.",
+        "vi": "Lỗi tool trả is_error: true kèm loại lỗi và bước tiếp theo gợi ý."
+      },
+      "explanation": {
+        "en": "Actionable errors let the model recover instead of retrying blindly — this is correct practice.",
+        "vi": "Lỗi có hướng dẫn giúp model tự phục hồi thay vì thử lại mù quáng — đây là cách làm đúng."
+      },
+      "lessonRef": "d1-06-enforcement"
+    },
+    {
+      "id": "cached-system",
+      "kind": "distractor",
+      "title": {
+        "en": "The system prompt and tool definitions are stable across turns and marked with cache_control.",
+        "vi": "System prompt và định nghĩa tool ổn định giữa các lượt và được đánh dấu cache_control."
+      },
+      "explanation": {
+        "en": "A stable, cached prefix cuts cost and latency on every turn of a long conversation — correct practice.",
+        "vi": "Prefix ổn định và được cache giúp giảm chi phí và độ trễ ở mọi lượt của hội thoại dài — đây là cách làm đúng."
+      }
+    }
+  ],
+  "sources": [
+    "https://www.anthropic.com/engineering/building-effective-agents",
+    "https://docs.claude.com/en/docs/agents-and-tools/tool-use/implement-tool-use",
+    "https://docs.claude.com/en/docs/claude-code/hooks"
+  ],
+  "reviewedAt": "2026-12-06"
+}

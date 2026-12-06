@@ -1,0 +1,186 @@
+{
+  "id": "d3-lab",
+  "domain": "d3",
+  "findings": [
+    {
+      "id": "bypass-default",
+      "kind": "issue",
+      "severity": "critical",
+      "title": {
+        "en": "The committed .claude/settings.json sets permissions.defaultMode to bypassPermissions for everyone.",
+        "vi": ".claude/settings.json được commit đặt permissions.defaultMode là bypassPermissions cho mọi người."
+      },
+      "explanation": {
+        "en": "Every engineer's sessions run any command and edit any file without confirmation, on machines that hold production credentials.",
+        "vi": "Phiên của mọi kỹ sư chạy bất kỳ lệnh nào, sửa bất kỳ file nào mà không cần xác nhận, trên máy có credential production."
+      },
+      "fix": {
+        "en": "Remove it from project settings; use explicit allow rules for safe commands (tests, lint) and deny rules for dangerous ones. Bypass only inside isolated sandboxes.",
+        "vi": "Bỏ khỏi settings dự án; dùng allow rule cụ thể cho lệnh an toàn (test, lint) và deny rule cho lệnh nguy hiểm. Chỉ bypass trong sandbox cô lập."
+      },
+      "lessonRef": "d3-03-hooks"
+    },
+    {
+      "id": "hook-fail-open",
+      "kind": "issue",
+      "severity": "major",
+      "title": {
+        "en": "The migration guard hook runs as `python3 protect_migrations.py || true`.",
+        "vi": "Hook bảo vệ migration chạy dạng `python3 protect_migrations.py || true`."
+      },
+      "explanation": {
+        "en": "`|| true` turns the blocking exit code 2 into 0, so the guard never blocks anything — the rule only looks enforced.",
+        "vi": "`|| true` biến mã thoát chặn 2 thành 0, nên guard không bao giờ chặn được gì — quy tắc chỉ trông như đang được thực thi."
+      },
+      "fix": {
+        "en": "Remove `|| true`, make the script fail closed on bad input, and add a test that feeds it an edit to an applied migration and expects a block.",
+        "vi": "Bỏ `|| true`, cho script fail-closed với input lỗi, và thêm test đưa vào một lần sửa migration đã áp dụng và kỳ vọng bị chặn."
+      },
+      "lessonRef": "d3-03-hooks"
+    },
+    {
+      "id": "stop-hook-loop",
+      "kind": "issue",
+      "severity": "minor",
+      "title": {
+        "en": "The Stop hook re-runs the full test suite and always blocks on failure, without checking stop_hook_active.",
+        "vi": "Stop hook chạy lại toàn bộ test và luôn chặn khi fail, không kiểm tra stop_hook_active."
+      },
+      "explanation": {
+        "en": "When a failure can't be fixed in the session (a flaky or unrelated test), Claude can never finish; sessions loop until someone kills them.",
+        "vi": "Khi lỗi không sửa được trong phiên (test flaky hoặc không liên quan), Claude không bao giờ kết thúc được; phiên lặp tới khi có người dừng."
+      },
+      "fix": {
+        "en": "Check stop_hook_active, test only affected packages, add a timeout, and report unresolved failures instead of blocking forever.",
+        "vi": "Kiểm tra stop_hook_active, chỉ test package bị ảnh hưởng, thêm timeout, và báo lỗi chưa giải quyết thay vì chặn mãi."
+      },
+      "lessonRef": "d3-03-hooks"
+    },
+    {
+      "id": "auto-deploy-skill",
+      "kind": "issue",
+      "severity": "major",
+      "title": {
+        "en": "The deploy-prod skill can be invoked by Claude and allows Bash(*).",
+        "vi": "Skill deploy-prod có thể được Claude tự gọi và cho phép Bash(*)."
+      },
+      "explanation": {
+        "en": "Claude can decide on its own to deploy to production when a request merely resembles the description, with unrestricted shell access.",
+        "vi": "Claude có thể tự quyết định deploy production khi yêu cầu chỉ hơi giống mô tả, với quyền shell không giới hạn."
+      },
+      "fix": {
+        "en": "Set disable-model-invocation: true and narrow allowed-tools to the deploy script; production deploys still go through the pipeline's approvals.",
+        "vi": "Đặt disable-model-invocation: true và thu hẹp allowed-tools về đúng script deploy; deploy production vẫn qua bước duyệt của pipeline."
+      },
+      "lessonRef": "d3-02-rules-commands-skills"
+    },
+    {
+      "id": "ci-fork-secrets",
+      "kind": "issue",
+      "severity": "critical",
+      "title": {
+        "en": "The CI review runs on pull_request_target with --dangerously-skip-permissions and the API key, including fork PRs.",
+        "vi": "Review trong CI chạy trên pull_request_target với --dangerously-skip-permissions và API key, kể cả PR từ fork."
+      },
+      "explanation": {
+        "en": "Outsiders control the PR content; with skipped permissions and secrets in the environment, a prompt injection can run arbitrary commands and exfiltrate keys.",
+        "vi": "Người ngoài kiểm soát nội dung PR; khi permission bị bỏ qua và secret có trong môi trường, một prompt injection có thể chạy lệnh tuỳ ý và đánh cắp key."
+      },
+      "fix": {
+        "en": "Use pull_request, skip or manually gate fork PRs, pass a read-only --allowedTools list with --max-turns, and grant the minimal GitHub token permissions.",
+        "vi": "Dùng pull_request, bỏ qua hoặc duyệt thủ công PR từ fork, truyền --allowedTools chỉ đọc kèm --max-turns, và cấp quyền token GitHub tối thiểu."
+      },
+      "lessonRef": "d3-05-ci-cd"
+    },
+    {
+      "id": "reviewer-all-tools",
+      "kind": "issue",
+      "severity": "major",
+      "title": {
+        "en": "The reviewer subagent has no tools field and receives the author session's summary of the change instead of the requirements.",
+        "vi": "Subagent reviewer không có trường tools và nhận bản tóm tắt thay đổi của phiên viết code thay vì yêu cầu gốc."
+      },
+      "explanation": {
+        "en": "It inherits every tool (and has edited code before), and reviewing the author's own framing defeats the point of an independent review.",
+        "vi": "Nó thừa hưởng mọi tool (và đã từng tự sửa code), còn việc review dựa trên cách diễn giải của người viết làm mất ý nghĩa review độc lập."
+      },
+      "fix": {
+        "en": "Give it read-only tools plus narrow git diff/test commands, and pass the original requirements and base ref.",
+        "vi": "Chỉ cấp tool đọc cùng lệnh git diff/test phạm vi hẹp, và truyền yêu cầu gốc cùng base ref."
+      },
+      "lessonRef": "d3-06-subagents"
+    },
+    {
+      "id": "bloated-claude-md",
+      "kind": "issue",
+      "severity": "minor",
+      "title": {
+        "en": "The root CLAUDE.md is 1,400 lines, including a React style guide, a TypeScript tutorial and stale npm commands.",
+        "vi": "CLAUDE.md gốc dài 1.400 dòng, gồm style guide React, hướng dẫn TypeScript và các lệnh npm đã lỗi thời."
+      },
+      "explanation": {
+        "en": "It costs context in every session, buries the important rules and sends Claude to commands that no longer work.",
+        "vi": "Nó tốn ngữ cảnh ở mọi phiên, làm chìm các quy tắc quan trọng và đưa Claude tới những lệnh không còn chạy."
+      },
+      "fix": {
+        "en": "Cut it to repo-wide, non-inferable facts; move package conventions to subdirectory CLAUDE.md files or path rules; check commands in CI.",
+        "vi": "Rút gọn còn thông tin toàn repo không tự suy ra được; chuyển quy ước package vào CLAUDE.md thư mục con hoặc rule theo path; kiểm tra lệnh trong CI."
+      },
+      "lessonRef": "d3-01-claude-md"
+    },
+    {
+      "id": "sql-path-rules",
+      "kind": "distractor",
+      "title": {
+        "en": "SQL conventions live in .claude/rules/sql.md with paths: db/**/*.sql.",
+        "vi": "Quy ước SQL nằm trong .claude/rules/sql.md với paths: db/**/*.sql."
+      },
+      "explanation": {
+        "en": "Path-scoped rules load only when relevant — correct.",
+        "vi": "Rule theo path chỉ nạp khi liên quan — đúng."
+      }
+    },
+    {
+      "id": "mcp-env",
+      "kind": "distractor",
+      "title": {
+        "en": ".mcp.json references ${JIRA_TOKEN} instead of containing the token.",
+        "vi": ".mcp.json tham chiếu ${JIRA_TOKEN} thay vì chứa token."
+      },
+      "explanation": {
+        "en": "Environment variable expansion keeps secrets out of git — correct.",
+        "vi": "Mở rộng biến môi trường giữ secret ngoài git — đúng."
+      }
+    },
+    {
+      "id": "manual-release-notes",
+      "kind": "distractor",
+      "title": {
+        "en": "/release-notes is a manual-only skill limited to git log and gh pr view.",
+        "vi": "/release-notes là skill chỉ gọi thủ công, giới hạn ở git log và gh pr view."
+      },
+      "explanation": {
+        "en": "Consistent, versioned and read-only — a sound design.",
+        "vi": "Đồng nhất, có version và chỉ đọc — thiết kế tốt."
+      }
+    },
+    {
+      "id": "posttool-prettier",
+      "kind": "distractor",
+      "title": {
+        "en": "A PostToolUse hook runs Prettier on the edited file only, with a 30s timeout.",
+        "vi": "PostToolUse hook chạy Prettier chỉ trên file vừa sửa, timeout 30 giây."
+      },
+      "explanation": {
+        "en": "Deterministic formatting scoped to the change — correct practice.",
+        "vi": "Format chắc chắn, giới hạn trong phần thay đổi — đúng chuẩn."
+      }
+    }
+  ],
+  "sources": [
+    "https://docs.claude.com/en/docs/claude-code/settings",
+    "https://docs.claude.com/en/docs/claude-code/hooks",
+    "https://docs.claude.com/en/docs/claude-code/github-actions"
+  ],
+  "reviewedAt": "2026-12-06"
+}

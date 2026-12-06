@@ -1,26 +1,213 @@
 @import "tailwindcss";
 
 :root {
-  --background: #ffffff;
-  --foreground: #171717;
+  --bg: #faf9f6;
+  --surface: #ffffff;
+  --surface-2: #f3f1ec;
+  --fg: #1c1b19;
+  --muted: #6b6760;
+  --border: #e4e0d8;
+  --accent: #b9502a;
+  --accent-fg: #ffffff;
+  --accent-soft: #f8e9e2;
+  --ok: #2f7d4f;
+  --ok-soft: #e3f2e8;
+  --bad: #b3261e;
+  --bad-soft: #fbe7e5;
+  --warn: #8a5a00;
+  --warn-soft: #fff4dc;
+  --info: #2c5aa0;
+  --info-soft: #e8eef9;
+  color-scheme: light;
+}
+
+:root[data-mode="dark"] {
+  --bg: #161513;
+  --surface: #1e1d1a;
+  --surface-2: #262421;
+  --fg: #ecebe7;
+  --muted: #a29d94;
+  --border: #34312c;
+  --accent: #e58560;
+  --accent-fg: #1a0f0a;
+  --accent-soft: #3a2219;
+  --ok: #6cc596;
+  --ok-soft: #1c3326;
+  --bad: #f2948d;
+  --bad-soft: #3d1d1b;
+  --warn: #f0c062;
+  --warn-soft: #362a12;
+  --info: #8fb3ec;
+  --info-soft: #1c2840;
+  color-scheme: dark;
 }
 
 @theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
+  --color-bg: var(--bg);
+  --color-surface: var(--surface);
+  --color-surface-2: var(--surface-2);
+  --color-fg: var(--fg);
+  --color-muted: var(--muted);
+  --color-border: var(--border);
+  --color-accent: var(--accent);
+  --color-accent-fg: var(--accent-fg);
+  --color-accent-soft: var(--accent-soft);
+  --color-ok: var(--ok);
+  --color-ok-soft: var(--ok-soft);
+  --color-bad: var(--bad);
+  --color-bad-soft: var(--bad-soft);
+  --color-warn: var(--warn);
+  --color-warn-soft: var(--warn-soft);
+  --color-info: var(--info);
+  --color-info-soft: var(--info-soft);
+  --font-sans: var(--font-body);
+  --font-mono: var(--font-code);
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
-  }
+html {
+  -webkit-text-size-adjust: 100%;
+  scroll-padding-top: 72px;
 }
 
 body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+  background: var(--bg);
+  color: var(--fg);
+  font-family: var(--font-body), system-ui, sans-serif;
+  overflow-x: hidden;
+}
+
+/* ---------- Lesson prose ---------- */
+.lesson-body {
+  font-size: 17px;
+  line-height: 1.7;
+}
+.lesson-body p,
+.lesson-body ul,
+.lesson-body ol {
+  margin: 0.75rem 0;
+}
+.lesson-body ul {
+  list-style: disc;
+  padding-left: 1.4rem;
+}
+.lesson-body ol {
+  list-style: decimal;
+  padding-left: 1.4rem;
+}
+.lesson-body li {
+  margin: 0.3rem 0;
+}
+.lesson-body li.task-list-item {
+  list-style: none;
+  margin-left: -1.4rem;
+}
+.lesson-body li.task-list-item input {
+  margin-right: 0.5rem;
+  accent-color: var(--accent);
+  transform: translateY(1px);
+}
+.lesson-body h3 {
+  font-size: 1.1rem;
+  font-weight: 650;
+  margin: 1.5rem 0 0.5rem;
+}
+.lesson-body strong {
+  font-weight: 650;
+}
+.lesson-body a {
+  color: var(--accent);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.lesson-body :not(pre) > code {
+  font-family: var(--font-code), ui-monospace, monospace;
+  font-size: 0.88em;
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  border-radius: 5px;
+  padding: 0.08em 0.35em;
+  overflow-wrap: anywhere;
+}
+.lesson-body blockquote {
+  border-left: 3px solid var(--accent);
+  padding-left: 1rem;
+  color: var(--muted);
+  margin: 1rem 0;
+}
+
+/* Tables scroll inside their own box on small screens */
+.lesson-body .table-wrap {
+  overflow-x: auto;
+  margin: 1rem 0;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+}
+.lesson-body table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 15px;
+  line-height: 1.5;
+  min-width: 560px;
+}
+.lesson-body th {
+  text-align: left;
+  font-weight: 650;
+  background: var(--surface-2);
+}
+.lesson-body th,
+.lesson-body td {
+  padding: 0.6rem 0.75rem;
+  border-bottom: 1px solid var(--border);
+  vertical-align: top;
+}
+.lesson-body tr:last-child td {
+  border-bottom: 0;
+}
+
+/* Code blocks (rehype-pretty-code + shiki dual theme) */
+.lesson-body figure[data-rehype-pretty-code-figure] {
+  margin: 0;
+}
+.lesson-body pre {
+  font-family: var(--font-code), ui-monospace, monospace;
+  font-size: 13.5px;
+  line-height: 1.6;
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 1rem 0;
+  overflow-x: auto;
+  margin: 0;
+}
+.lesson-body pre > code {
+  display: grid;
+  min-width: max-content;
+}
+.lesson-body pre [data-line] {
+  padding: 0 1rem;
+}
+.lesson-body pre span {
+  color: var(--shiki-light);
+}
+:root[data-mode="dark"] .lesson-body pre span {
+  color: var(--shiki-dark);
+}
+
+/* Design Review severity chips */
+.sev-critical { background: var(--bad-soft); color: var(--bad); }
+.sev-major { background: var(--warn-soft); color: var(--warn); }
+.sev-minor { background: var(--info-soft); color: var(--info); }
+
+/* Interactive widgets inside lessons opt out of prose list styling */
+.lesson-body .not-prose ul,
+.lesson-body .not-prose ol {
+  list-style: none;
+  padding-left: 0;
+}
+.lesson-body .not-prose li {
+  margin: 0;
+  padding-left: 0;
+}
+.lesson-body .not-prose ul > li + li {
+  margin-top: 0.5rem;
 }

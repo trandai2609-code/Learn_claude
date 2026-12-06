@@ -1,0 +1,354 @@
+[
+  {
+    "id": "d3-q-0026",
+    "domain": "d3",
+    "difficulty": 1,
+    "type": "single",
+    "scenario": {
+      "en": "Investigating an incident requires reading about 150 large log files. The main session must keep its plan and decisions intact.",
+      "vi": "Điều tra sự cố cần đọc khoảng 150 file log lớn. Phiên chính phải giữ nguyên kế hoạch và các quyết định."
+    },
+    "stem": {
+      "en": "What is the best approach?",
+      "vi": "Cách tiếp cận tốt nhất là gì?"
+    },
+    "options": [
+      {
+        "id": "A",
+        "text": {
+          "en": "Read all logs in the main session and compact afterwards.",
+          "vi": "Đọc mọi log trong phiên chính rồi compact sau."
+        }
+      },
+      {
+        "id": "B",
+        "text": {
+          "en": "Delegate the log reading to a read-only subagent that returns a short hypothesis with file:line evidence.",
+          "vi": "Giao việc đọc log cho một subagent chỉ đọc, trả về giả thuyết ngắn kèm bằng chứng file:dòng."
+        }
+      },
+      {
+        "id": "C",
+        "text": {
+          "en": "Paste the logs into CLAUDE.md.",
+          "vi": "Dán log vào CLAUDE.md."
+        }
+      },
+      {
+        "id": "D",
+        "text": {
+          "en": "Start a new main session for every few files.",
+          "vi": "Mở phiên chính mới sau mỗi vài file."
+        }
+      }
+    ],
+    "correct": [
+      "B"
+    ],
+    "explanation": {
+      "A": {
+        "en": "Compaction may drop decisions.",
+        "vi": "Compact có thể làm mất quyết định."
+      },
+      "B": {
+        "en": "The subagent's own context absorbs the volume; only the summary returns.",
+        "vi": "Ngữ cảnh riêng của subagent hấp thụ khối lượng; chỉ bản tóm tắt quay về."
+      },
+      "C": {
+        "en": "Loads them into every session.",
+        "vi": "Nạp chúng vào mọi phiên."
+      },
+      "D": {
+        "en": "Loses the plan and decisions each time.",
+        "vi": "Mất kế hoạch và quyết định mỗi lần."
+      }
+    },
+    "lessonRef": "d3-06-subagents",
+    "sources": [
+      "https://docs.claude.com/en/docs/claude-code/sub-agents"
+    ],
+    "reviewedAt": "2026-12-06"
+  },
+  {
+    "id": "d3-q-0027",
+    "domain": "d3",
+    "difficulty": 2,
+    "type": "single",
+    "scenario": {
+      "en": "A reviewer subagent was defined without a tools field. After reviewing, it fixed the code and pushed a commit.",
+      "vi": "Một subagent reviewer được định nghĩa không có trường tools. Sau khi review, nó tự sửa code và push commit."
+    },
+    "stem": {
+      "en": "What is the fix?",
+      "vi": "Cách sửa là gì?"
+    },
+    "options": [
+      {
+        "id": "A",
+        "text": {
+          "en": "Add \"do not edit\" to its description.",
+          "vi": "Thêm \"không sửa\" vào description."
+        }
+      },
+      {
+        "id": "B",
+        "text": {
+          "en": "Use a smaller model for the reviewer.",
+          "vi": "Dùng model nhỏ hơn cho reviewer."
+        }
+      },
+      {
+        "id": "C",
+        "text": {
+          "en": "List only read tools (and narrowly scoped git diff/test commands) in tools.",
+          "vi": "Chỉ liệt kê tool đọc (và lệnh git diff/test phạm vi hẹp) trong tools."
+        }
+      },
+      {
+        "id": "D",
+        "text": {
+          "en": "Run the reviewer in plan mode in the main session.",
+          "vi": "Chạy reviewer bằng plan mode trong phiên chính."
+        }
+      }
+    ],
+    "correct": [
+      "C"
+    ],
+    "explanation": {
+      "A": {
+        "en": "Guidance only.",
+        "vi": "Chỉ là hướng dẫn."
+      },
+      "B": {
+        "en": "Doesn't remove the capability.",
+        "vi": "Không loại bỏ khả năng sửa."
+      },
+      "C": {
+        "en": "Omitting tools inherits everything; least privilege prevents edits.",
+        "vi": "Bỏ trống tools là thừa hưởng toàn bộ; least privilege ngăn việc sửa."
+      },
+      "D": {
+        "en": "Loses the independence of a separate context.",
+        "vi": "Mất tính độc lập của ngữ cảnh riêng."
+      }
+    },
+    "lessonRef": "d3-06-subagents",
+    "sources": [
+      "https://docs.claude.com/en/docs/claude-code/sub-agents"
+    ],
+    "reviewedAt": "2026-12-06"
+  },
+  {
+    "id": "d3-q-0028",
+    "domain": "d3",
+    "difficulty": 2,
+    "type": "single",
+    "scenario": {
+      "en": "A subagent asked to \"check the webhook bug we discussed\" went in the wrong direction.",
+      "vi": "Một subagent được giao \"kiểm tra bug webhook mình đã bàn\" đã đi sai hướng."
+    },
+    "stem": {
+      "en": "Why, and what should change?",
+      "vi": "Tại sao, và nên thay đổi gì?"
+    },
+    "options": [
+      {
+        "id": "A",
+        "text": {
+          "en": "The subagent's model was too small.",
+          "vi": "Model của subagent quá nhỏ."
+        }
+      },
+      {
+        "id": "B",
+        "text": {
+          "en": "Subagents need plan mode enabled.",
+          "vi": "Subagent cần bật plan mode."
+        }
+      },
+      {
+        "id": "C",
+        "text": {
+          "en": "It should have read CLAUDE.md more carefully.",
+          "vi": "Nó lẽ ra phải đọc CLAUDE.md kỹ hơn."
+        }
+      },
+      {
+        "id": "D",
+        "text": {
+          "en": "Subagents don't see the main conversation; the delegation must include the relevant facts and criteria.",
+          "vi": "Subagent không thấy hội thoại chính; lời giao việc phải có đủ dữ kiện và tiêu chí liên quan."
+        }
+      }
+    ],
+    "correct": [
+      "D"
+    ],
+    "explanation": {
+      "A": {
+        "en": "The issue is missing information, not capability.",
+        "vi": "Vấn đề là thiếu thông tin, không phải năng lực."
+      },
+      "B": {
+        "en": "Unrelated to missing context.",
+        "vi": "Không liên quan tới việc thiếu ngữ cảnh."
+      },
+      "C": {
+        "en": "The discussion isn't in CLAUDE.md.",
+        "vi": "Nội dung đã bàn không nằm trong CLAUDE.md."
+      },
+      "D": {
+        "en": "Context isolation cuts both ways.",
+        "vi": "Cô lập ngữ cảnh có tác dụng theo cả hai chiều."
+      }
+    },
+    "lessonRef": "d3-06-subagents",
+    "sources": [
+      "https://docs.claude.com/en/docs/claude-code/sub-agents"
+    ],
+    "reviewedAt": "2026-12-06"
+  },
+  {
+    "id": "d3-q-0029",
+    "domain": "d3",
+    "difficulty": 2,
+    "type": "single",
+    "scenario": {
+      "en": "A developer delegates every small task, such as renaming a variable, to subagents. Sessions are slower and more expensive.",
+      "vi": "Một developer giao mọi việc nhỏ, như đổi tên biến, cho subagent. Phiên chậm hơn và tốn hơn."
+    },
+    "stem": {
+      "en": "What is the guidance?",
+      "vi": "Hướng dẫn đúng là gì?"
+    },
+    "options": [
+      {
+        "id": "A",
+        "text": {
+          "en": "Do small, context-dependent tasks in the main session; use subagents for heavy reading, independent parallel work or independent review.",
+          "vi": "Làm việc nhỏ, phụ thuộc ngữ cảnh trong phiên chính; dùng subagent cho việc đọc nhiều, việc song song độc lập hoặc review độc lập."
+        }
+      },
+      {
+        "id": "B",
+        "text": {
+          "en": "Always delegate to save main-context tokens.",
+          "vi": "Luôn giao việc để tiết kiệm token ngữ cảnh chính."
+        }
+      },
+      {
+        "id": "C",
+        "text": {
+          "en": "Use haiku for all subagents.",
+          "vi": "Dùng haiku cho mọi subagent."
+        }
+      },
+      {
+        "id": "D",
+        "text": {
+          "en": "Run all subagents in parallel.",
+          "vi": "Chạy mọi subagent song song."
+        }
+      }
+    ],
+    "correct": [
+      "A"
+    ],
+    "explanation": {
+      "A": {
+        "en": "Subagents start cold and add overhead.",
+        "vi": "Subagent khởi động lạnh và thêm chi phí."
+      },
+      "B": {
+        "en": "Overhead outweighs savings for small tasks.",
+        "vi": "Chi phí lớn hơn lợi ích với việc nhỏ."
+      },
+      "C": {
+        "en": "Doesn't address unnecessary delegation.",
+        "vi": "Không giải quyết việc giao việc không cần thiết."
+      },
+      "D": {
+        "en": "Dependent small tasks don't parallelize well.",
+        "vi": "Việc nhỏ phụ thuộc nhau không song song hoá tốt."
+      }
+    },
+    "lessonRef": "d3-06-subagents",
+    "sources": [
+      "https://docs.claude.com/en/docs/claude-code/sub-agents",
+      "https://docs.claude.com/en/docs/claude-code/best-practices"
+    ],
+    "reviewedAt": "2026-12-06"
+  },
+  {
+    "id": "d3-q-0030",
+    "domain": "d3",
+    "difficulty": 3,
+    "type": "single",
+    "scenario": {
+      "en": "Two subagents run in parallel: one refactors apps/api/webhook.go, the other adds logging to the same file. The results conflict.",
+      "vi": "Hai subagent chạy song song: một cái refactor apps/api/webhook.go, cái kia thêm logging vào cùng file đó. Kết quả xung đột."
+    },
+    "stem": {
+      "en": "What design avoids this?",
+      "vi": "Thiết kế nào tránh được điều này?"
+    },
+    "options": [
+      {
+        "id": "A",
+        "text": {
+          "en": "Give both subagents more context.",
+          "vi": "Cho cả hai subagent thêm ngữ cảnh."
+        }
+      },
+      {
+        "id": "B",
+        "text": {
+          "en": "Use a stronger model.",
+          "vi": "Dùng model mạnh hơn."
+        }
+      },
+      {
+        "id": "C",
+        "text": {
+          "en": "Parallelize only independent read-only work or disjoint files; sequence edits to the same file.",
+          "vi": "Chỉ song song hoá việc chỉ đọc độc lập hoặc file tách biệt; sắp tuần tự các lần sửa cùng một file."
+        }
+      },
+      {
+        "id": "D",
+        "text": {
+          "en": "Let the second subagent overwrite the first.",
+          "vi": "Để subagent thứ hai ghi đè cái thứ nhất."
+        }
+      }
+    ],
+    "correct": [
+      "C"
+    ],
+    "explanation": {
+      "A": {
+        "en": "They still can't see each other's edits.",
+        "vi": "Chúng vẫn không thấy thay đổi của nhau."
+      },
+      "B": {
+        "en": "Doesn't coordinate concurrent writes.",
+        "vi": "Không điều phối được việc ghi đồng thời."
+      },
+      "C": {
+        "en": "Parallel writers on shared files conflict.",
+        "vi": "Nhiều bên cùng ghi một file sẽ xung đột."
+      },
+      "D": {
+        "en": "Loses work.",
+        "vi": "Mất công việc."
+      }
+    },
+    "lessonRef": "d3-06-subagents",
+    "sources": [
+      "https://docs.claude.com/en/docs/claude-code/sub-agents",
+      "https://docs.claude.com/en/docs/claude-code/best-practices"
+    ],
+    "reviewedAt": "2026-12-06"
+  }
+]

@@ -1,0 +1,246 @@
+---
+id: d2-01-tool-as-api
+domain: d2
+title: "Design tools like public APIs"
+summary: "Names, descriptions, schemas and strict mode decide whether the model picks the right tool and passes the right arguments — review them like a public API."
+minutes: 20
+level: senior
+project: techmart-support
+sources:
+  - https://docs.claude.com/en/docs/agents-and-tools/tool-use/implement-tool-use
+  - https://www.anthropic.com/engineering/writing-tools-for-agents
+reviewedAt: 2026-12-06
+---
+
+<Section id="tldr">
+
+<TLDR>
+
+- **The model chooses tools mostly from the `description`.** The description is the contract: what it does, when to use it, when **not** to, sample input, what comes back.
+- **Clear names and boundaries**: two tools with overlapping descriptions are the number-one cause of wrong tool selection.
+- **Tight schemas**: enums instead of free strings, patterned IDs, complete `required`, `additionalProperties: false`; turn on `strict: true` so input always matches the schema.
+- **Output designed for the model to read**: meaningful field names, little noise, IDs for follow-up calls — never dump the raw internal response.
+
+</TLDR>
+
+</Section>
+
+<Section id="problem">
+
+<ProjectCase>
+
+The TechMart agent has two tools written by two teams:
+
+1. `get_order(id)` — description: *"Get order."* and `lookup_order(query)` — description: *"Find order."* The model calls `lookup_order` with an exact order id in **31%** of turns: 4× slower, and sometimes it returns another customer's order with the same name.
+2. `get_order` takes `id: string`; the model passes `"#TM-1042"`, `"tm1042"`, `"1042"` — the backend only accepts `TM-1042`, returns 404, and the model concludes *"the order does not exist"*.
+3. The response contains 180 internal fields (warehouse codes, ERP flags); the model reads `legacy_status` instead of `status`.
+
+</ProjectCase>
+
+</Section>
+
+<Section id="model">
+
+Treat every tool as a **public API whose user is the model**: it can't read your code, only the name, description and schema.
+
+| Element | Review question | Good example |
+|---|---|---|
+| `name` | Verb + object, no overlap with another tool? | `get_order_by_id`, `search_orders_by_customer` |
+| `description` | What, when to use, when NOT to, limits, output? | "Use when you already have an order id like TM-1234. With only a name/email, use search_orders_by_customer." |
+| `input_schema` | Tightest type possible? Enums? Patterns? Per-field descriptions? | `order_id: { type: "string", pattern: "^TM-[0-9]{4,}$" }` |
+| `strict` | Must input always match the schema? | `strict: true` + `additionalProperties: false` |
+| Output | Only decision-relevant fields, clear names, IDs for follow-ups? | `{ order_id, status: "IN_TRANSIT", eta, items[] }` |
+
+**One tool or many?** Group by **user intent**, not by backend endpoint. If `get_order`, `get_shipment` and `get_payment` are almost always needed together, one `get_order_overview` tool returning a compact view of all three means fewer turns and fewer wrong picks. Conversely, split tools when the **risk differs** (read vs write) so you can control permissions separately.
+
+</Section>
+
+<Section id="tradeoffs">
+
+| Decision | Option A | Option B | Choose B when |
+|---|---|---|---|
+| Tool granularity | One tool per endpoint | One tool per intent | Endpoints are always used together |
+| Parameter types | Free `string` | `enum` / `pattern` | Almost always — unless the domain is truly open |
+| Input normalization | Make the model get the format right | Handler accepts variants, then normalizes | User input varies (ids with `#`, lowercase) |
+| `strict: true` | Off — the model occasionally omits fields | On — input always validates | Default on for tools with side effects |
+| Output | Raw backend response | A compact DTO for the model | Always — fewer tokens, fewer misreads |
+| Description | One line | 3–6 sentences with boundaries and examples | There are similar tools or easily confused parameters |
+
+> **On current models:** with `claude-opus-5-5`, forced `tool_choice` (`any` or a named tool) returns a 400. To get the right tool called, rely on good descriptions + `tool_choice: auto` + `strict: true`; if you only need JSON back, use structured outputs (`output_config.format`).
+
+</Section>
+
+<Section id="code">
+
+<CodeTabs labels={["TypeScript", "Python"]}>
+
+```ts
+import Anthropic from "@anthropic-ai/sdk";
+import { z } from "zod";
+
+export const tools: Anthropic.Tool[] = [
+  {
+    name: "get_order_by_id",
+    description:
+      "Return status, ETA and items for ONE order when you already have its order id (format TM-1234). " +
+      "Do NOT use to find orders by customer name, email or phone — use search_orders_by_customer. " +
+      "Returns NOT_FOUND if the id does not exist; do not guess another id.",
+    strict: true,
+    input_schema: {
+      type: "object",
+      properties: {
+        order_id: { type: "string", description: "Order id, e.g. TM-1042. Strip '#' and spaces." },
+      },
+      required: ["order_id"],
+      additionalProperties: false,
+    },
+  },
+  {
+    name: "search_orders_by_customer",
+    description:
+      "List up to 5 recent orders for a verified customer. Use when the customer has no order id. " +
+      "If several customers match, return AMBIGUOUS and ask for another identifier.",
+    strict: true,
+    input_schema: {
+      type: "object",
+      properties: {
+        customer_id: { type: "string" },
+        status: { type: "string", enum: ["ANY", "OPEN", "DELIVERED", "CANCELLED"] },
+      },
+      required: ["customer_id", "status"],
+      additionalProperties: false,
+    },
+  },
+];
+
+// Handler: accept safe variants, then validate again (defense in depth)
+const OrderId = z
+  .string()
+  .transform((s) => s.trim().toUpperCase().replace(/^#/, "").replace(/^TM-?/, "TM-"))
+  .pipe(z.string().regex(/^TM-\d{4,}$/));
+
+export async function getOrderById(input: unknown, ctx: Ctx) {
+  const parsed = z.object({ order_id: OrderId }).safeParse(input);
+  if (!parsed.success) {
+    return { is_error: true, content: "INVALID_ARGUMENT: order_id must look like TM-1042. Ask the customer to confirm it." };
+  }
+  const o = await ctx.orders.get(parsed.data.order_id, { timeoutMs: 3000 });
+  if (!o) return { is_error: true, content: `NOT_FOUND: no order ${parsed.data.order_id}. Do not retry with a guessed id.` };
+
+  // DTO for the model: few fields, clear names, IDs for follow-up calls
+  return {
+    content: JSON.stringify({
+      order_id: o.id,
+      status: o.status, // PLACED | PACKED | IN_TRANSIT | DELIVERED | CANCELLED
+      eta: o.eta ?? null,
+      items: o.lines.map((l) => ({ sku: l.sku, name: l.title, qty: l.qty })),
+      shipment_id: o.shipmentId ?? null,
+    }),
+  };
+}
+```
+
+```python
+import json
+import re
+
+from pydantic import BaseModel, ValidationError, field_validator
+
+TOOLS = [
+    {
+        "name": "get_order_by_id",
+        "description": (
+            "Return status, ETA and items for ONE order when you already have its order id (format TM-1234). "
+            "Do NOT use to find orders by customer name, email or phone — use search_orders_by_customer. "
+            "Returns NOT_FOUND if the id does not exist; do not guess another id."
+        ),
+        "strict": True,
+        "input_schema": {
+            "type": "object",
+            "properties": {"order_id": {"type": "string", "description": "Order id, e.g. TM-1042."}},
+            "required": ["order_id"],
+            "additionalProperties": False,
+        },
+    },
+]
+
+
+class GetOrderInput(BaseModel):
+    order_id: str
+
+    @field_validator("order_id")
+    @classmethod
+    def normalise(cls, v: str) -> str:
+        v = re.sub(r"^#", "", v.strip().upper())
+        v = re.sub(r"^TM-?", "TM-", v)
+        if not re.fullmatch(r"TM-\d{4,}", v):
+            raise ValueError("order_id must look like TM-1042")
+        return v
+
+
+async def get_order_by_id(raw: dict, ctx) -> dict:
+    try:
+        inp = GetOrderInput.model_validate(raw)
+    except ValidationError:
+        return {"is_error": True, "content": "INVALID_ARGUMENT: order_id must look like TM-1042. Ask the customer to confirm it."}
+    o = await ctx.orders.get(inp.order_id, timeout=3)
+    if o is None:
+        return {"is_error": True, "content": f"NOT_FOUND: no order {inp.order_id}. Do not retry with a guessed id."}
+    return {"content": json.dumps({
+        "order_id": o.id, "status": o.status, "eta": o.eta,
+        "items": [{"sku": l.sku, "name": l.title, "qty": l.qty} for l in o.lines],
+        "shipment_id": o.shipment_id,
+    })}
+```
+
+</CodeTabs>
+
+What a senior reviewer will ask:
+
+- **The description says when NOT to use the tool** and points to the alternative — the most effective way to remove overlap.
+- **`strict: true` guarantees shape, not meaning** — the handler still validates and normalizes (ids with `#`, lowercase).
+- **Output is a DTO for the model**, not the raw backend response: fewer tokens, no misleading fields.
+
+</Section>
+
+<Section id="failures">
+
+| Failure mode | Symptom | Detected by | Mitigation |
+|---|---|---|---|
+| Wrong tool chosen | A slow/risky tool used instead of the right one | Tool-call stats by request type | Descriptions with "use when / don't use when" |
+| Malformed arguments | 404s, false "not found" | `INVALID_ARGUMENT`/`NOT_FOUND` rate per tool | Patterns/enums in the schema + handler normalization |
+| Missing required fields | Exceptions in handlers | Validation error logs | `strict: true`, complete `required` |
+| Oversized output | Token growth, wrong field read | Average `tool_result` size | Compact DTOs, pagination |
+| Description change regressions | Agent behaviour shifts after deploy | Tool-selection evals before/after | Tool descriptions in version control + evals |
+
+</Section>
+
+<Section id="checklist">
+
+- [ ] Does every tool have a verb + object name, with no overlapping meaning?
+- [ ] Does the description state what it does, when to use it, when not, and what errors it returns?
+- [ ] Do parameters use enums/patterns, with `required` and `additionalProperties: false`?
+- [ ] Do tools with side effects use `strict: true`?
+- [ ] Does the handler still validate and normalize input?
+- [ ] Is the output a compact DTO with IDs for follow-ups?
+- [ ] Is there an eval for tool-selection accuracy when descriptions change?
+
+</Section>
+
+<Section id="examTips">
+
+<Callout kind="warn" title="Common traps">
+
+- The agent confuses two similar tools → the best answer is usually **rewriting the descriptions** (boundaries, examples) or **merging/renaming**, not adding few-shot or switching to a bigger model.
+- "Force the model to call tool X" with a named `tool_choice` is a 400 on Opus 5.5 — questions may test that you know the alternatives.
+- `strict: true` fixes **missing/mistyped fields**, not **choosing the wrong tool**.
+
+</Callout>
+
+</Section>
+
+<Section id="quiz">
+
+<Quiz ids={["d2-q-0001", "d2-q-0002", "d2-q-0003", "d2-q-0004", "d2-q-0005"]} />
+
+</Section>

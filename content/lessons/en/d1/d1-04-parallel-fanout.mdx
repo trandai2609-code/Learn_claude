@@ -1,0 +1,252 @@
+---
+id: d1-04-parallel-fanout
+domain: d1
+title: "Parallel fan-out and partial failure"
+summary: "Run subagents in parallel without letting one bad branch take the system down: timeouts, bounded concurrency, structured results that include failures, and honest coverage reporting."
+minutes: 20
+level: senior
+project: researchhub
+sources:
+  - https://www.anthropic.com/engineering/multi-agent-research-system
+  - https://docs.claude.com/en/api/rate-limits
+  - https://docs.claude.com/en/docs/agents-and-tools/tool-use/implement-tool-use
+reviewedAt: 2026-12-06
+---
+
+<Section id="tldr">
+
+<TLDR>
+
+- Parallel fan-out brings total latency **close to the slowest branch**, but multiplies cost and rate-limit pressure.
+- Every branch needs a **timeout and bounded concurrency**, and returns **a structured result that includes failure** — a branch never throws and takes the batch down.
+- Distinguish **"not found"** (a valid, empty result) from **"could not access"** (an error). Conflating them produces false conclusions.
+- The final report must **state its coverage**: what's missing and why.
+
+</TLDR>
+
+</Section>
+
+<Section id="problem">
+
+<ProjectCase>
+
+ResearchHub runs 8 subagents in parallel per report. One data source (an academic database) often returns **429** and occasionally hangs for 30 seconds.
+
+- **Version 1** used `Promise.all`: one failing branch → the whole report failed, discarding 7 successful branches.
+- **Version 2** "fixed" it by catching errors and returning an empty array: the report stated **"no research exists on topic X"** — when the API was simply down.
+- Scaling to 20 subagents for a big question caused a **429 storm** and tripled run time.
+
+</ProjectCase>
+
+</Section>
+
+<Section id="model">
+
+<FanOut
+  root={{ title: "Coordinator", sub: "dispatches with bounded concurrency", accent: true }}
+  branches={[
+    { title: "Branch: ok", sub: "findings with sources" },
+    { title: "Branch: empty", sub: "searched, nothing found" },
+    { title: "Branch: failed", sub: "timeout · rate_limited · upstream_down" },
+  ]}
+  join={{ title: "Synthesis + coverage map", sub: "states what's missing and why" }}
+  caption="Every branch always returns a structured status; none throws outward"
+/>
+
+**Three states, not two.** A branch result must distinguish:
+
+| State | Meaning | Synthesis should |
+|---|---|---|
+| `ok` | Results with sources | Use normally |
+| `empty` | Searched properly, found nothing | May conclude "no evidence found" (with the scope searched) |
+| `failed` | Couldn't access / timed out / invalid output | Conclude **nothing** about the content; list it under limitations |
+
+**Errors with context.** When a branch fails, return the failure type, what was attempted, any partial results, and whether a retry makes sense. The coordinator uses this to decide: retry the branch, try an alternative, or publish with a limitation note.
+
+**Parallelism in one turn.** When the coordinator is itself an agent, it can emit several tool calls in **one response** — each tool call starting a subagent. The orchestrator runs them concurrently instead of letting the model call them one by one across turns.
+
+</Section>
+
+<Section id="tradeoffs">
+
+| Decision | Option A | Option B | When to choose |
+|---|---|---|---|
+| Failure strategy | Fail-fast (`Promise.all` throws) | Best-effort, each branch returns a status | Fail-fast when partial results are meaningless (e.g. transactions); best-effort for research and synthesis |
+| Where to retry | Inside the subagent (transient tool errors) | The coordinator re-runs the branch | Transient tool errors: inside; timeouts/invalid output: coordinator, at most once |
+| Concurrency | Unbounded | Bounded (e.g. 4–6) + backoff | Always bound it by rate limits and budget |
+| Timeouts | One timeout for the batch | Per-branch timeout + overall deadline | Per branch, so one slow branch can't hold the batch |
+| Publish threshold | Publish however much is missing | Stop if more than X% is missing or a required dimension failed | Depends on the product's risk |
+| Reliability | One run per branch | N runs and vote | Vote for high-stakes decisions; costs N× |
+
+</Section>
+
+<Section id="code">
+
+<CodeTabs labels={["TypeScript", "Python"]}>
+
+```ts
+import pLimit from "p-limit";
+
+type FailureKind = "timeout" | "rate_limited" | "upstream_down" | "invalid_output";
+
+type BranchResult =
+  | { status: "ok"; subtopic: string; findings: Findings }
+  | { status: "empty"; subtopic: string; searched: string[] } // valid: searched, found nothing
+  | {
+      status: "failed";
+      subtopic: string;
+      error: FailureKind;
+      attempted: string[]; // what was tried
+      partial: Findings | null; // partial results, if any
+      retryable: boolean;
+    };
+
+const limit = pLimit(5); // respect rate limits; the SDK already backs off on 429
+const BRANCH_TIMEOUT_MS = 90_000;
+
+async function runBranch(t: Subtopic): Promise<BranchResult> {
+  const progress = new BranchProgress(); // the subagent records queries and interim results
+  try {
+    const f = await runSubagent(t.kind, t.brief, {
+      signal: AbortSignal.timeout(BRANCH_TIMEOUT_MS), // per-branch timeout
+      progress,
+    });
+    return f.claims.length > 0
+      ? { status: "ok", subtopic: t.title, findings: f }
+      : { status: "empty", subtopic: t.title, searched: progress.queries };
+  } catch (err) {
+    const error = classifyFailure(err); // AbortError → timeout, RateLimitError → rate_limited, ZodError → invalid_output...
+    log.warn("branch_failed", { subtopic: t.title, error });
+    return {
+      status: "failed",
+      subtopic: t.title,
+      error,
+      attempted: progress.queries,
+      partial: progress.partialFindings(),
+      retryable: error !== "invalid_output",
+    };
+  }
+}
+
+export async function fanOut(plan: Plan) {
+  // runBranch never throws → Promise.all is safe and keeps order
+  let results = await Promise.all(plan.subtopics.map((t) => limit(() => runBranch(t))));
+
+  // The coordinator re-runs retryable failed branches — exactly ONCE
+  const retry = results.flatMap((r, i) => (r.status === "failed" && r.retryable ? [i] : []));
+  for (const i of retry) results[i] = await limit(() => runBranch(plan.subtopics[i]));
+
+  const failed = results.filter((r) => r.status === "failed");
+  const missingRequired = failed.filter((r) => plan.requiredSubtopics.includes(r.subtopic));
+  if (missingRequired.length || failed.length / results.length > 0.25) {
+    return { status: "incomplete" as const, results }; // never publish a report missing required parts
+  }
+  // The synthesis prompt requires a "Coverage & limitations" section listing empty/failed branches
+  return { status: "ready" as const, report: await synthesize(plan, results) };
+}
+```
+
+```python
+import asyncio
+from dataclasses import dataclass, field
+from typing import Literal
+
+FailureKind = Literal["timeout", "rate_limited", "upstream_down", "invalid_output"]
+
+
+@dataclass
+class BranchResult:
+    status: Literal["ok", "empty", "failed"]
+    subtopic: str
+    findings: Findings | None = None
+    searched: list[str] = field(default_factory=list)
+    error: FailureKind | None = None
+    partial: Findings | None = None
+    retryable: bool = False
+
+
+SEMAPHORE = asyncio.Semaphore(5)  # respect rate limits; the SDK already backs off on 429
+BRANCH_TIMEOUT_S = 90
+
+
+async def run_branch(t: Subtopic) -> BranchResult:
+    progress = BranchProgress()
+    async with SEMAPHORE:
+        try:
+            f = await asyncio.wait_for(run_subagent(t.kind, t.brief, progress), BRANCH_TIMEOUT_S)
+        except Exception as err:  # never let one branch's failure escape
+            kind = classify_failure(err)
+            log.warning("branch_failed", extra={"subtopic": t.title, "error": kind})
+            return BranchResult("failed", t.title, searched=progress.queries, error=kind,
+                                partial=progress.partial_findings(), retryable=kind != "invalid_output")
+    if f.claims:
+        return BranchResult("ok", t.title, findings=f)
+    return BranchResult("empty", t.title, searched=progress.queries)
+
+
+async def fan_out(plan: Plan):
+    results = list(await asyncio.gather(*(run_branch(t) for t in plan.subtopics)))
+
+    for i, r in enumerate(results):  # re-run retryable failed branches — exactly ONCE
+        if r.status == "failed" and r.retryable:
+            results[i] = await run_branch(plan.subtopics[i])
+
+    failed = [r for r in results if r.status == "failed"]
+    missing_required = [r for r in failed if r.subtopic in plan.required_subtopics]
+    if missing_required or len(failed) / len(results) > 0.25:
+        return {"status": "incomplete", "results": results}
+    return {"status": "ready", "report": await synthesize(plan, results)}
+```
+
+</CodeTabs>
+
+What a senior reviewer will ask:
+
+- **`runBranch` never throws.** That keeps `Promise.all` safe, and turns every failure into data the coordinator can reason about.
+- **Bounded retries at the right layer:** the SDK handles 429/5xx for the Claude API; the coordinator re-runs a whole branch only once.
+- **The publish threshold is a product decision**, written in code — not left to the model to decide "how much missing is fine".
+
+</Section>
+
+<Section id="failures">
+
+| Failure mode | Symptom | Detected by | Mitigation |
+|---|---|---|---|
+| One branch kills the batch | Report fails although most branches succeeded | Report failure rate vs branch failure rate | Every branch returns a status; none throws |
+| Errors swallowed as "empty" | The report falsely claims "no evidence exists" | Correlate upstream error logs with "not found" conclusions | Three states: ok/empty/failed |
+| Rate-limit storm | Many 429s, run time spikes | 429s per minute | Bounded concurrency; let the SDK back off |
+| Hanging branch | Reports wait forever | p99 latency per branch | Per-branch timeout + overall deadline |
+| Retry amplification | An upstream outage multiplies request volume | Requests per report | Bounded retries at one layer only |
+| Hidden coverage gaps | Readers assume the report is complete | Sample report reviews | Mandatory "Coverage & limitations" section |
+
+</Section>
+
+<Section id="checklist">
+
+- [ ] Does every branch have its own timeout, and the run an overall deadline?
+- [ ] Is concurrency bounded by rate limits and budget?
+- [ ] Do branch results distinguish `ok` / `empty` / `failed`?
+- [ ] Do failures carry context: type, what was tried, partial results, retryability?
+- [ ] Are retries bounded and done at a single layer?
+- [ ] Is there a publish threshold in code, and does every report include a coverage section?
+
+</Section>
+
+<Section id="examTips">
+
+<Callout kind="warn" title="Common traps">
+
+- "Return empty results marked as success" when a subagent fails → **wrong**: it hides the failure and leads to false conclusions.
+- "Terminate the whole workflow when one subagent fails" is usually wrong for research and synthesis tasks.
+- A generic "search unavailable" message is worse than a structured error with context.
+- 429s during fan-out → bounded concurrency + backoff, not "retry more".
+
+</Callout>
+
+</Section>
+
+<Section id="quiz">
+
+<Quiz ids={["d1-q-0016", "d1-q-0017", "d1-q-0018", "d1-q-0019", "d1-q-0020"]} />
+
+</Section>

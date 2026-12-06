@@ -1,0 +1,182 @@
+---
+id: d3-02-rules-commands-skills
+domain: d3
+title: "Rules theo path, commands & skills"
+summary: "Chọn đúng cơ chế để đưa kiến thức cho Claude Code: rules theo path cho quy ước theo loại file, skill cho quy trình nạp khi cần, slash command cho thao tác người dùng chủ động gọi."
+minutes: 18
+level: senior
+project: devflow-ci
+sources:
+  - https://docs.claude.com/en/docs/claude-code/memory
+  - https://docs.claude.com/en/docs/claude-code/skills
+  - https://docs.claude.com/en/docs/claude-code/slash-commands
+reviewedAt: 2026-12-06
+---
+
+<Section id="tldr">
+
+<TLDR>
+
+- **`.claude/rules/*.md`** với frontmatter `paths` (glob): quy ước chỉ áp dụng khi Claude làm việc với file khớp — vd `db/**/*.sql`.
+- **Skill** (`.claude/skills/<tên>/SKILL.md`): lúc khởi động chỉ nạp **tên + mô tả**; nội dung đầy đủ và file đi kèm chỉ nạp khi skill được dùng (progressive disclosure).
+- Skill có thể được **Claude tự gọi** (dựa trên `description`) hoặc **chỉ người dùng gọi** bằng `/tên` (`disable-model-invocation: true`) — dùng cho thao tác có side effect như deploy, release.
+- Slash command trong `.claude/commands/` vẫn chạy được; skill là dạng đầy đủ hơn (thư mục, script, cấu hình).
+
+</TLDR>
+
+</Section>
+
+<Section id="problem">
+
+<ProjectCase>
+
+DevFlow có ba vấn đề lặp lại:
+
+1. Quy ước SQL (tên index, `NOT NULL` mặc định, không `SELECT *`) nằm trong CLAUDE.md gốc → nạp cả khi sửa CSS.
+2. Mỗi người tự viết prompt "tạo release notes" khác nhau, copy qua Slack → kết quả không đồng nhất.
+3. Một skill `deploy-staging` được Claude **tự gọi** khi người dùng chỉ hỏi "staging đang chạy bản nào?".
+
+</ProjectCase>
+
+</Section>
+
+<Section id="model">
+
+**Chọn cơ chế nào:**
+
+| Cơ chế | Nạp khi nào | Ai kích hoạt | Phù hợp |
+|---|---|---|---|
+| CLAUDE.md | Mọi phiên | Tự động | Sự thật toàn repo, ngắn |
+| Rule có `paths` | Khi làm việc với file khớp glob | Tự động | Quy ước theo loại file/thư mục |
+| Skill (model-invoked) | Mô tả luôn có; nội dung khi dùng | Claude, dựa trên `description` | Quy trình chuyên môn: viết migration, review bảo mật |
+| Skill (`disable-model-invocation`) | Khi người dùng gõ `/tên` | Chỉ người dùng | Hành động có side effect: deploy, release |
+| Subagent | Khi được giao việc | Claude hoặc người dùng | Việc cần ngữ cảnh riêng (bài D3-06) |
+| Hook | Theo sự kiện | Harness | Quy tắc bắt buộc (bài D3-03) |
+
+**Progressive disclosure của skill:**
+
+<Flow
+  steps={[
+    { title: "Khởi động", sub: "chỉ name + description" },
+    { title: "Liên quan?", sub: "Claude khớp description", accent: true },
+    { title: "Nạp SKILL.md", sub: "hướng dẫn đầy đủ" },
+    { title: "Nạp file phụ", sub: "reference, script khi cần" },
+  ]}
+  caption="Hàng chục skill vẫn rẻ vì chỉ phần mô tả luôn nằm trong ngữ cảnh"
+/>
+
+`description` là thứ quyết định skill có được gọi đúng lúc hay không — viết như mô tả tool: **làm gì, khi nào dùng, khi nào không**.
+
+</Section>
+
+<Section id="tradeoffs">
+
+| Quyết định | Lựa chọn | Đánh đổi |
+|---|---|---|
+| Quy ước SQL | Rule `paths: ["db/**/*.sql"]` | Không tốn context khi làm việc khác; phải nhớ glob khi đổi cấu trúc thư mục |
+| Release notes | Skill gọi thủ công `/release-notes` | Đồng nhất; người dùng phải nhớ gọi |
+| Viết migration | Skill model-invoked + script kiểm tra | Claude tự dùng khi cần; mô tả mơ hồ → gọi sai/không gọi |
+| Deploy | Skill `disable-model-invocation: true` + `allowed-tools` hẹp | An toàn; mất tính tự động |
+| Skill chạy trong subagent (`context: fork`) | Cô lập ngữ cảnh | Không thấy lịch sử hội thoại chính |
+
+</Section>
+
+<Section id="code">
+
+<CodeTabs labels={[".claude/rules/sql.md", "skills/db-migration", "skills/release-notes"]}>
+
+```md
+---
+paths:
+  - "db/**/*.sql"
+  - "apps/api/internal/store/**/*.go"
+---
+
+# SQL conventions
+
+- New columns are NOT NULL with a default, or the migration explains why not.
+- Index names: idx_<table>_<columns>. Create indexes CONCURRENTLY on tables over 1M rows.
+- Never SELECT *; list columns so schema changes don't silently change payloads.
+```
+
+```md
+---
+name: db-migration
+description: Create a new PostgreSQL migration in db/migrations. Use when the user asks to add or change tables, columns or indexes. Do NOT use for editing an existing migration that has already been applied.
+allowed-tools: Read, Write, Bash(pnpm db:check-migration:*)
+---
+
+# Creating a migration
+
+1. Find the latest number in db/migrations and create `NNNN_<snake_name>.sql` with `-- up` and `-- down` sections.
+2. Follow .claude/rules/sql.md.
+3. Run `pnpm db:check-migration <file>` and fix every error it reports before finishing.
+4. Report the file name and the lock impact (see reference/locking.md for which ALTERs take ACCESS EXCLUSIVE).
+```
+
+```md
+---
+name: release-notes
+description: Draft release notes from merged PRs since the last tag.
+disable-model-invocation: true
+argument-hint: "[version]"
+allowed-tools: Bash(git log:*), Bash(git describe:*), Bash(gh pr view:*)
+---
+
+Draft release notes for version $ARGUMENTS.
+
+1. `git describe --tags --abbrev=0` to find the previous tag; list merged PRs since then.
+2. Group by: Features, Fixes, Breaking changes, Internal. Skip PRs labelled `no-changelog`.
+3. Every Breaking change entry must include a migration step. If you can't find one, list it under "Needs input" instead of inventing it.
+4. Output Markdown only; do not create tags or push anything.
+```
+
+</CodeTabs>
+
+Điểm reviewer senior sẽ hỏi:
+
+- **`description` có cả điều kiện "không dùng khi"** để tránh gọi nhầm.
+- **Skill có side effect là manual-only** và `allowed-tools` chỉ mở đúng lệnh cần.
+- **Kiểm tra bằng script** (`db:check-migration`) thay vì tin Claude tự tuân thủ.
+
+</Section>
+
+<Section id="failures">
+
+| Failure mode | Triệu chứng | Phát hiện bằng | Khắc phục |
+|---|---|---|---|
+| Skill không bao giờ được gọi | Claude tự làm theo cách khác | Theo dõi việc dùng skill | Viết lại `description` cụ thể, có từ khoá người dùng hay dùng |
+| Skill bị gọi nhầm | Deploy khi chỉ hỏi trạng thái | Log, sự cố | `disable-model-invocation: true` cho hành động có side effect |
+| Rule không áp dụng | Quy ước SQL bị bỏ qua | Review | Kiểm tra glob `paths` khớp đường dẫn thật |
+| Quá nhiều thứ trong CLAUDE.md | Tốn context | Đếm token | Chuyển sang rule/skill |
+| Prompt copy qua Slack | Kết quả không đồng nhất | Review | Đóng gói thành skill commit trong repo |
+
+</Section>
+
+<Section id="checklist">
+
+- [ ] Quy ước theo loại file nằm trong rule có `paths`?
+- [ ] Mỗi skill có `description` nêu rõ khi nào dùng và khi nào không?
+- [ ] Skill có side effect là manual-only với `allowed-tools` hẹp?
+- [ ] Bước quan trọng trong skill được kiểm tra bằng script?
+- [ ] Skill và rule được commit, review như code?
+
+</Section>
+
+<Section id="examTips">
+
+<Callout kind="warn" title="Bẫy hay gặp">
+
+- "Quy ước chỉ cho file `.sql`/thư mục test" → **rule với `paths`**.
+- "Quy trình dùng lại, chỉ nạp khi cần" → **skill**; "chỉ người dùng được kích hoạt" → **`disable-model-invocation: true`**.
+- Skill bị gọi sai hoặc không được gọi → sửa **`description`**, không phải thêm chữ vào CLAUDE.md.
+
+</Callout>
+
+</Section>
+
+<Section id="quiz">
+
+<Quiz ids={["d3-q-0006", "d3-q-0007", "d3-q-0008", "d3-q-0009", "d3-q-0010"]} />
+
+</Section>

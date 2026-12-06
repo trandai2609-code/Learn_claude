@@ -1,0 +1,266 @@
+---
+id: d1-07-session-state
+domain: d1
+title: "Session state: resume, restart and fork"
+summary: "Checkpoint at turn boundaries, choose correctly between resume, restart-with-summary and fork, and never re-run side effects on recovery."
+minutes: 20
+level: senior
+project: researchhub
+sources:
+  - https://docs.claude.com/en/docs/claude-code/sdk/sdk-sessions
+  - https://docs.claude.com/en/docs/claude-code/common-workflows
+  - https://docs.claude.com/en/docs/build-with-claude/prompt-caching
+reviewedAt: 2026-12-06
+---
+
+<Section id="tldr">
+
+<TLDR>
+
+- **Checkpoint at turn boundaries** (after every `tool_result` of the turn is recorded), never in the middle of a tool call.
+- **Resume** when the old context is still valid; **restart with a structured summary** when old tool results are stale; **fork** to explore several directions from one baseline.
+- **History is append-only**: new information (changed files, updated data) is appended at the end, old turns are never edited — semantically correct and cache-friendly.
+- **Side effects go through a ledger + idempotency key**: recovery never sends an email or writes data a second time.
+
+</TLDR>
+
+</Section>
+
+<Section id="problem">
+
+<ProjectCase>
+
+ResearchHub runs research sessions of 40–90 minutes. One week in production:
+
+1. A worker restarts during a deploy → **the session is lost**; the user starts over (and pays for the tokens again).
+2. The first patch resumes from the log, but the log ends at a `tool_use` **with no `tool_result`** → the API returns a 400.
+3. A user reopens yesterday's session: the agent quotes figures from a price table **that changed this morning** as if still current.
+4. A resumed session **sends the report email** to the client a second time.
+5. The team wants to compare two analysis directions from the same first 30 minutes of research — today they rerun the shared part twice.
+
+</ProjectCase>
+
+</Section>
+
+<Section id="model">
+
+**Three operations, three situations:**
+
+| Operation | When | Mechanism |
+|---|---|---|
+| **Resume** | Short interruption, sources unchanged | Reload history from the checkpoint, continue with the next turn |
+| **Restart with summary** | Old tool results are stale, or history is too long | New session seeded with a structured summary + notes on what to re-check |
+| **Fork** | Explore several directions from a shared baseline | Copy history up to the fork point; each branch gets its own ID |
+
+<Flow
+  steps={[
+    { title: "Load checkpoint", sub: "last completed turn" },
+    { title: "Staleness check", sub: "which sources changed?", accent: true },
+    { title: "Decide", sub: "resume · restart · add a note" },
+    { title: "Reconcile ledger", sub: "which side effects ran?", accent: true },
+    { title: "Continue the loop", sub: "append-only" },
+  ]}
+  caption="Recovering a session safely"
+/>
+
+Claude Code and the Claude Agent SDK already have these concepts: continuing a previous session (`--continue`, `--resume` in the CLI; the `resume` option in the SDK) and forking (`forkSession`) to try a different direction without polluting the original. When you write your own orchestrator on the Messages API — which is **stateless** — you store and manage the history yourself.
+
+**Staleness has three levels of response:**
+
+- No sources changed → resume as-is.
+- Some sources changed → resume and **append a notice** listing what changed, asking the agent to re-call the relevant tools.
+- Most sources changed, or history is near the context limit → restart with a summary.
+
+</Section>
+
+<Section id="tradeoffs">
+
+| Choice | Pros | Cons | Use when |
+|---|---|---|---|
+| Resume as-is | Cheapest (prompt cache survives), keeps every detail | Carries possibly stale data | Short interruption, stable sources |
+| Resume + change notice | Keeps context, fixes exactly the stale parts | The model must re-call tools | Some sources changed |
+| Restart with summary | Compact, clean context | Loses detail not in the summary; loses the cache | Many sources changed, history too long |
+| Edit old turns in history | Looks "tidy" | Falsifies what happened, breaks the cache, confuses reasoning | **Don't** |
+| Fork | Parallel exploration, original stays clean | Storage cost; each branch consumes its own tokens | Comparing analyses, prompt A/B |
+| Rerun from scratch | Simple | Expensive, slow, side effects may repeat | Only when no checkpoint exists |
+
+</Section>
+
+<Section id="code">
+
+<CodeTabs labels={["TypeScript", "Python"]}>
+
+```ts
+import Anthropic from "@anthropic-ai/sdk";
+
+type Checkpoint = {
+  sessionId: string;
+  turn: number;
+  messages: Anthropic.MessageParam[]; // stored only once the turn has all its tool_results
+  sourceVersions: Record<string, string>; // source → version/etag when read
+  createdAt: string;
+};
+
+// 1) Checkpoint at a turn boundary — written atomically
+export async function saveCheckpoint(cp: Checkpoint) {
+  assertNoDanglingToolUse(cp.messages);
+  await store.put(`sessions/${cp.sessionId}/turn-${String(cp.turn).padStart(5, "0")}.json`, cp, { ifNoneMatch: "*" });
+}
+
+function assertNoDanglingToolUse(messages: Anthropic.MessageParam[]) {
+  const last = messages.at(-1);
+  if (last?.role === "assistant" && Array.isArray(last.content) && last.content.some((b) => b.type === "tool_use"))
+    throw new Error("Mid-turn checkpoint: tool_use without tool_result");
+}
+
+// 2) Recovery: check staleness, then choose a strategy
+export async function resumeSession(sessionId: string, ctx: Ctx) {
+  const cp = await store.latest<Checkpoint>(`sessions/${sessionId}/`);
+  const changed = await findChangedSources(cp.sourceVersions); // compare current etags
+  const ratio = changed.length / Math.max(1, Object.keys(cp.sourceVersions).length);
+
+  if (ratio > 0.5 || (await countTokens(cp.messages)) > 150_000) {
+    ctx.log.info("restart_with_summary", { sessionId, changed: changed.length });
+    return restartWithSummary(cp, changed, ctx);
+  }
+
+  const messages = [...cp.messages]; // append-only: never edit old turns
+  if (changed.length) {
+    messages.push({
+      role: "user",
+      content: `[SYSTEM EVENT] Session resumed. These sources changed since they were last read: ${changed.join(", ")}. Re-call the relevant tools before using their figures.`,
+    });
+  }
+  return runAgent(messages, { ...ctx, sessionId, ledger: await loadLedger(sessionId) });
+}
+
+// 3) Fork: copy up to the fork point, new ID, separate ledger
+export async function forkSession(sessionId: string, atTurn: number, instruction: string) {
+  const cp = await store.get<Checkpoint>(`sessions/${sessionId}/turn-${String(atTurn).padStart(5, "0")}.json`);
+  const forkId = `${sessionId}.fork-${crypto.randomUUID().slice(0, 8)}`;
+  await saveCheckpoint({ ...cp, sessionId: forkId, turn: 0, messages: [...cp.messages, { role: "user", content: instruction }] });
+  return forkId;
+}
+
+// 4) Side effects via a ledger — recovery never sends twice
+export async function sendReportEmail(input: { to: string; reportId: string }, ctx: Ctx) {
+  const key = `${ctx.sessionId}:email:${input.reportId}`;
+  const prior = await ctx.ledger.get(key);
+  if (prior) return { status: "ALREADY_SENT", sent_at: prior.at }; // the model learns it was sent
+  const r = await mailer.send({ ...input, idempotencyKey: key });
+  await ctx.ledger.put(key, { at: new Date().toISOString(), messageId: r.id });
+  return { status: "SENT", message_id: r.id };
+}
+```
+
+```python
+import json
+import uuid
+from dataclasses import dataclass, field, replace
+
+
+@dataclass
+class Checkpoint:
+    session_id: str
+    turn: int
+    messages: list[dict]
+    source_versions: dict[str, str] = field(default_factory=dict)
+
+
+def assert_no_dangling_tool_use(messages: list[dict]) -> None:
+    last = messages[-1] if messages else None
+    if last and last["role"] == "assistant" and isinstance(last["content"], list) \
+            and any(b.get("type") == "tool_use" for b in last["content"]):
+        raise ValueError("Mid-turn checkpoint: tool_use without tool_result")
+
+
+async def save_checkpoint(cp: Checkpoint) -> None:
+    assert_no_dangling_tool_use(cp.messages)
+    await store.put(f"sessions/{cp.session_id}/turn-{cp.turn:05d}.json", cp, if_none_match="*")
+
+
+async def resume_session(session_id: str, ctx) -> None:
+    cp = await store.latest(f"sessions/{session_id}/")
+    changed = await find_changed_sources(cp.source_versions)
+    ratio = len(changed) / max(1, len(cp.source_versions))
+
+    if ratio > 0.5 or await count_tokens(cp.messages) > 150_000:
+        ctx.log.info("restart_with_summary", extra={"session_id": session_id, "changed": len(changed)})
+        return await restart_with_summary(cp, changed, ctx)
+
+    messages = list(cp.messages)  # append-only
+    if changed:
+        messages.append({"role": "user", "content":
+            f"[SYSTEM EVENT] Session resumed. These sources changed: {', '.join(changed)}. "
+            "Re-call the relevant tools before using their figures."})
+    await run_agent(messages, ctx.with_session(session_id, ledger=await load_ledger(session_id)))
+
+
+async def fork_session(session_id: str, at_turn: int, instruction: str) -> str:
+    cp = await store.get(f"sessions/{session_id}/turn-{at_turn:05d}.json")
+    fork_id = f"{session_id}.fork-{uuid.uuid4().hex[:8]}"
+    await save_checkpoint(replace(cp, session_id=fork_id, turn=0,
+                                  messages=[*cp.messages, {"role": "user", "content": instruction}]))
+    return fork_id
+
+
+async def send_report_email(inp: dict, ctx) -> dict:
+    key = f"{ctx.session_id}:email:{inp['report_id']}"
+    if prior := await ctx.ledger.get(key):
+        return {"status": "ALREADY_SENT", "sent_at": prior["at"]}
+    r = await mailer.send(**inp, idempotency_key=key)
+    await ctx.ledger.put(key, {"at": now_iso(), "message_id": r.id})
+    return {"status": "SENT", "message_id": r.id}
+```
+
+</CodeTabs>
+
+What a senior reviewer will ask:
+
+- **A checkpoint never ends with a dangling `tool_use`** — if the process crashes mid-turn, recover from the previous checkpoint and let the ledger block repeated side effects.
+- **The ledger belongs to the session; a fork gets its own**, but the idempotency key at the external system still blocks duplicates if two branches send the same thing.
+- **Staleness is based on source versions/etags**, not session age — a 2-day-old session may still be valid, a 10-minute-old one may already be wrong.
+
+</Section>
+
+<Section id="failures">
+
+| Failure mode | Symptom | Detected by | Mitigation |
+|---|---|---|---|
+| Session lost on worker restart | User starts over | Rate of unfinished sessions after deploys | Checkpoint every turn to durable storage |
+| Dangling `tool_use` | 400 error on resume | Validation when loading a checkpoint | Checkpoint only at turn boundaries |
+| Stale data after resume | Old figures quoted as current | Comparing source versions on resume | Change notice or restart with summary |
+| Repeated side effects | Email/data written twice | Duplicate counts per idempotency key | Ledger + idempotency key at the external system |
+| Editing old history | Contradictory reasoning, cache drops | `cache_read_input_tokens` falls after resume | Append-only; add events at the end |
+| Summary loses detail | Agent re-asks what it knew | Evals comparing before/after restart | Schema-based summary: conclusions, evidence, open questions |
+
+</Section>
+
+<Section id="checklist">
+
+- [ ] Is a checkpoint written after every complete turn, to durable storage?
+- [ ] Is there a check for `tool_use` without `tool_result` before saving?
+- [ ] Does resume compare source versions and have a strategy for changed data?
+- [ ] Is history append-only, with system events added at the end?
+- [ ] Do all side effects go through a ledger + idempotency key?
+- [ ] Do forks get their own ID and ledger, without overwriting the original?
+
+</Section>
+
+<Section id="examTips">
+
+<Callout kind="warn" title="Common traps">
+
+- Old tool results **are stale** → the better answer is usually a **new session with a structured summary** (or telling the agent what changed), not resuming as-is.
+- "Compare two directions from the same initial analysis" → **fork**, not running it twice.
+- Files/data changed when resuming → **say specifically what changed** so the agent re-reads selectively instead of rediscovering everything.
+
+</Callout>
+
+</Section>
+
+<Section id="quiz">
+
+<Quiz ids={["d1-q-0031", "d1-q-0032", "d1-q-0033", "d1-q-0034", "d1-q-0035"]} />
+
+</Section>

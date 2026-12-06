@@ -1,36 +1,30 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# ClaudeCert Prep
 
-## Getting Started
-
-First, run the development server:
+App học và thi thử chứng chỉ *Claude Certified Architect – Foundations*, song ngữ Việt – Anh, nội dung chuẩn senior developer. Dùng được trên máy tính, iPhone và Android (PWA – cài lên màn hình chính, học offline các bài đã mở).
 
 ```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
+npm install
+npm run dev        # http://localhost:3000
+npm run build && npm start   # bản production (bật offline/PWA)
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+## Nội dung
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+| Phần | Số lượng |
+|---|---|
+| Bài học senior (9 phần, có trade-off, failure modes, code production) | 30 bài · 5 domain |
+| Design Review Lab (mỗi domain 1 lab) | 5 lab |
+| Câu hỏi tình huống song ngữ (giải thích cho mọi phương án) | 150 câu |
+| Thuật ngữ EN ↔ VN | 39 thuật ngữ |
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+Luồng học: **Học** (bài + quiz) → **Lab** cuối domain → **Thi thử** (mở khóa khi học ≥ 80%; chế độ luyện tập theo domain có sẵn) → **Kết quả** gợi ý bài cần ôn.
 
-## Learn More
+## Kiểm tra trước khi phát hành
 
-To learn more about Next.js, take a look at the following resources:
+```bash
+npm run validate:content && npm run typecheck && npm run lint && npm test && npm run build
+```
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+Tài liệu thiết kế: [docs/](docs/README.md). Hướng dẫn viết nội dung: [CLAUDE.md](CLAUDE.md).
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
-
-## Deploy on Vercel
-
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
-
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+> Tài liệu ôn tập không chính thức, không liên kết với Anthropic.

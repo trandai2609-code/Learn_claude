@@ -1,0 +1,352 @@
+[
+  {
+    "id": "d1-q-0011",
+    "domain": "d1",
+    "difficulty": 2,
+    "type": "single",
+    "scenario": {
+      "en": "ResearchHub's report on \"AI in the creative industries\" covers only visual arts. Logs show the coordinator created three subtopics — digital painting, graphic design, photography — and each subagent completed its subtopic well.",
+      "vi": "Báo cáo \"AI trong các ngành sáng tạo\" của ResearchHub chỉ nói về nghệ thuật thị giác. Log cho thấy coordinator tạo ba subtopic — vẽ kỹ thuật số, thiết kế đồ hoạ, nhiếp ảnh — và mỗi subagent hoàn thành tốt phần của mình."
+    },
+    "stem": {
+      "en": "What is the root cause?",
+      "vi": "Nguyên nhân gốc là gì?"
+    },
+    "options": [
+      {
+        "id": "A",
+        "text": {
+          "en": "The search subagent's queries were too narrow.",
+          "vi": "Truy vấn của subagent tìm kiếm quá hẹp."
+        }
+      },
+      {
+        "id": "B",
+        "text": {
+          "en": "The coordinator's decomposition covered only one dimension of the question.",
+          "vi": "Bước phân rã của coordinator chỉ bao phủ một chiều của câu hỏi."
+        }
+      },
+      {
+        "id": "C",
+        "text": {
+          "en": "The synthesis step dropped findings about other industries.",
+          "vi": "Bước tổng hợp bỏ mất kết quả về các ngành khác."
+        }
+      },
+      {
+        "id": "D",
+        "text": {
+          "en": "The model's knowledge of music and film is limited.",
+          "vi": "Kiến thức của model về âm nhạc và điện ảnh hạn chế."
+        }
+      }
+    ],
+    "correct": [
+      "B"
+    ],
+    "explanation": {
+      "A": {
+        "en": "Each subagent covered its assigned subtopic well; the subtopics themselves were the problem.",
+        "vi": "Mỗi subagent làm tốt subtopic được giao; vấn đề nằm ở chính các subtopic."
+      },
+      "B": {
+        "en": "Subagents can only cover what they are assigned; coverage is the coordinator's responsibility.",
+        "vi": "Subagent chỉ bao phủ được phần được giao; coverage là trách nhiệm của coordinator."
+      },
+      "C": {
+        "en": "There were no findings about other industries to drop.",
+        "vi": "Không có kết quả nào về ngành khác để mà bỏ mất."
+      },
+      "D": {
+        "en": "Nothing was ever asked about those industries.",
+        "vi": "Chưa từng có yêu cầu nào về các ngành đó."
+      }
+    },
+    "lessonRef": "d1-03-coordinator-subagent",
+    "sources": [
+      "https://www.anthropic.com/engineering/multi-agent-research-system"
+    ],
+    "reviewedAt": "2026-12-06"
+  },
+  {
+    "id": "d1-q-0012",
+    "domain": "d1",
+    "difficulty": 2,
+    "type": "single",
+    "scenario": {
+      "en": "Early in the conversation, the user told the coordinator to use only sources from 2025 onwards. The search subagent still returns 2021 sources.",
+      "vi": "Đầu hội thoại, người dùng dặn coordinator chỉ dùng nguồn từ 2025 trở đi. Subagent tìm kiếm vẫn trả về nguồn năm 2021."
+    },
+    "stem": {
+      "en": "What is the most likely cause and fix?",
+      "vi": "Nguyên nhân và cách sửa khả dĩ nhất là gì?"
+    },
+    "options": [
+      {
+        "id": "A",
+        "text": {
+          "en": "The constraint was never in the subagent's brief; subagents don't inherit the coordinator's context, so add it explicitly.",
+          "vi": "Ràng buộc chưa từng có trong brief; subagent không thừa hưởng ngữ cảnh của coordinator, nên phải thêm tường minh."
+        }
+      },
+      {
+        "id": "B",
+        "text": {
+          "en": "The subagent ignores instructions; switch it to a more capable model.",
+          "vi": "Subagent bỏ qua chỉ dẫn; đổi sang model mạnh hơn."
+        }
+      },
+      {
+        "id": "C",
+        "text": {
+          "en": "The subagent's context window overflowed and dropped the constraint.",
+          "vi": "Cửa sổ ngữ cảnh của subagent bị tràn và mất ràng buộc."
+        }
+      },
+      {
+        "id": "D",
+        "text": {
+          "en": "The search tool doesn't support date filters; nothing can be done.",
+          "vi": "Tool tìm kiếm không hỗ trợ lọc ngày; không thể làm gì."
+        }
+      }
+    ],
+    "correct": [
+      "A"
+    ],
+    "explanation": {
+      "A": {
+        "en": "Subagents start with a fresh context; anything they must respect has to be in the brief.",
+        "vi": "Subagent bắt đầu với ngữ cảnh mới; mọi thứ nó phải tuân theo phải nằm trong brief."
+      },
+      "B": {
+        "en": "A model can't follow an instruction it never received.",
+        "vi": "Model không thể làm theo chỉ dẫn mà nó chưa từng nhận."
+      },
+      "C": {
+        "en": "It never had the constraint in its context to begin with.",
+        "vi": "Ràng buộc chưa từng có trong ngữ cảnh của nó."
+      },
+      "D": {
+        "en": "Even without tool filtering, the constraint can be applied in the query and validated on the output.",
+        "vi": "Kể cả khi tool không lọc, ràng buộc vẫn áp dụng được trong truy vấn và validate trên output."
+      }
+    },
+    "lessonRef": "d1-03-coordinator-subagent",
+    "sources": [
+      "https://docs.claude.com/en/docs/claude-code/sub-agents"
+    ],
+    "reviewedAt": "2026-12-06"
+  },
+  {
+    "id": "d1-q-0013",
+    "domain": "d1",
+    "difficulty": 2,
+    "type": "single",
+    "scenario": {
+      "en": "Subagents return well-written prose summaries. The final report has accurate content but almost no citations, and reviewers can't verify claims.",
+      "vi": "Subagent trả về bản tóm tắt văn xuôi viết tốt. Báo cáo cuối có nội dung chính xác nhưng gần như không có trích dẫn, người review không kiểm chứng được."
+    },
+    "stem": {
+      "en": "Which change best preserves provenance?",
+      "vi": "Thay đổi nào giữ provenance tốt nhất?"
+    },
+    "options": [
+      {
+        "id": "A",
+        "text": {
+          "en": "Ask the synthesis step to add citations for each claim.",
+          "vi": "Yêu cầu bước tổng hợp thêm trích dẫn cho mỗi nhận định."
+        }
+      },
+      {
+        "id": "B",
+        "text": {
+          "en": "Pass the subagents' raw transcripts to the synthesis step.",
+          "vi": "Chuyển transcript thô của subagent cho bước tổng hợp."
+        }
+      },
+      {
+        "id": "C",
+        "text": {
+          "en": "Run a separate web search after synthesis to find sources for each claim.",
+          "vi": "Chạy thêm một lượt tìm kiếm sau tổng hợp để tìm nguồn cho từng nhận định."
+        }
+      },
+      {
+        "id": "D",
+        "text": {
+          "en": "Require subagents to return structured findings mapping each claim to evidence, source URL and date, and keep that mapping through synthesis.",
+          "vi": "Bắt subagent trả findings có cấu trúc, gắn mỗi nhận định với bằng chứng, URL nguồn và ngày, và giữ mapping đó qua bước tổng hợp."
+        }
+      }
+    ],
+    "correct": [
+      "D"
+    ],
+    "explanation": {
+      "A": {
+        "en": "Without the source mapping, the synthesis step would have to invent or guess citations.",
+        "vi": "Không có mapping nguồn, bước tổng hợp sẽ phải bịa hoặc đoán trích dẫn."
+      },
+      "B": {
+        "en": "Raw transcripts are expensive and bury sources in noise.",
+        "vi": "Transcript thô tốn kém và vùi nguồn trong nhiễu."
+      },
+      "C": {
+        "en": "Post-hoc sourcing finds pages that agree, not the evidence actually used.",
+        "vi": "Tìm nguồn sau khi viết chỉ tìm trang đồng ý, không phải bằng chứng đã thực sự dùng."
+      },
+      "D": {
+        "en": "Provenance has to be captured where the evidence is found and carried by the data contract.",
+        "vi": "Provenance phải được ghi lại ngay nơi tìm thấy bằng chứng và được mang theo bởi hợp đồng dữ liệu."
+      }
+    },
+    "lessonRef": "d1-03-coordinator-subagent",
+    "sources": [
+      "https://www.anthropic.com/engineering/multi-agent-research-system"
+    ],
+    "reviewedAt": "2026-12-06"
+  },
+  {
+    "id": "d1-q-0014",
+    "domain": "d1",
+    "difficulty": 2,
+    "type": "single",
+    "scenario": {
+      "en": "The coordinator forwards its full 120k-token conversation history to each of six subagents. Cost per report tripled and subagents sometimes pursue tangents from earlier, unrelated discussion.",
+      "vi": "Coordinator chuyển toàn bộ 120k token lịch sử cho mỗi subagent trong sáu subagent. Chi phí mỗi báo cáo tăng gấp ba và subagent đôi khi lạc sang chủ đề cũ không liên quan."
+    },
+    "stem": {
+      "en": "What should the coordinator do?",
+      "vi": "Coordinator nên làm gì?"
+    },
+    "options": [
+      {
+        "id": "A",
+        "text": {
+          "en": "Compact the full history and send the compacted version to every subagent.",
+          "vi": "Nén toàn bộ lịch sử rồi gửi bản nén cho mọi subagent."
+        }
+      },
+      {
+        "id": "B",
+        "text": {
+          "en": "Use models with larger context windows for subagents.",
+          "vi": "Dùng model có cửa sổ ngữ cảnh lớn hơn cho subagent."
+        }
+      },
+      {
+        "id": "C",
+        "text": {
+          "en": "Send each subagent a curated brief: its objective, scope, constraints and only the facts relevant to its subtask.",
+          "vi": "Gửi mỗi subagent một brief tuyển chọn: mục tiêu, phạm vi, ràng buộc và chỉ những dữ kiện liên quan."
+        }
+      },
+      {
+        "id": "D",
+        "text": {
+          "en": "Let subagents query the coordinator's history on demand through a shared memory.",
+          "vi": "Cho subagent tự truy vấn lịch sử của coordinator qua bộ nhớ dùng chung."
+        }
+      }
+    ],
+    "correct": [
+      "C"
+    ],
+    "explanation": {
+      "A": {
+        "en": "Still sends the same irrelevant material to everyone, just shorter.",
+        "vi": "Vẫn gửi cùng thông tin không liên quan cho tất cả, chỉ ngắn hơn."
+      },
+      "B": {
+        "en": "Doesn't address cost or distraction; it makes room for more of both.",
+        "vi": "Không giải quyết chi phí hay sự phân tâm; chỉ tạo chỗ cho nhiều hơn cả hai."
+      },
+      "C": {
+        "en": "Curated context is cheaper and keeps the subagent focused; the coordinator knows what each subtask needs.",
+        "vi": "Ngữ cảnh tuyển chọn rẻ hơn và giữ subagent tập trung; coordinator biết mỗi việc con cần gì."
+      },
+      "D": {
+        "en": "Adds a hidden information channel and leaves relevance up to each subagent.",
+        "vi": "Thêm kênh thông tin ẩn và để mỗi subagent tự đoán cái gì liên quan."
+      }
+    },
+    "lessonRef": "d1-03-coordinator-subagent",
+    "sources": [
+      "https://www.anthropic.com/engineering/multi-agent-research-system"
+    ],
+    "reviewedAt": "2026-12-06"
+  },
+  {
+    "id": "d1-q-0015",
+    "domain": "d1",
+    "difficulty": 3,
+    "type": "single",
+    "scenario": {
+      "en": "To save a hop, an engineer proposes letting the search subagent send its results directly to the reader subagent instead of returning them to the coordinator.",
+      "vi": "Để bớt một bước, một kỹ sư đề xuất cho subagent tìm kiếm gửi kết quả thẳng sang subagent đọc tài liệu thay vì trả về coordinator."
+    },
+    "stem": {
+      "en": "What is the strongest argument for keeping hub-and-spoke?",
+      "vi": "Lập luận mạnh nhất để giữ hub-and-spoke là gì?"
+    },
+    "options": [
+      {
+        "id": "A",
+        "text": {
+          "en": "Direct calls between subagents are not technically possible.",
+          "vi": "Về kỹ thuật, subagent không thể gọi trực tiếp nhau."
+        }
+      },
+      {
+        "id": "B",
+        "text": {
+          "en": "Routing through the coordinator keeps every exchange observable, lets it filter what each agent receives, and centralizes error handling and coverage checks.",
+          "vi": "Đi qua coordinator giúp mọi trao đổi quan sát được, cho phép lọc thông tin mỗi agent nhận, và tập trung xử lý lỗi cùng kiểm tra coverage."
+        }
+      },
+      {
+        "id": "C",
+        "text": {
+          "en": "The coordinator always produces better-quality text than subagents.",
+          "vi": "Coordinator luôn viết tốt hơn subagent."
+        }
+      },
+      {
+        "id": "D",
+        "text": {
+          "en": "It is always faster than direct communication.",
+          "vi": "Nó luôn nhanh hơn giao tiếp trực tiếp."
+        }
+      }
+    ],
+    "correct": [
+      "B"
+    ],
+    "explanation": {
+      "A": {
+        "en": "It is possible; it is a design choice with costs.",
+        "vi": "Có thể làm được; đây là lựa chọn thiết kế có cái giá của nó."
+      },
+      "B": {
+        "en": "Observability, controlled information flow and one place for failure handling are what hub-and-spoke buys.",
+        "vi": "Khả năng quan sát, kiểm soát luồng thông tin và một nơi duy nhất xử lý lỗi là thứ hub-and-spoke mang lại."
+      },
+      "C": {
+        "en": "Irrelevant to the communication topology.",
+        "vi": "Không liên quan tới cấu trúc giao tiếp."
+      },
+      "D": {
+        "en": "It adds a hop; the benefit is control, not speed.",
+        "vi": "Nó thêm một bước; lợi ích là kiểm soát, không phải tốc độ."
+      }
+    },
+    "lessonRef": "d1-03-coordinator-subagent",
+    "sources": [
+      "https://www.anthropic.com/engineering/multi-agent-research-system"
+    ],
+    "reviewedAt": "2026-12-06"
+  }
+]

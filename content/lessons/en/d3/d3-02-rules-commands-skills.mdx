@@ -1,0 +1,182 @@
+---
+id: d3-02-rules-commands-skills
+domain: d3
+title: "Path rules, commands and skills"
+summary: "Choose the right mechanism for giving Claude Code knowledge: path-scoped rules for file-type conventions, skills for procedures loaded on demand, slash commands for actions the user triggers deliberately."
+minutes: 18
+level: senior
+project: devflow-ci
+sources:
+  - https://docs.claude.com/en/docs/claude-code/memory
+  - https://docs.claude.com/en/docs/claude-code/skills
+  - https://docs.claude.com/en/docs/claude-code/slash-commands
+reviewedAt: 2026-12-06
+---
+
+<Section id="tldr">
+
+<TLDR>
+
+- **`.claude/rules/*.md`** with `paths` frontmatter (globs): conventions that apply only when Claude works with matching files — e.g. `db/**/*.sql`.
+- **Skills** (`.claude/skills/<name>/SKILL.md`): at startup only the **name + description** load; the full body and bundled files load only when the skill is used (progressive disclosure).
+- A skill can be **invoked by Claude** (based on its `description`) or **only by the user** via `/name` (`disable-model-invocation: true`) — use the latter for side effects such as deploys and releases.
+- Slash commands in `.claude/commands/` still work; skills are the fuller form (directory, scripts, configuration).
+
+</TLDR>
+
+</Section>
+
+<Section id="problem">
+
+<ProjectCase>
+
+DevFlow has three recurring problems:
+
+1. SQL conventions (index names, `NOT NULL` by default, no `SELECT *`) live in the root CLAUDE.md → loaded even when editing CSS.
+2. Everyone writes their own "make release notes" prompt and shares it via Slack → inconsistent results.
+3. A `deploy-staging` skill was **invoked by Claude on its own** when a user just asked "which build is on staging?".
+
+</ProjectCase>
+
+</Section>
+
+<Section id="model">
+
+**Which mechanism:**
+
+| Mechanism | Loaded when | Triggered by | Fits |
+|---|---|---|---|
+| CLAUDE.md | Every session | Automatic | Short, repo-wide facts |
+| Rule with `paths` | When working with files matching the glob | Automatic | File-type/directory conventions |
+| Skill (model-invoked) | Description always; body when used | Claude, based on `description` | Specialist procedures: writing migrations, security review |
+| Skill (`disable-model-invocation`) | When the user types `/name` | The user only | Side-effecting actions: deploys, releases |
+| Subagent | When delegated to | Claude or the user | Work needing its own context (lesson D3-06) |
+| Hook | On events | The harness | Mandatory rules (lesson D3-03) |
+
+**Skill progressive disclosure:**
+
+<Flow
+  steps={[
+    { title: "Startup", sub: "name + description only" },
+    { title: "Relevant?", sub: "Claude matches the description", accent: true },
+    { title: "Load SKILL.md", sub: "full instructions" },
+    { title: "Load extra files", sub: "references, scripts as needed" },
+  ]}
+  caption="Dozens of skills stay cheap because only the descriptions are always in context"
+/>
+
+The `description` decides whether a skill is invoked at the right moment — write it like a tool description: **what it does, when to use it, when not to**.
+
+</Section>
+
+<Section id="tradeoffs">
+
+| Decision | Choice | Trade-off |
+|---|---|---|
+| SQL conventions | Rule with `paths: ["db/**/*.sql"]` | No context cost for other work; globs must track directory changes |
+| Release notes | Manually invoked `/release-notes` skill | Consistent; users must remember to invoke it |
+| Writing migrations | Model-invoked skill + check script | Claude uses it when needed; a vague description → wrong or missed invocations |
+| Deploys | Skill with `disable-model-invocation: true` + narrow `allowed-tools` | Safe; loses automation |
+| Skill running in a subagent (`context: fork`) | Context isolation | Doesn't see the main conversation's history |
+
+</Section>
+
+<Section id="code">
+
+<CodeTabs labels={[".claude/rules/sql.md", "skills/db-migration", "skills/release-notes"]}>
+
+```md
+---
+paths:
+  - "db/**/*.sql"
+  - "apps/api/internal/store/**/*.go"
+---
+
+# SQL conventions
+
+- New columns are NOT NULL with a default, or the migration explains why not.
+- Index names: idx_<table>_<columns>. Create indexes CONCURRENTLY on tables over 1M rows.
+- Never SELECT *; list columns so schema changes don't silently change payloads.
+```
+
+```md
+---
+name: db-migration
+description: Create a new PostgreSQL migration in db/migrations. Use when the user asks to add or change tables, columns or indexes. Do NOT use for editing an existing migration that has already been applied.
+allowed-tools: Read, Write, Bash(pnpm db:check-migration:*)
+---
+
+# Creating a migration
+
+1. Find the latest number in db/migrations and create `NNNN_<snake_name>.sql` with `-- up` and `-- down` sections.
+2. Follow .claude/rules/sql.md.
+3. Run `pnpm db:check-migration <file>` and fix every error it reports before finishing.
+4. Report the file name and the lock impact (see reference/locking.md for which ALTERs take ACCESS EXCLUSIVE).
+```
+
+```md
+---
+name: release-notes
+description: Draft release notes from merged PRs since the last tag.
+disable-model-invocation: true
+argument-hint: "[version]"
+allowed-tools: Bash(git log:*), Bash(git describe:*), Bash(gh pr view:*)
+---
+
+Draft release notes for version $ARGUMENTS.
+
+1. `git describe --tags --abbrev=0` to find the previous tag; list merged PRs since then.
+2. Group by: Features, Fixes, Breaking changes, Internal. Skip PRs labelled `no-changelog`.
+3. Every Breaking change entry must include a migration step. If you can't find one, list it under "Needs input" instead of inventing it.
+4. Output Markdown only; do not create tags or push anything.
+```
+
+</CodeTabs>
+
+What a senior reviewer will ask:
+
+- **The `description` includes a "do not use when" condition** to prevent false invocations.
+- **Side-effecting skills are manual-only**, with `allowed-tools` opening exactly the commands needed.
+- **A script checks the result** (`db:check-migration`) instead of trusting Claude to comply.
+
+</Section>
+
+<Section id="failures">
+
+| Failure mode | Symptom | Detected by | Mitigation |
+|---|---|---|---|
+| Skill never invoked | Claude does it some other way | Skill usage tracking | Rewrite the `description` concretely, with the words users actually use |
+| Skill invoked by mistake | Deploys when the user only asked for status | Logs, incidents | `disable-model-invocation: true` for side effects |
+| Rule not applied | SQL conventions ignored | Review | Check the `paths` globs match real paths |
+| Too much in CLAUDE.md | Context cost | Token counts | Move to rules/skills |
+| Prompts copied via Slack | Inconsistent results | Review | Package as a skill committed to the repo |
+
+</Section>
+
+<Section id="checklist">
+
+- [ ] Do file-type conventions live in rules with `paths`?
+- [ ] Does each skill's `description` say when to use it and when not to?
+- [ ] Are side-effecting skills manual-only with narrow `allowed-tools`?
+- [ ] Are the critical steps in a skill verified by a script?
+- [ ] Are skills and rules committed and reviewed like code?
+
+</Section>
+
+<Section id="examTips">
+
+<Callout kind="warn" title="Common traps">
+
+- "Conventions only for `.sql` files / the test directory" → a **rule with `paths`**.
+- "A reusable procedure loaded only when needed" → a **skill**; "only the user may trigger it" → **`disable-model-invocation: true`**.
+- A skill invoked wrongly or not at all → fix the **`description`**, don't add more text to CLAUDE.md.
+
+</Callout>
+
+</Section>
+
+<Section id="quiz">
+
+<Quiz ids={["d3-q-0006", "d3-q-0007", "d3-q-0008", "d3-q-0009", "d3-q-0010"]} />
+
+</Section>

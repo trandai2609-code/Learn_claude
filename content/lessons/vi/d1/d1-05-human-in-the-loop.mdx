@@ -1,0 +1,244 @@
+---
+id: d1-05-human-in-the-loop
+domain: d1
+title: "Human-in-the-loop & hành động không đảo ngược"
+summary: "Thiết kế điểm duyệt như một trạng thái của hệ thống, tiêu chí escalate tường minh, và bản bàn giao có cấu trúc để người nhận không phải đọc lại transcript."
+minutes: 20
+level: senior
+project: techmart-support
+sources:
+  - https://www.anthropic.com/engineering/building-effective-agents
+  - https://docs.claude.com/en/docs/agents-and-tools/tool-use/implement-tool-use
+reviewedAt: 2026-12-06
+---
+
+<Section id="tldr">
+
+<TLDR>
+
+- **Điểm duyệt là một trạng thái của hệ thống, không phải một câu trong prompt:** agent đề xuất → trạng thái được lưu → người quyết định → hệ thống thực thi (idempotent) → agent tiếp tục.
+- **Escalate theo tiêu chí tường minh:** khách yêu cầu gặp người, vượt chính sách hoặc thẩm quyền, không thể tiến triển. **Không** dựa vào cảm xúc của khách hay "độ tự tin" model tự báo.
+- Khách yêu cầu gặp người → **chuyển ngay**, không cố giải quyết thêm.
+- Bàn giao bằng **bản tóm tắt có cấu trúc**: người nhận không đọc lại transcript.
+
+</TLDR>
+
+</Section>
+
+<Section id="problem">
+
+<ProjectCase>
+
+Từ bài D1-01, hoàn tiền trên 5 triệu đi vào hàng đợi duyệt. Sau một tháng vận hành:
+
+1. Người duyệt chỉ thấy *"Duyệt hoàn 7.200.000đ cho TM-1042?"*. Hoặc họ duyệt đại, hoặc mất 20 phút đọc lại hội thoại.
+2. Agent **giữ kết nối chờ** người duyệt; khách đóng ứng dụng, phản hồi bị mất.
+3. Team đề xuất escalate khi **điểm cảm xúc tiêu cực**: hàng đợi ngập các ca khách bực nhưng đơn giản, trong khi ca phức tạp mà khách bình tĩnh lại lọt.
+4. Khách nhắn *"cho tôi nói chuyện với nhân viên"*, agent vẫn cố giải quyết thêm 3 lượt.
+5. Webhook của công cụ duyệt **gửi trùng** một lần → suýt hoàn tiền hai lần.
+
+</ProjectCase>
+
+</Section>
+
+<Section id="model">
+
+<Flow
+  steps={[
+    { title: "Agent đề xuất", sub: "tool call issue_refund" },
+    { title: "Policy (code)", sub: "vượt ngưỡng → PENDING" },
+    { title: "Lưu trạng thái", sub: "báo khách, kết thúc lượt", accent: true },
+    { title: "Người quyết định", sub: "đọc bản bàn giao có cấu trúc" },
+    { title: "Thực thi idempotent", sub: "chuyển trạng thái một lần" },
+    { title: "Agent tiếp tục", sub: "báo kết quả cho khách" },
+  ]}
+  caption="Chờ duyệt là bất đồng bộ: không có kết nối nào bị giữ trong lúc người làm việc"
+/>
+
+**Tiêu chí escalate phải kiểm chứng được:**
+
+| Tín hiệu | Escalate? | Lý do |
+|---|---|---|
+| Khách yêu cầu gặp người | **Có, ngay lập tức** | Tôn trọng yêu cầu tường minh; cố giữ khách làm tệ trải nghiệm |
+| Yêu cầu ngoài chính sách (vd khớp giá đối thủ) | Có | Agent không có thẩm quyền tạo ngoại lệ |
+| Vượt ngưỡng thẩm quyền (số tiền, loại hành động) | Có, qua điểm duyệt | Quy tắc nghiệp vụ, kiểm tra bằng code |
+| Không tiến triển sau N lần thử | Có | Tránh vòng lặp, tốn token và thời gian khách |
+| Cảm xúc tiêu cực, đứng một mình | **Không** | Không tương quan với độ phức tạp hay nhu cầu chính sách |
+| Model tự báo "độ tự tin thấp", đứng một mình | **Không** | Độ tự tin tự báo kém hiệu chỉnh |
+| Nhiều khách trùng thông tin | Không escalate — **hỏi thêm định danh** | Đoán sai khách nguy hiểm hơn hỏi thêm |
+
+**Bàn giao có cấu trúc.** Người nhận thường không có (hoặc không có thời gian đọc) transcript. Bản bàn giao gồm: định danh khách, đơn liên quan, vấn đề, nguyên nhân đã xác định, việc đã làm, hành động đề xuất, căn cứ chính sách, câu hỏi còn mở.
+
+</Section>
+
+<Section id="tradeoffs">
+
+| Quyết định | Phương án yếu | Phương án production | Lý do |
+|---|---|---|---|
+| Chờ duyệt | Đồng bộ: giữ request mở | Bất đồng bộ: lưu trạng thái, resume theo sự kiện | Duyệt mất phút đến giờ; kết nối không sống lâu như vậy |
+| Kích hoạt escalate | Điểm cảm xúc, độ tự tin tự báo | Tiêu chí tường minh + quy tắc trong code | Tín hiệu kiểm chứng được, ít báo động giả |
+| Nội dung bàn giao | Link tới transcript | Tóm tắt có schema | Người duyệt quyết định trong 1 phút, nhất quán |
+| Phạm vi duyệt | Duyệt cả hội thoại | Duyệt từng hành động cụ thể | Rõ trách nhiệm, dễ audit |
+| Thực thi sau duyệt | Làm theo webhook mỗi lần nhận | Chuyển trạng thái compare-and-set + idempotency key | Webhook có thể gửi trùng; tiền không được chi hai lần |
+| Khi khách đòi gặp người | Cố giải quyết trước | Chuyển ngay, kèm bản bàn giao | Tôn trọng khách; tránh leo thang |
+
+</Section>
+
+<Section id="code">
+
+<CodeTabs labels={["TypeScript", "Python"]}>
+
+```ts
+import { z } from "zod";
+
+// Bản bàn giao: người nhận quyết định được mà không cần đọc transcript
+const Handoff = z.object({
+  customer_id: z.string(),
+  order_ids: z.array(z.string()),
+  issue: z.string(), // 1–2 câu
+  root_cause: z.string().nullable(), // null nếu chưa xác định — không đoán
+  actions_taken: z.array(z.string()),
+  proposed_action: z.object({ type: z.literal("refund"), order_id: z.string(), amount_vnd: z.number().int() }),
+  policy_basis: z.string(), // điều khoản chính sách áp dụng
+  open_questions: z.array(z.string()),
+});
+
+export async function requestApproval(conv: Conversation, handoff: z.infer<typeof Handoff>) {
+  const a = handoff.proposed_action;
+  const id = `${conv.id}:${a.order_id}:refund`; // cũng là idempotency key khi thanh toán
+  await db.pendingActions.insertIfAbsent({ id, conversationId: conv.id, handoff, status: "PENDING" });
+  await approvalQueue.publish(id);
+  return { status: "PENDING_APPROVAL", ticket_id: id }; // agent báo khách rồi KẾT THÚC lượt
+}
+
+// Webhook từ công cụ duyệt — có thể được gửi nhiều lần
+export async function onDecision(ticketId: string, decision: "APPROVED" | "REJECTED", reviewer: string, note = "") {
+  // Compare-and-set: chỉ một lần gọi chuyển được PENDING → APPROVED/REJECTED
+  const p = await db.pendingActions.transition(ticketId, { from: "PENDING", to: decision, reviewer, note });
+  if (!p) return; // đã xử lý trước đó → bỏ qua an toàn
+
+  let outcome = "";
+  if (decision === "APPROVED") {
+    const r = await payments.refund({ ...p.handoff.proposed_action, idempotencyKey: p.id });
+    outcome = ` refund_id=${r.id}.`;
+  }
+  const conv = await conversations.load(p.conversationId);
+  // Sự kiện hệ thống được append vào cuối lịch sử (append-only), rồi agent tiếp tục
+  conv.messages.push({
+    role: "user",
+    content: `[SỰ KIỆN HỆ THỐNG] Yêu cầu ${p.id} đã ${decision === "APPROVED" ? "được duyệt" : "bị từ chối"} bởi nhân viên.${outcome} ${note ? `Ghi chú: ${note}.` : ""} Hãy thông báo cho khách.`,
+  });
+  await runAgent(conv.messages, contextFor(conv));
+}
+
+// Tool cho agent: escalate ngay khi khách yêu cầu gặp người
+export const escalateTool = {
+  name: "escalate_to_human",
+  description:
+    "Chuyển hội thoại cho nhân viên. Gọi NGAY khi khách yêu cầu nói chuyện với người, khi yêu cầu nằm ngoài chính sách, " +
+    "hoặc khi không thể tiến triển sau 2 lần thử. Không dùng chỉ vì khách bực bội.",
+  input_schema: HANDOFF_JSON_SCHEMA,
+};
+```
+
+```python
+from typing import Literal
+
+from pydantic import BaseModel
+
+
+class ProposedRefund(BaseModel):
+    type: Literal["refund"]
+    order_id: str
+    amount_vnd: int
+
+
+class Handoff(BaseModel):
+    customer_id: str
+    order_ids: list[str]
+    issue: str
+    root_cause: str | None  # None nếu chưa xác định — không đoán
+    actions_taken: list[str]
+    proposed_action: ProposedRefund
+    policy_basis: str
+    open_questions: list[str]
+
+
+async def request_approval(conv: Conversation, handoff: Handoff) -> dict:
+    a = handoff.proposed_action
+    ticket_id = f"{conv.id}:{a.order_id}:refund"  # cũng là idempotency key khi thanh toán
+    await db.pending_actions.insert_if_absent(id=ticket_id, conversation_id=conv.id,
+                                              handoff=handoff.model_dump(), status="PENDING")
+    await approval_queue.publish(ticket_id)
+    return {"status": "PENDING_APPROVAL", "ticket_id": ticket_id}
+
+
+async def on_decision(ticket_id: str, decision: Literal["APPROVED", "REJECTED"], reviewer: str, note: str = ""):
+    p = await db.pending_actions.transition(ticket_id, from_="PENDING", to=decision, reviewer=reviewer, note=note)
+    if p is None:
+        return  # webhook trùng → bỏ qua an toàn
+
+    outcome = ""
+    if decision == "APPROVED":
+        r = await payments.refund(**p.handoff["proposed_action"], idempotency_key=p.id)
+        outcome = f" refund_id={r.id}."
+    conv = await conversations.load(p.conversation_id)
+    conv.messages.append({
+        "role": "user",
+        "content": f"[SỰ KIỆN HỆ THỐNG] Yêu cầu {p.id}: {decision}.{outcome} {note} Hãy thông báo cho khách.",
+    })
+    await run_agent(conv.messages, context_for(conv))
+```
+
+</CodeTabs>
+
+Điểm reviewer senior sẽ hỏi:
+
+- **Hai lớp chống trùng:** compare-and-set trên trạng thái (webhook trùng) và idempotency key ở thanh toán (retry mạng). Mỗi lớp chặn một loại lỗi khác nhau.
+- **Agent kết thúc lượt khi chờ duyệt.** Không có vòng lặp polling bên trong agent; sự kiện hệ thống đánh thức lại hội thoại.
+- **Sự kiện hệ thống được append, không sửa lịch sử.** Trên các model hỗ trợ, có thể dùng system message giữa hội thoại (`role: "system"` trong `messages`) làm kênh riêng cho sự kiện từ hệ thống.
+
+</Section>
+
+<Section id="failures">
+
+| Failure mode | Triệu chứng | Phát hiện bằng | Khắc phục |
+|---|---|---|---|
+| Duyệt đại (rubber-stamp) | Thời gian duyệt rất ngắn, tỉ lệ duyệt gần 100% | Metric thời gian & tỉ lệ duyệt; audit mẫu | Bản bàn giao có căn cứ chính sách và nguyên nhân |
+| Thực thi trùng | Hoàn tiền hai lần sau khi duyệt | Đối soát thanh toán | Compare-and-set + idempotency key |
+| Mất phản hồi khi chờ | Khách không nhận được kết quả | Ticket duyệt không có tin nhắn theo sau | Async: lưu trạng thái, gửi kết quả qua kênh của khách |
+| Hàng đợi ngập | Thời gian chờ duyệt tăng | Kích thước hàng đợi theo lý do escalate | Tiêu chí tường minh thay vì cảm xúc |
+| Bỏ qua yêu cầu gặp người | Khiếu nại về bot "cố chấp" | Phát hiện cụm từ yêu cầu gặp người trong log | Tool escalate + mô tả rõ + eval cho ca này |
+| Ticket treo | PENDING mãi | Tuổi ticket theo phân vị | SLA duyệt, nhắc nhở, tự chuyển cấp |
+
+</Section>
+
+<Section id="checklist">
+
+- [ ] Hành động cần duyệt được xác định bằng code, không bằng prompt?
+- [ ] Chờ duyệt là bất đồng bộ và trạng thái được lưu bền?
+- [ ] Bản bàn giao có schema, đủ để quyết định không cần transcript?
+- [ ] Xử lý quyết định duyệt là idempotent (compare-and-set + idempotency key)?
+- [ ] Tiêu chí escalate tường minh, không dựa vào cảm xúc hay độ tự tin tự báo?
+- [ ] Yêu cầu gặp người được chuyển ngay, có eval cho ca này?
+
+</Section>
+
+<Section id="examTips">
+
+<Callout kind="warn" title="Bẫy hay gặp">
+
+- Khách **yêu cầu gặp người** → đáp án đúng là chuyển ngay; "thử giải quyết trước" là sai dù vấn đề đơn giản.
+- Escalate dựa trên **phân tích cảm xúc** hoặc **độ tự tin model tự báo** → thường là đáp án sai.
+- Bàn giao bằng "gửi link transcript" kém hơn bản tóm tắt có cấu trúc.
+- Nhiều khách khớp tên → **hỏi thêm định danh**, không chọn theo heuristic.
+
+</Callout>
+
+</Section>
+
+<Section id="quiz">
+
+<Quiz ids={["d1-q-0021", "d1-q-0022", "d1-q-0023", "d1-q-0024", "d1-q-0025"]} />
+
+</Section>

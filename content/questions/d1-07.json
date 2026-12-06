@@ -1,0 +1,352 @@
+[
+  {
+    "id": "d1-q-0031",
+    "domain": "d1",
+    "difficulty": 2,
+    "type": "single",
+    "scenario": {
+      "en": "A ResearchHub user reopens yesterday's session. Since then, most of the pricing pages the agent read have been updated.",
+      "vi": "Một người dùng ResearchHub mở lại phiên hôm qua. Từ đó tới nay, phần lớn các trang bảng giá mà agent đã đọc đều được cập nhật."
+    },
+    "stem": {
+      "en": "What is the most reliable way to continue?",
+      "vi": "Cách tiếp tục đáng tin cậy nhất là gì?"
+    },
+    "options": [
+      {
+        "id": "A",
+        "text": {
+          "en": "Resume the session as-is; the model will notice outdated figures.",
+          "vi": "Resume phiên nguyên trạng; model sẽ tự nhận ra số liệu cũ."
+        }
+      },
+      {
+        "id": "B",
+        "text": {
+          "en": "Edit the old tool_result blocks in the history with the new prices.",
+          "vi": "Sửa các khối tool_result cũ trong history bằng giá mới."
+        }
+      },
+      {
+        "id": "C",
+        "text": {
+          "en": "Rerun the whole session from scratch with the same prompts.",
+          "vi": "Chạy lại toàn bộ phiên từ đầu với cùng các prompt."
+        }
+      },
+      {
+        "id": "D",
+        "text": {
+          "en": "Start a new session seeded with a structured summary of conclusions and a list of sources to re-check.",
+          "vi": "Mở phiên mới kèm bản tóm tắt có cấu trúc các kết luận và danh sách nguồn cần kiểm tra lại."
+        }
+      }
+    ],
+    "correct": [
+      "D"
+    ],
+    "explanation": {
+      "A": {
+        "en": "The model has no signal that the data changed and will treat it as current.",
+        "vi": "Model không có tín hiệu nào cho biết dữ liệu đã đổi và sẽ coi nó là hiện tại."
+      },
+      "B": {
+        "en": "Falsifies the history, breaks the prompt cache and can create contradictions with later turns.",
+        "vi": "Làm sai lịch sử, phá prompt cache và có thể gây mâu thuẫn với các lượt sau."
+      },
+      "C": {
+        "en": "Wastes the conclusions already reached and may repeat side effects.",
+        "vi": "Bỏ phí các kết luận đã có và có thể lặp lại side effect."
+      },
+      "D": {
+        "en": "When most prior tool results are stale, a fresh context with a structured summary is cleaner than carrying outdated results.",
+        "vi": "Khi phần lớn kết quả tool cũ đã lỗi thời, ngữ cảnh mới kèm tóm tắt có cấu trúc sạch hơn so với mang theo kết quả cũ."
+      }
+    },
+    "lessonRef": "d1-07-session-state",
+    "sources": [
+      "https://docs.claude.com/en/docs/claude-code/sdk/sdk-sessions"
+    ],
+    "reviewedAt": "2026-12-06"
+  },
+  {
+    "id": "d1-q-0032",
+    "domain": "d1",
+    "difficulty": 2,
+    "type": "single",
+    "scenario": {
+      "en": "After 30 minutes of shared research, the team wants to compare two analysis directions: one focused on enterprise pricing, one on SMB adoption.",
+      "vi": "Sau 30 phút nghiên cứu chung, nhóm muốn so sánh hai hướng phân tích: một tập trung vào giá doanh nghiệp, một vào mức độ áp dụng ở SMB."
+    },
+    "stem": {
+      "en": "Which approach fits best?",
+      "vi": "Cách nào phù hợp nhất?"
+    },
+    "options": [
+      {
+        "id": "A",
+        "text": {
+          "en": "Run two fresh sessions that each redo the shared research.",
+          "vi": "Chạy hai phiên mới, mỗi phiên làm lại phần nghiên cứu chung."
+        }
+      },
+      {
+        "id": "B",
+        "text": {
+          "en": "Ask the agent to explore both directions alternately in the same session.",
+          "vi": "Yêu cầu agent khám phá xen kẽ cả hai hướng trong cùng một phiên."
+        }
+      },
+      {
+        "id": "C",
+        "text": {
+          "en": "Fork the session at the end of the shared research and run each direction in its own branch.",
+          "vi": "Fork phiên tại điểm kết thúc phần nghiên cứu chung và chạy mỗi hướng trong một nhánh riêng."
+        }
+      },
+      {
+        "id": "D",
+        "text": {
+          "en": "Finish one direction, then delete its turns from history and start the other.",
+          "vi": "Làm xong một hướng, rồi xoá các lượt đó khỏi history và bắt đầu hướng kia."
+        }
+      }
+    ],
+    "correct": [
+      "C"
+    ],
+    "explanation": {
+      "A": {
+        "en": "Pays for the shared work twice and the two baselines may diverge.",
+        "vi": "Trả tiền cho phần chung hai lần và hai baseline có thể khác nhau."
+      },
+      "B": {
+        "en": "The directions contaminate each other's reasoning in one context.",
+        "vi": "Hai hướng làm nhiễu suy luận của nhau trong cùng một ngữ cảnh."
+      },
+      "C": {
+        "en": "Forking reuses the shared baseline and keeps the branches independent.",
+        "vi": "Fork tái sử dụng baseline chung và giữ các nhánh độc lập."
+      },
+      "D": {
+        "en": "Editing history is fragile and loses the first branch's work.",
+        "vi": "Sửa history dễ hỏng và làm mất kết quả của nhánh đầu."
+      }
+    },
+    "lessonRef": "d1-07-session-state",
+    "sources": [
+      "https://docs.claude.com/en/docs/claude-code/sdk/sdk-sessions"
+    ],
+    "reviewedAt": "2026-12-06"
+  },
+  {
+    "id": "d1-q-0033",
+    "domain": "d1",
+    "difficulty": 3,
+    "type": "single",
+    "scenario": {
+      "en": "A resume feature reloads the conversation from a log. Some resumes fail with a 400 error: the last stored message is an assistant turn containing a tool_use block with no following tool_result.",
+      "vi": "Tính năng resume nạp lại hội thoại từ log. Một số lần resume lỗi 400: message cuối cùng được lưu là lượt assistant chứa tool_use mà không có tool_result theo sau."
+    },
+    "stem": {
+      "en": "What is the correct design fix?",
+      "vi": "Cách sửa đúng về thiết kế là gì?"
+    },
+    "options": [
+      {
+        "id": "A",
+        "text": {
+          "en": "Drop the dangling tool_use and resume; the model will call the tool again if needed.",
+          "vi": "Bỏ tool_use treo rồi resume; model sẽ tự gọi lại tool nếu cần."
+        }
+      },
+      {
+        "id": "B",
+        "text": {
+          "en": "Checkpoint only at turn boundaries, after all tool_results are recorded, and protect side effects with a ledger and idempotency keys.",
+          "vi": "Chỉ checkpoint tại ranh giới lượt, sau khi mọi tool_result đã được ghi, và bảo vệ side effect bằng ledger và idempotency key."
+        }
+      },
+      {
+        "id": "C",
+        "text": {
+          "en": "Insert a fake successful tool_result so the request validates.",
+          "vi": "Chèn một tool_result thành công giả để request hợp lệ."
+        }
+      },
+      {
+        "id": "D",
+        "text": {
+          "en": "Retry the resume request until it succeeds.",
+          "vi": "Thử lại request resume cho tới khi thành công."
+        }
+      }
+    ],
+    "correct": [
+      "B"
+    ],
+    "explanation": {
+      "A": {
+        "en": "The tool may have already executed; re-calling it can repeat a side effect.",
+        "vi": "Tool có thể đã chạy xong; gọi lại có thể lặp side effect."
+      },
+      "B": {
+        "en": "Consistent checkpoints plus a side-effect ledger make recovery both valid and safe.",
+        "vi": "Checkpoint nhất quán cùng ledger side effect giúp khôi phục vừa hợp lệ vừa an toàn."
+      },
+      "C": {
+        "en": "Lies to the model about something that may not have happened.",
+        "vi": "Nói dối model về điều có thể chưa xảy ra."
+      },
+      "D": {
+        "en": "A 400 is a deterministic validation error; retrying cannot fix it.",
+        "vi": "Lỗi 400 là lỗi validate xác định; thử lại không sửa được."
+      }
+    },
+    "lessonRef": "d1-07-session-state",
+    "sources": [
+      "https://docs.claude.com/en/docs/agents-and-tools/tool-use/implement-tool-use"
+    ],
+    "reviewedAt": "2026-12-06"
+  },
+  {
+    "id": "d1-q-0034",
+    "domain": "d1",
+    "difficulty": 2,
+    "type": "single",
+    "scenario": {
+      "en": "A session is resumed after a crash. The agent calls send_report_email again, and the client receives the report twice.",
+      "vi": "Một phiên được resume sau khi crash. Agent gọi lại send_report_email, và khách hàng nhận báo cáo hai lần."
+    },
+    "stem": {
+      "en": "Which change prevents this?",
+      "vi": "Thay đổi nào ngăn được điều này?"
+    },
+    "options": [
+      {
+        "id": "A",
+        "text": {
+          "en": "Record side effects in a ledger keyed by session and report, use that key as the mailer's idempotency key, and return ALREADY_SENT on repeats.",
+          "vi": "Ghi side effect vào ledger theo khoá phiên và báo cáo, dùng khoá đó làm idempotency key cho mailer, và trả ALREADY_SENT khi bị gọi lại."
+        }
+      },
+      {
+        "id": "B",
+        "text": {
+          "en": "Add \"never send the report twice\" to the system prompt.",
+          "vi": "Thêm \"không bao giờ gửi báo cáo hai lần\" vào system prompt."
+        }
+      },
+      {
+        "id": "C",
+        "text": {
+          "en": "Remove send_report_email from the tools list after the first call.",
+          "vi": "Gỡ send_report_email khỏi danh sách tools sau lần gọi đầu."
+        }
+      },
+      {
+        "id": "D",
+        "text": {
+          "en": "Disable resume for sessions that have sent an email.",
+          "vi": "Tắt resume cho các phiên đã gửi email."
+        }
+      }
+    ],
+    "correct": [
+      "A"
+    ],
+    "explanation": {
+      "A": {
+        "en": "Deterministic de-duplication at the tool and the external system, and the model learns the real state.",
+        "vi": "Chống trùng xác định ở tool và ở hệ thống ngoài, và model biết trạng thái thật."
+      },
+      "B": {
+        "en": "After a crash the model may not even know the email was sent.",
+        "vi": "Sau crash, model thậm chí có thể không biết email đã được gửi."
+      },
+      "C": {
+        "en": "Changing tools breaks the prompt cache and doesn't survive a process restart.",
+        "vi": "Đổi tools làm mất prompt cache và không tồn tại qua lần restart tiến trình."
+      },
+      "D": {
+        "en": "Throws away the recovery feature to avoid one bug.",
+        "vi": "Bỏ cả tính năng khôi phục chỉ để tránh một lỗi."
+      }
+    },
+    "lessonRef": "d1-07-session-state",
+    "sources": [
+      "https://docs.claude.com/en/docs/agents-and-tools/tool-use/implement-tool-use"
+    ],
+    "reviewedAt": "2026-12-06"
+  },
+  {
+    "id": "d1-q-0035",
+    "domain": "d1",
+    "difficulty": 2,
+    "type": "single",
+    "scenario": {
+      "en": "A session is resumed after a short break. Two of the twelve source documents the agent read have been edited in the meantime; the rest are unchanged.",
+      "vi": "Một phiên được resume sau khi nghỉ ngắn. Hai trong mười hai tài liệu nguồn agent đã đọc vừa bị chỉnh sửa; các tài liệu còn lại không đổi."
+    },
+    "stem": {
+      "en": "What is the best way to resume?",
+      "vi": "Cách resume tốt nhất là gì?"
+    },
+    "options": [
+      {
+        "id": "A",
+        "text": {
+          "en": "Restart from scratch so every document is re-read.",
+          "vi": "Khởi động lại từ đầu để mọi tài liệu được đọc lại."
+        }
+      },
+      {
+        "id": "B",
+        "text": {
+          "en": "Resume as-is; two documents are a small fraction.",
+          "vi": "Resume nguyên trạng; hai tài liệu chỉ là phần nhỏ."
+        }
+      },
+      {
+        "id": "C",
+        "text": {
+          "en": "Tell the agent \"some documents may have changed\" and let it re-check everything.",
+          "vi": "Nói với agent \"một số tài liệu có thể đã đổi\" và để nó kiểm tra lại tất cả."
+        }
+      },
+      {
+        "id": "D",
+        "text": {
+          "en": "Resume and append a notice naming the two changed documents, asking the agent to re-read them before using their content.",
+          "vi": "Resume và thêm vào cuối một thông báo nêu tên hai tài liệu đã đổi, yêu cầu agent đọc lại trước khi dùng nội dung của chúng."
+        }
+      }
+    ],
+    "correct": [
+      "D"
+    ],
+    "explanation": {
+      "A": {
+        "en": "Wasteful when 10 of 12 sources are still valid.",
+        "vi": "Lãng phí khi 10/12 nguồn vẫn còn đúng."
+      },
+      "B": {
+        "en": "The agent may rely on outdated content from the edited documents.",
+        "vi": "Agent có thể dựa vào nội dung cũ của các tài liệu đã bị sửa."
+      },
+      "C": {
+        "en": "Vague: forces the agent to rediscover what the system already knows.",
+        "vi": "Mơ hồ: buộc agent khám phá lại điều hệ thống đã biết."
+      },
+      "D": {
+        "en": "Keeps the valid context and cache, and targets exactly the stale part.",
+        "vi": "Giữ ngữ cảnh hợp lệ và cache, đồng thời xử lý đúng phần lỗi thời."
+      }
+    },
+    "lessonRef": "d1-07-session-state",
+    "sources": [
+      "https://docs.claude.com/en/docs/claude-code/sdk/sdk-sessions"
+    ],
+    "reviewedAt": "2026-12-06"
+  }
+]

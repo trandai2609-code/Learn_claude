@@ -1,0 +1,266 @@
+---
+id: d1-02-workflow-vs-agent
+domain: d1
+title: "Workflow vs agent: the cost of autonomy"
+summary: "Pick the lowest level of autonomy that meets the requirement — single call, code-driven workflow or model-driven agent — and design the hybrid that production actually needs."
+minutes: 20
+level: senior
+project: techmart-support
+sources:
+  - https://www.anthropic.com/engineering/building-effective-agents
+  - https://docs.claude.com/en/docs/build-with-claude/structured-outputs
+reviewedAt: 2026-12-06
+---
+
+<Section id="tldr">
+
+<TLDR>
+
+- **Start with the simplest thing that works** and climb only when you can measure the gain: single call → workflow (code decides the flow) → agent (the model decides the flow).
+- An agent earns its place when **all four** hold: the task is hard to specify up front, the value covers the extra cost and latency, the model is good at this kind of task, and errors can be caught and recovered.
+- Production systems are usually **hybrid**: deterministic workflows for most traffic, an agent for the complex long tail.
+- Autonomy has a price: **unpredictable cost, variable latency, harder testing, a larger risk surface**.
+
+</TLDR>
+
+</Section>
+
+<Section id="problem">
+
+<ProjectCase>
+
+After lesson D1-01 the TechMart team proposes: "put everything into **one agent with 25 tools**". The prototype, run on 2,000 real conversations, shows:
+
+- An average of **6.4 turns per conversation**, even for "where is my order?".
+- p95 latency of **11 seconds** (the SLA is 8).
+- Token cost per conversation **4.7×** the old FAQ bot.
+
+Intent breakdown of the traffic:
+
+| Request type | Share | Steps known up front? |
+|---|---|---|
+| Order status | 62% | Yes — call one API, phrase the result |
+| Return policy question | 18% | Yes — answer from the policy document |
+| Standard return/exchange | 12% | Yes — check conditions, create a ticket |
+| Complex dispute (several orders, damaged goods, partial refunds) | 8% | **No** — the next step depends on what was just found |
+
+</ProjectCase>
+
+92% of traffic has a known flow, yet all of it pays for an autonomous agent.
+
+</Section>
+
+<Section id="model">
+
+<Flow
+  steps={[
+    { title: "Customer message", sub: "with session context" },
+    { title: "Router", sub: "1 call, schema-constrained output", accent: true },
+    { title: "Deterministic workflow", sub: "92% of traffic: code drives the flow" },
+    { title: "Agent", sub: "8% disputes: the model drives the flow" },
+  ]}
+  caption="The router picks a branch; only the long tail pays for autonomy"
+/>
+
+The core distinction: **who decides the next step?**
+
+- **Workflow**: code decides. The LLM is called at predefined steps. Predictable, testable, stable cost.
+- **Agent**: the model decides which tool to call, when and how often. Flexible with novel situations, but cost and behaviour vary.
+
+Common workflow patterns (from Anthropic's *Building effective agents*):
+
+| Pattern | Use when | TechMart example |
+|---|---|---|
+| Prompt chaining | The task splits into fixed steps, with checks between steps | Summarise complaint → draft reply → tone check |
+| Routing | Inputs fall into categories that need different handling | Classify intent, then branch |
+| Parallelization | Independent parts run concurrently, or the same task runs several times to vote | Check stock, voucher and shipping fee at once |
+| Orchestrator–workers | The number of subtasks isn't known in advance | A dispute involving an unknown number of orders |
+| Evaluator–optimizer | Clear evaluation criteria exist and iteration helps | Draft reply → grade against policy → revise |
+| Autonomous agent | Steps depend on intermediate results and can't be specified up front | Investigating a multi-order dispute |
+
+</Section>
+
+<Section id="tradeoffs">
+
+| Criterion | Single call | Workflow | Agent |
+|---|---|---|---|
+| Who controls the flow | No flow | Code | Model |
+| Cost per request | Low, stable | Medium, predictable | High, varies with turns |
+| Latency | Low | Sum of fixed steps | Unbounded |
+| Testability | Unit-test each prompt | Test each step + the flow | Needs evals over conversations; hard to reproduce |
+| Handles novel cases | Poorly | Poorly (only predefined branches) | Well |
+| Risk surface | Small | Small, controlled per step | Large: the model may choose unexpected actions |
+
+> **The review question to ask:** "If I can draw this flow as a state machine in 30 minutes, why do we need an agent?" If you can't answer with data (an eval comparing quality, cost and latency), use a workflow.
+
+**On using a small model for the router:** the router only classifies, so a faster, cheaper model is reasonable. In exchange it needs its own eval, because one misclassification sends the whole conversation down the wrong branch.
+
+</Section>
+
+<Section id="code">
+
+<CodeTabs labels={["TypeScript", "Python"]}>
+
+```ts
+import Anthropic from "@anthropic-ai/sdk";
+import { z } from "zod";
+
+const client = new Anthropic({ timeout: 30_000, maxRetries: 2 });
+
+const Route = z.object({
+  intent: z.enum(["order_status", "policy_question", "standard_return", "complex_dispute", "other"]),
+  order_ids: z.array(z.string()),
+  reason: z.string(), // short rationale — for debugging and evals, never shown to customers
+});
+type Route = z.infer<typeof Route>;
+
+const ROUTE_SCHEMA = {
+  type: "object",
+  properties: {
+    intent: { type: "string", enum: ["order_status", "policy_question", "standard_return", "complex_dispute", "other"] },
+    order_ids: { type: "array", items: { type: "string" } },
+    reason: { type: "string" },
+  },
+  required: ["intent", "order_ids", "reason"],
+  additionalProperties: false,
+};
+
+async function route(message: string): Promise<Route> {
+  const res = await client.messages.create({
+    model: "claude-haiku-5-5", // the router only classifies: small, fast model — with its own eval
+    max_tokens: 2048,
+    system: ROUTER_PROMPT, // explicit criteria per intent + edge cases
+    messages: [{ role: "user", content: message }],
+    output_config: { effort: "low", format: { type: "json_schema", schema: ROUTE_SCHEMA } },
+  });
+  const text = res.content.find((b) => b.type === "text")?.text;
+  if (res.stop_reason !== "end_turn" || !text) return { intent: "other", order_ids: [], reason: "router_failed" };
+  return Route.parse(JSON.parse(text));
+}
+
+export async function handle(conv: Conversation): Promise<Reply> {
+  const r = await route(conv.lastUserMessage);
+  metrics.increment("route", { intent: r.intent });
+
+  switch (r.intent) {
+    case "order_status":
+      // Workflow: code fetches the data, the LLM only phrases it. Several orders → escape to the agent.
+      if (r.order_ids.length !== 1) return runAgent(conv);
+      return replyWithOrderStatus(await orderApi.getStatus(r.order_ids[0]), conv);
+    case "policy_question":
+      return answerFromPolicyDoc(conv); // one call, the policy document is cached
+    case "standard_return":
+      return runReturnWorkflow(r.order_ids, conv); // fixed steps, code checks the conditions
+    case "complex_dispute":
+      return runAgent(conv); // the agent loop from lesson D1-01
+    default:
+      return handoffToHuman(conv, `unrouted: ${r.reason}`);
+  }
+}
+```
+
+```python
+import json
+from typing import Literal
+
+import anthropic
+from pydantic import BaseModel
+
+client = anthropic.AsyncAnthropic(timeout=30.0, max_retries=2)
+
+
+class Route(BaseModel):
+    intent: Literal["order_status", "policy_question", "standard_return", "complex_dispute", "other"]
+    order_ids: list[str]
+    reason: str  # short rationale — for debugging and evals
+
+
+async def route(message: str) -> Route:
+    res = await client.messages.create(
+        model="claude-haiku-5-5",  # the router only classifies: small, fast model — with its own eval
+        max_tokens=2048,
+        system=ROUTER_PROMPT,
+        messages=[{"role": "user", "content": message}],
+        output_config={"effort": "low", "format": {"type": "json_schema", "schema": ROUTE_SCHEMA}},
+    )
+    text = next((b.text for b in res.content if b.type == "text"), None)
+    if res.stop_reason != "end_turn" or not text:
+        return Route(intent="other", order_ids=[], reason="router_failed")
+    return Route.model_validate(json.loads(text))
+
+
+async def handle(conv: Conversation) -> Reply:
+    r = await route(conv.last_user_message)
+    metrics.increment("route", intent=r.intent)
+
+    if r.intent == "order_status":
+        if len(r.order_ids) != 1:  # escape hatch: the case doesn't fit the workflow → agent
+            return await run_agent(conv)
+        return await reply_with_order_status(await order_api.get_status(r.order_ids[0]), conv)
+    if r.intent == "policy_question":
+        return await answer_from_policy_doc(conv)
+    if r.intent == "standard_return":
+        return await run_return_workflow(r.order_ids, conv)
+    if r.intent == "complex_dispute":
+        return await run_agent(conv)
+    return await handoff_to_human(conv, f"unrouted: {r.reason}")
+```
+
+</CodeTabs>
+
+What a senior reviewer will ask:
+
+- **Escape hatch:** when a workflow meets a case that breaks its assumptions (several order IDs), it hands over to the agent instead of forcing it.
+- **What if the router fails?** Every failure path ends in `other` and a human handoff — no guessing.
+- **Structured output** guarantees the router returns schema-valid JSON; Zod still validates at the boundary as defence in depth.
+- **Per-intent metrics** show the real traffic mix — the data you need to decide whether the agent's scope should grow.
+
+</Section>
+
+<Section id="failures">
+
+| Failure mode | Symptom | Detected by | Mitigation |
+|---|---|---|---|
+| Router misclassifies | Disputes get canned FAQ answers | Eval on labelled conversations; repeat-contact rate | Explicit criteria + edge-case examples in the router prompt; escape hatches in every branch |
+| Rigid workflow | Novel cases land in the wrong branch and get stuck | Human-handoff rate per branch | Escape to the agent when the branch's assumptions are violated |
+| Agent creep | Cost rises as branches are made agentic "to be safe" | Cost per intent | Every new agentic branch needs an eval proving the gain |
+| Router as a single point of failure | A router timeout breaks every conversation | `router_failed` rate | Short timeout, fallback to `other`, alerting |
+| Distribution drift | A sales event shifts the intent mix and overloads the agent branch | Intent distribution over time | Revisit thresholds and capacity per branch |
+
+</Section>
+
+<Section id="checklist">
+
+- [ ] Do you have intent/traffic distribution data before choosing the architecture?
+- [ ] Does every agentic part have a reason: steps that can't be known in advance?
+- [ ] Is there an eval comparing the agent with a workflow on quality, cost and latency?
+- [ ] Does the router have a schema, a timeout and a safe default branch?
+- [ ] Does every workflow have an escape hatch when its assumptions break?
+- [ ] Are cost and latency measured per branch?
+
+</Section>
+
+<Section id="examTips">
+
+<Callout kind="warn" title="Common traps">
+
+- "Use one general-purpose agent with more tools" is usually wrong when the question stresses **latency, cost or predictability**.
+- If the scenario describes **fixed, known steps** → workflow / prompt chaining, not an agent.
+- "Draft → grade against criteria → revise until it passes" is **evaluator–optimizer**.
+- The evidence for an architecture choice is an **eval on representative traffic**, not a demo on hand-picked cases.
+
+</Callout>
+
+<Callout kind="tip" title="Fast elimination">
+
+Ask: "Who needs to decide the next step — can code do it?". If code can, the agentic answer is usually over-engineering.
+
+</Callout>
+
+</Section>
+
+<Section id="quiz">
+
+<Quiz ids={["d1-q-0006", "d1-q-0007", "d1-q-0008", "d1-q-0009", "d1-q-0010"]} />
+
+</Section>

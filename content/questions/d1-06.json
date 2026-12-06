@@ -1,0 +1,352 @@
+[
+  {
+    "id": "d1-q-0026",
+    "domain": "d1",
+    "difficulty": 2,
+    "type": "single",
+    "scenario": {
+      "en": "TechMart's prompt says \"ALWAYS call verify_customer before issue_refund\". An audit finds 12% of refunds were issued without verification.",
+      "vi": "Prompt của TechMart ghi \"LUÔN gọi verify_customer trước issue_refund\". Audit phát hiện 12% khoản hoàn tiền thực hiện khi chưa xác minh."
+    },
+    "stem": {
+      "en": "What change most reliably fixes this?",
+      "vi": "Thay đổi nào khắc phục đáng tin cậy nhất?"
+    },
+    "options": [
+      {
+        "id": "A",
+        "text": {
+          "en": "Move the rule to the top of the system prompt and repeat it at the end.",
+          "vi": "Đưa quy tắc lên đầu system prompt và nhắc lại ở cuối."
+        }
+      },
+      {
+        "id": "B",
+        "text": {
+          "en": "Add few-shot examples where the agent verifies first.",
+          "vi": "Thêm ví dụ few-shot trong đó agent xác minh trước."
+        }
+      },
+      {
+        "id": "C",
+        "text": {
+          "en": "Add a classifier that predicts whether the conversation needs verification.",
+          "vi": "Thêm bộ phân loại dự đoán hội thoại có cần xác minh hay không."
+        }
+      },
+      {
+        "id": "D",
+        "text": {
+          "en": "Add a programmatic prerequisite: block issue_refund until session state shows a successful verify_customer result.",
+          "vi": "Thêm điều kiện tiên quyết bằng code: chặn issue_refund cho tới khi state phiên ghi nhận verify_customer thành công."
+        }
+      }
+    ],
+    "correct": [
+      "D"
+    ],
+    "explanation": {
+      "A": {
+        "en": "Still probabilistic; some percentage will keep slipping through.",
+        "vi": "Vẫn là xác suất; một tỉ lệ vẫn sẽ lọt."
+      },
+      "B": {
+        "en": "Improves the odds but cannot guarantee ordering.",
+        "vi": "Tăng xác suất nhưng không đảm bảo được thứ tự."
+      },
+      "C": {
+        "en": "Verification is always required for refunds; there's nothing to predict.",
+        "vi": "Hoàn tiền luôn cần xác minh; không có gì phải dự đoán."
+      },
+      "D": {
+        "en": "A mandatory step order must be enforced deterministically by the orchestrator.",
+        "vi": "Thứ tự bước bắt buộc phải được orchestrator kiểm soát một cách xác định."
+      }
+    },
+    "lessonRef": "d1-06-enforcement",
+    "sources": [
+      "https://docs.claude.com/en/docs/claude-code/hooks"
+    ],
+    "reviewedAt": "2026-12-06"
+  },
+  {
+    "id": "d1-q-0027",
+    "domain": "d1",
+    "difficulty": 2,
+    "type": "single",
+    "scenario": {
+      "en": "Three backends return timestamps as Unix epoch, ISO 8601 and dd/mm/yyyy, and order status as numeric codes. The agent sometimes misreads delivery dates and statuses.",
+      "vi": "Ba backend trả thời gian dạng Unix epoch, ISO 8601 và dd/mm/yyyy, còn trạng thái đơn là mã số. Agent đôi khi đọc nhầm ngày giao và trạng thái."
+    },
+    "stem": {
+      "en": "What is the best fix within the agent system?",
+      "vi": "Cách khắc phục tốt nhất trong phạm vi hệ thống agent là gì?"
+    },
+    "options": [
+      {
+        "id": "A",
+        "text": {
+          "en": "Normalize tool results in a post-tool step (ISO 8601 dates, named statuses) before they reach the model.",
+          "vi": "Chuẩn hoá kết quả tool ở bước post-tool (ngày ISO 8601, trạng thái có tên) trước khi tới model."
+        }
+      },
+      {
+        "id": "B",
+        "text": {
+          "en": "Explain each format and code in the system prompt.",
+          "vi": "Giải thích từng định dạng và mã trong system prompt."
+        }
+      },
+      {
+        "id": "C",
+        "text": {
+          "en": "Ask the model to convert every timestamp to ISO before reasoning.",
+          "vi": "Yêu cầu model tự đổi mọi mốc thời gian sang ISO trước khi suy luận."
+        }
+      },
+      {
+        "id": "D",
+        "text": {
+          "en": "Return raw backend responses and let the model figure it out.",
+          "vi": "Trả nguyên phản hồi backend và để model tự xoay xở."
+        }
+      }
+    ],
+    "correct": [
+      "A"
+    ],
+    "explanation": {
+      "A": {
+        "en": "Deterministic normalization (the PostToolUse pattern) gives the model one consistent format.",
+        "vi": "Chuẩn hoá xác định (mô hình PostToolUse) cho model một định dạng nhất quán."
+      },
+      "B": {
+        "en": "Adds tokens and still relies on the model interpreting correctly every time.",
+        "vi": "Tốn thêm token mà vẫn dựa vào việc model hiểu đúng mọi lần."
+      },
+      "C": {
+        "en": "Conversion by the model is error-prone and wastes reasoning.",
+        "vi": "Để model tự chuyển đổi dễ sai và lãng phí suy luận."
+      },
+      "D": {
+        "en": "That is the current, failing behaviour.",
+        "vi": "Đó chính là hành vi hiện tại đang lỗi."
+      }
+    },
+    "lessonRef": "d1-06-enforcement",
+    "sources": [
+      "https://docs.claude.com/en/docs/claude-code/hooks"
+    ],
+    "reviewedAt": "2026-12-06"
+  },
+  {
+    "id": "d1-q-0028",
+    "domain": "d1",
+    "difficulty": 2,
+    "type": "single",
+    "scenario": {
+      "en": "When the policy layer blocks issue_refund it returns the tool_result \"not allowed\". Logs show the agent calling issue_refund again 6 times in the same conversation.",
+      "vi": "Khi lớp policy chặn issue_refund, nó trả tool_result \"not allowed\". Log cho thấy agent gọi lại issue_refund 6 lần trong cùng hội thoại."
+    },
+    "stem": {
+      "en": "What should the blocked result contain?",
+      "vi": "Kết quả khi bị chặn nên chứa gì?"
+    },
+    "options": [
+      {
+        "id": "A",
+        "text": {
+          "en": "Nothing — an empty result discourages retries.",
+          "vi": "Không gì cả — kết quả rỗng khiến model không thử lại."
+        }
+      },
+      {
+        "id": "B",
+        "text": {
+          "en": "An is_error result with the specific reason and the required next step (e.g. \"call verify_customer first\").",
+          "vi": "Kết quả is_error với lý do cụ thể và bước bắt buộc tiếp theo (vd \"gọi verify_customer trước\")."
+        }
+      },
+      {
+        "id": "C",
+        "text": {
+          "en": "A fake success so the conversation can continue.",
+          "vi": "Một kết quả thành công giả để hội thoại tiếp tục."
+        }
+      },
+      {
+        "id": "D",
+        "text": {
+          "en": "Remove issue_refund from the tool list for the rest of the conversation.",
+          "vi": "Gỡ issue_refund khỏi danh sách tool cho phần còn lại của hội thoại."
+        }
+      }
+    ],
+    "correct": [
+      "B"
+    ],
+    "explanation": {
+      "A": {
+        "en": "Ambiguous; the model may assume a transient failure and retry.",
+        "vi": "Mơ hồ; model có thể nghĩ là lỗi tạm thời và thử lại."
+      },
+      "B": {
+        "en": "Actionable error information lets the model take the right next step instead of looping.",
+        "vi": "Thông tin lỗi có hướng dẫn giúp model đi đúng bước tiếp theo thay vì lặp."
+      },
+      "C": {
+        "en": "Lies to the model and to the customer.",
+        "vi": "Nói dối model và khách hàng."
+      },
+      "D": {
+        "en": "Breaks the prompt cache and blocks legitimate refunds after verification.",
+        "vi": "Phá prompt cache và chặn cả khoản hoàn hợp lệ sau khi xác minh."
+      }
+    },
+    "lessonRef": "d1-06-enforcement",
+    "sources": [
+      "https://docs.claude.com/en/docs/agents-and-tools/tool-use/implement-tool-use"
+    ],
+    "reviewedAt": "2026-12-06"
+  },
+  {
+    "id": "d1-q-0029",
+    "domain": "d1",
+    "difficulty": 3,
+    "type": "single",
+    "scenario": {
+      "en": "An engineer proposes enforcing verification by adding issue_refund to the request's tools list only after verify_customer succeeds, instead of using a pre-tool gate.",
+      "vi": "Một kỹ sư đề xuất kiểm soát xác minh bằng cách chỉ thêm issue_refund vào danh sách tools sau khi verify_customer thành công, thay vì dùng pre-tool gate."
+    },
+    "stem": {
+      "en": "Which statement about this trade-off is accurate?",
+      "vi": "Nhận định nào về đánh đổi này là chính xác?"
+    },
+    "options": [
+      {
+        "id": "A",
+        "text": {
+          "en": "Changing the tools list mid-conversation has no effect on cost.",
+          "vi": "Thay đổi danh sách tools giữa hội thoại không ảnh hưởng chi phí."
+        }
+      },
+      {
+        "id": "B",
+        "text": {
+          "en": "Hiding the tool is non-deterministic, while a pre-tool gate is deterministic.",
+          "vi": "Ẩn tool là không xác định, còn pre-tool gate là xác định."
+        }
+      },
+      {
+        "id": "C",
+        "text": {
+          "en": "Tools sit at the start of the cached prefix, so changing them invalidates the prompt cache; a stable tool list with a pre-tool gate is equally deterministic and cheaper.",
+          "vi": "Tools nằm ở đầu prefix được cache, nên thay đổi chúng làm mất prompt cache; danh sách tool ổn định cùng pre-tool gate vẫn xác định như vậy mà rẻ hơn."
+        }
+      },
+      {
+        "id": "D",
+        "text": {
+          "en": "Pre-tool gates only work in Claude Code, not with the Messages API.",
+          "vi": "Pre-tool gate chỉ dùng được trong Claude Code, không dùng với Messages API."
+        }
+      }
+    ],
+    "correct": [
+      "C"
+    ],
+    "explanation": {
+      "A": {
+        "en": "It does: the cached prefix is invalidated from the point of change.",
+        "vi": "Có ảnh hưởng: prefix được cache bị vô hiệu từ điểm thay đổi."
+      },
+      "B": {
+        "en": "Both are deterministic; neither depends on the model's compliance.",
+        "vi": "Cả hai đều xác định; không cái nào phụ thuộc vào việc model tuân thủ."
+      },
+      "C": {
+        "en": "Both approaches enforce the rule; the difference is cache behaviour and the model's awareness of the capability.",
+        "vi": "Cả hai đều kiểm soát được; khác biệt nằm ở cache và việc model có biết khả năng đó tồn tại."
+      },
+      "D": {
+        "en": "You can implement the same gate in any orchestrator you write.",
+        "vi": "Bạn có thể tự xây cùng loại gate trong bất kỳ orchestrator nào."
+      }
+    },
+    "lessonRef": "d1-06-enforcement",
+    "sources": [
+      "https://docs.claude.com/en/docs/build-with-claude/prompt-caching"
+    ],
+    "reviewedAt": "2026-12-06"
+  },
+  {
+    "id": "d1-q-0030",
+    "domain": "d1",
+    "difficulty": 2,
+    "type": "single",
+    "scenario": {
+      "en": "get_payment_details returns full card numbers. They appear in the model's context, in application logs, and occasionally in replies to customers.",
+      "vi": "get_payment_details trả về số thẻ đầy đủ. Chúng xuất hiện trong ngữ cảnh model, trong log ứng dụng, và đôi khi trong câu trả lời cho khách."
+    },
+    "stem": {
+      "en": "Where should this be fixed?",
+      "vi": "Nên khắc phục ở đâu?"
+    },
+    "options": [
+      {
+        "id": "A",
+        "text": {
+          "en": "Redact sensitive fields in a post-tool step before the result reaches the model or the logs.",
+          "vi": "Che các trường nhạy cảm ở bước post-tool trước khi kết quả tới model hay log."
+        }
+      },
+      {
+        "id": "B",
+        "text": {
+          "en": "Add \"never repeat card numbers\" to the system prompt.",
+          "vi": "Thêm \"không bao giờ nhắc lại số thẻ\" vào system prompt."
+        }
+      },
+      {
+        "id": "C",
+        "text": {
+          "en": "Filter the model's final reply for card-number patterns.",
+          "vi": "Lọc câu trả lời cuối của model theo pattern số thẻ."
+        }
+      },
+      {
+        "id": "D",
+        "text": {
+          "en": "Encrypt the application logs.",
+          "vi": "Mã hoá log ứng dụng."
+        }
+      }
+    ],
+    "correct": [
+      "A"
+    ],
+    "explanation": {
+      "A": {
+        "en": "Removing the data at the source protects every downstream path at once.",
+        "vi": "Loại bỏ dữ liệu tại nguồn bảo vệ mọi đường đi phía sau cùng lúc."
+      },
+      "B": {
+        "en": "Probabilistic, and the data still sits in context and logs.",
+        "vi": "Mang tính xác suất, và dữ liệu vẫn nằm trong ngữ cảnh và log."
+      },
+      "C": {
+        "en": "Catches one exit path only; the data is still in context and logs.",
+        "vi": "Chỉ chặn một lối ra; dữ liệu vẫn trong ngữ cảnh và log."
+      },
+      "D": {
+        "en": "Protects logs at rest but not the model context or replies.",
+        "vi": "Bảo vệ log khi lưu trữ nhưng không bảo vệ ngữ cảnh model hay câu trả lời."
+      }
+    },
+    "lessonRef": "d1-06-enforcement",
+    "sources": [
+      "https://docs.claude.com/en/docs/claude-code/hooks"
+    ],
+    "reviewedAt": "2026-12-06"
+  }
+]

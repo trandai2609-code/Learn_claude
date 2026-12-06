@@ -1,0 +1,353 @@
+[
+  {
+    "id": "d5-q-0001",
+    "domain": "d5",
+    "difficulty": 2,
+    "type": "single",
+    "scenario": {
+      "en": "After a 45-turn support conversation is summarized, the agent forgets the order ID and the refund amount it promised.",
+      "vi": "Sau khi hội thoại hỗ trợ 45 lượt được tóm tắt, agent quên mã đơn và số tiền hoàn đã hứa."
+    },
+    "stem": {
+      "en": "What design prevents this?",
+      "vi": "Thiết kế nào ngăn được điều này?"
+    },
+    "options": [
+      {
+        "id": "A",
+        "text": {
+          "en": "A structured case-facts block (IDs, amounts, verification, commitments) maintained by code from tool results and included every turn.",
+          "vi": "Một khối case facts có cấu trúc (mã, số tiền, xác minh, cam kết) do code cập nhật từ kết quả tool và đưa vào mỗi lượt."
+        }
+      },
+      {
+        "id": "B",
+        "text": {
+          "en": "Ask the summarizer to be more detailed.",
+          "vi": "Yêu cầu bước tóm tắt chi tiết hơn."
+        }
+      },
+      {
+        "id": "C",
+        "text": {
+          "en": "Never summarize; keep the full history.",
+          "vi": "Không bao giờ tóm tắt; giữ toàn bộ lịch sử."
+        }
+      },
+      {
+        "id": "D",
+        "text": {
+          "en": "Use a model with a larger context window.",
+          "vi": "Dùng model có context lớn hơn."
+        }
+      }
+    ],
+    "correct": [
+      "A"
+    ],
+    "explanation": {
+      "A": {
+        "en": "Transactional facts never go through lossy summarization.",
+        "vi": "Dữ kiện giao dịch không bao giờ đi qua bước tóm tắt gây mất mát."
+      },
+      "B": {
+        "en": "Still lossy and unverifiable.",
+        "vi": "Vẫn mất mát và không kiểm chứng được."
+      },
+      "C": {
+        "en": "Costs grow and details get diluted.",
+        "vi": "Chi phí tăng và chi tiết bị loãng."
+      },
+      "D": {
+        "en": "Defers the problem; dilution remains.",
+        "vi": "Chỉ trì hoãn vấn đề; sự loãng vẫn còn."
+      }
+    },
+    "lessonRef": "d5-01-long-context",
+    "sources": [
+      "https://docs.claude.com/en/docs/build-with-claude/context-windows"
+    ],
+    "reviewedAt": "2026-12-06"
+  },
+  {
+    "id": "d5-q-0002",
+    "domain": "d5",
+    "difficulty": 1,
+    "type": "single",
+    "scenario": {
+      "en": "Each get_order call returns a 60-field JSON including warehouse history; 18 calls consume most of the context.",
+      "vi": "Mỗi lần gọi get_order trả JSON 60 trường gồm cả lịch sử kho; 18 lần gọi chiếm phần lớn ngữ cảnh."
+    },
+    "stem": {
+      "en": "What is the best fix?",
+      "vi": "Cách sửa tốt nhất là gì?"
+    },
+    "options": [
+      {
+        "id": "A",
+        "text": {
+          "en": "Enable compaction and keep the full JSON.",
+          "vi": "Bật compaction và giữ nguyên JSON đầy đủ."
+        }
+      },
+      {
+        "id": "B",
+        "text": {
+          "en": "Trim tool results to a task-specific view with only the fields the agent needs.",
+          "vi": "Cắt gọn kết quả tool thành view theo tác vụ chỉ gồm các trường agent cần."
+        }
+      },
+      {
+        "id": "C",
+        "text": {
+          "en": "Tell the model to ignore irrelevant fields.",
+          "vi": "Dặn model bỏ qua các trường không liên quan."
+        }
+      },
+      {
+        "id": "D",
+        "text": {
+          "en": "Call get_order less often by guessing.",
+          "vi": "Gọi get_order ít hơn bằng cách đoán."
+        }
+      }
+    ],
+    "correct": [
+      "B"
+    ],
+    "explanation": {
+      "A": {
+        "en": "Summarizes after paying for the bloat.",
+        "vi": "Tóm tắt sau khi đã trả giá cho phần phình to."
+      },
+      "B": {
+        "en": "Removes junk tokens at the source.",
+        "vi": "Loại bỏ token rác từ gốc."
+      },
+      "C": {
+        "en": "The tokens are still consumed.",
+        "vi": "Token vẫn bị tiêu tốn."
+      },
+      "D": {
+        "en": "Risks wrong data.",
+        "vi": "Rủi ro dữ liệu sai."
+      }
+    },
+    "lessonRef": "d5-01-long-context",
+    "sources": [
+      "https://docs.claude.com/en/docs/build-with-claude/context-windows"
+    ],
+    "reviewedAt": "2026-12-06"
+  },
+  {
+    "id": "d5-q-0003",
+    "domain": "d5",
+    "difficulty": 2,
+    "type": "single",
+    "scenario": {
+      "en": "A prompt places the question first, then 40 pages of policy documents. Answers are often imprecise.",
+      "vi": "Một prompt đặt câu hỏi trước, sau đó là 40 trang tài liệu chính sách. Câu trả lời thường thiếu chính xác."
+    },
+    "stem": {
+      "en": "Which restructuring helps most?",
+      "vi": "Cách sắp xếp lại nào giúp nhiều nhất?"
+    },
+    "options": [
+      {
+        "id": "A",
+        "text": {
+          "en": "Repeat the question every 10 pages.",
+          "vi": "Lặp lại câu hỏi sau mỗi 10 trang."
+        }
+      },
+      {
+        "id": "B",
+        "text": {
+          "en": "Summarize the documents into one paragraph first.",
+          "vi": "Tóm tắt tài liệu thành một đoạn trước."
+        }
+      },
+      {
+        "id": "C",
+        "text": {
+          "en": "Put the documents first with source metadata, the question and instructions last, and ask for relevant quotes before answering.",
+          "vi": "Đặt tài liệu trước kèm metadata nguồn, câu hỏi và chỉ dẫn ở cuối, và yêu cầu trích dẫn đoạn liên quan trước khi trả lời."
+        }
+      },
+      {
+        "id": "D",
+        "text": {
+          "en": "Split the question across multiple user turns.",
+          "vi": "Chia câu hỏi ra nhiều lượt user."
+        }
+      }
+    ],
+    "correct": [
+      "C"
+    ],
+    "explanation": {
+      "A": {
+        "en": "Noisy and not the recommended pattern.",
+        "vi": "Gây nhiễu và không phải mẫu được khuyến nghị."
+      },
+      "B": {
+        "en": "Loses the details needed for precise answers.",
+        "vi": "Mất chi tiết cần cho câu trả lời chính xác."
+      },
+      "C": {
+        "en": "Recommended long-context structure.",
+        "vi": "Cấu trúc được khuyến nghị cho ngữ cảnh dài."
+      },
+      "D": {
+        "en": "Doesn't address placement.",
+        "vi": "Không giải quyết vị trí đặt."
+      }
+    },
+    "lessonRef": "d5-01-long-context",
+    "sources": [
+      "https://docs.claude.com/en/docs/build-with-claude/prompt-engineering/long-context-tips"
+    ],
+    "reviewedAt": "2026-12-06"
+  },
+  {
+    "id": "d5-q-0004",
+    "domain": "d5",
+    "difficulty": 3,
+    "type": "single",
+    "scenario": {
+      "en": "To keep the agent current, the team rewrites the top-level system prompt with the latest case facts on every turn. Cache reads have dropped to zero.",
+      "vi": "Để agent luôn cập nhật, team viết lại system prompt cấp cao nhất với case facts mới ở mọi lượt. Cache read giảm về 0."
+    },
+    "stem": {
+      "en": "What is the better way to inject facts?",
+      "vi": "Cách đưa facts vào tốt hơn là gì?"
+    },
+    "options": [
+      {
+        "id": "A",
+        "text": {
+          "en": "Put the facts in the first user message and edit it each turn.",
+          "vi": "Đặt facts vào user message đầu tiên và sửa nó mỗi lượt."
+        }
+      },
+      {
+        "id": "B",
+        "text": {
+          "en": "Disable caching.",
+          "vi": "Tắt cache."
+        }
+      },
+      {
+        "id": "C",
+        "text": {
+          "en": "Use a 1-hour cache TTL.",
+          "vi": "Dùng cache TTL 1 giờ."
+        }
+      },
+      {
+        "id": "D",
+        "text": {
+          "en": "Keep the system prompt frozen and append a mid-conversation system message with the facts when they change.",
+          "vi": "Giữ nguyên system prompt và append một system message giữa hội thoại chứa facts khi chúng thay đổi."
+        }
+      }
+    ],
+    "correct": [
+      "D"
+    ],
+    "explanation": {
+      "A": {
+        "en": "Editing early history also invalidates the cache.",
+        "vi": "Sửa lịch sử sớm cũng làm mất cache."
+      },
+      "B": {
+        "en": "Gives up the savings instead of fixing the design.",
+        "vi": "Bỏ lợi ích thay vì sửa thiết kế."
+      },
+      "C": {
+        "en": "The prefix still changes every turn.",
+        "vi": "Prefix vẫn thay đổi mỗi lượt."
+      },
+      "D": {
+        "en": "Appending preserves the cached prefix.",
+        "vi": "Append giữ nguyên prefix đã được cache."
+      }
+    },
+    "lessonRef": "d5-01-long-context",
+    "sources": [
+      "https://docs.claude.com/en/docs/build-with-claude/context-windows"
+    ],
+    "reviewedAt": "2026-12-06"
+  },
+  {
+    "id": "d5-q-0005",
+    "domain": "d5",
+    "difficulty": 2,
+    "type": "single",
+    "scenario": {
+      "en": "A long-running agent accumulates hundreds of old search results it no longer needs; the key decisions are already recorded in case facts.",
+      "vi": "Một agent chạy dài tích luỹ hàng trăm kết quả tìm kiếm cũ không còn cần; các quyết định quan trọng đã được ghi trong case facts."
+    },
+    "stem": {
+      "en": "Which mechanism fits?",
+      "vi": "Cơ chế nào phù hợp?"
+    },
+    "options": [
+      {
+        "id": "A",
+        "text": {
+          "en": "Context editing to clear stale tool results, since the important information is preserved elsewhere.",
+          "vi": "Context editing để xoá kết quả tool cũ, vì thông tin quan trọng đã được lưu ở nơi khác."
+        }
+      },
+      {
+        "id": "B",
+        "text": {
+          "en": "Restart the conversation from scratch.",
+          "vi": "Bắt đầu lại hội thoại từ đầu."
+        }
+      },
+      {
+        "id": "C",
+        "text": {
+          "en": "Ask the model to forget old results.",
+          "vi": "Yêu cầu model quên kết quả cũ."
+        }
+      },
+      {
+        "id": "D",
+        "text": {
+          "en": "Increase max_tokens.",
+          "vi": "Tăng max_tokens."
+        }
+      }
+    ],
+    "correct": [
+      "A"
+    ],
+    "explanation": {
+      "A": {
+        "en": "Prunes what's no longer needed without summarizing.",
+        "vi": "Loại bỏ phần không còn cần mà không phải tóm tắt."
+      },
+      "B": {
+        "en": "Loses recent context and continuity.",
+        "vi": "Mất ngữ cảnh gần và tính liên tục."
+      },
+      "C": {
+        "en": "Tokens remain in the context.",
+        "vi": "Token vẫn nằm trong ngữ cảnh."
+      },
+      "D": {
+        "en": "Affects output length, not input context.",
+        "vi": "Ảnh hưởng độ dài output, không phải ngữ cảnh input."
+      }
+    },
+    "lessonRef": "d5-01-long-context",
+    "sources": [
+      "https://docs.claude.com/en/docs/build-with-claude/context-editing",
+      "https://docs.claude.com/en/docs/build-with-claude/context-windows"
+    ],
+    "reviewedAt": "2026-12-06"
+  }
+]

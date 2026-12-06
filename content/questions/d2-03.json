@@ -1,0 +1,352 @@
+[
+  {
+    "id": "d2-q-0011",
+    "domain": "d2",
+    "difficulty": 2,
+    "type": "single",
+    "scenario": {
+      "en": "ResearchHub's synthesis subagent has all 18 tools. It sometimes runs new web searches and cites sources that aren't in the findings, but it occasionally does need to double-check a figure.",
+      "vi": "Subagent tổng hợp của ResearchHub có đủ 18 tool. Nó đôi khi tự search web và trích nguồn không có trong findings, nhưng thỉnh thoảng thật sự cần kiểm tra lại một con số."
+    },
+    "stem": {
+      "en": "What is the best tool design?",
+      "vi": "Thiết kế tool tốt nhất là gì?"
+    },
+    "options": [
+      {
+        "id": "A",
+        "text": {
+          "en": "Keep all tools and add \"do not search\" to its prompt.",
+          "vi": "Giữ mọi tool và thêm \"không được search\" vào prompt."
+        }
+      },
+      {
+        "id": "B",
+        "text": {
+          "en": "Remove all tools; it should never verify anything.",
+          "vi": "Bỏ toàn bộ tool; nó không bao giờ cần kiểm tra gì."
+        }
+      },
+      {
+        "id": "C",
+        "text": {
+          "en": "Remove search tools and give it a narrow verify_claim tool limited to sources already in the findings.",
+          "vi": "Bỏ các tool search và cho nó tool hẹp verify_claim chỉ dùng nguồn đã có trong findings."
+        }
+      },
+      {
+        "id": "D",
+        "text": {
+          "en": "Route every verification back through the coordinator to the search agent.",
+          "vi": "Chuyển mọi yêu cầu kiểm tra qua coordinator tới agent search."
+        }
+      }
+    ],
+    "correct": [
+      "C"
+    ],
+    "explanation": {
+      "A": {
+        "en": "Probabilistic; the capability to drift is still there.",
+        "vi": "Mang tính xác suất; khả năng lạc đề vẫn còn đó."
+      },
+      "B": {
+        "en": "Loses a legitimate, valuable check.",
+        "vi": "Mất một bước kiểm tra hợp lý và có giá trị."
+      },
+      "C": {
+        "en": "A scoped tool meets the real need while removing the risky capability.",
+        "vi": "Tool có phạm vi đáp ứng đúng nhu cầu thật mà loại bỏ năng lực rủi ro."
+      },
+      "D": {
+        "en": "Workable but adds round-trips and latency for a frequent, simple check.",
+        "vi": "Làm được nhưng thêm vòng gọi và độ trễ cho một kiểm tra đơn giản, thường xuyên."
+      }
+    },
+    "lessonRef": "d2-03-tool-distribution",
+    "sources": [
+      "https://www.anthropic.com/engineering/multi-agent-research-system"
+    ],
+    "reviewedAt": "2026-12-06"
+  },
+  {
+    "id": "d2-q-0012",
+    "domain": "d2",
+    "difficulty": 2,
+    "type": "single",
+    "scenario": {
+      "en": "Tool-selection accuracy is 71% when each subagent has 18 tools and 94% when each has 4–6 role-specific tools.",
+      "vi": "Độ chính xác chọn tool là 71% khi mỗi subagent có 18 tool và 94% khi mỗi subagent có 4–6 tool đúng vai trò."
+    },
+    "stem": {
+      "en": "What principle does this illustrate?",
+      "vi": "Điều này minh hoạ nguyên tắc nào?"
+    },
+    "options": [
+      {
+        "id": "A",
+        "text": {
+          "en": "More tools always improve flexibility and quality.",
+          "vi": "Nhiều tool hơn luôn tăng linh hoạt và chất lượng."
+        }
+      },
+      {
+        "id": "B",
+        "text": {
+          "en": "Tool descriptions don't matter once there are fewer tools.",
+          "vi": "Mô tả tool không còn quan trọng khi có ít tool."
+        }
+      },
+      {
+        "id": "C",
+        "text": {
+          "en": "Accuracy depends only on model size.",
+          "vi": "Độ chính xác chỉ phụ thuộc vào kích cỡ model."
+        }
+      },
+      {
+        "id": "D",
+        "text": {
+          "en": "A small, role-specific toolset reduces selection errors; give agents only the tools their role needs.",
+          "vi": "Bộ tool nhỏ, đúng vai trò giảm lỗi chọn tool; chỉ trao cho agent những tool vai trò của nó cần."
+        }
+      }
+    ],
+    "correct": [
+      "D"
+    ],
+    "explanation": {
+      "A": {
+        "en": "The data shows the opposite.",
+        "vi": "Dữ liệu cho thấy điều ngược lại."
+      },
+      "B": {
+        "en": "Descriptions still drive selection among the remaining tools.",
+        "vi": "Mô tả vẫn quyết định việc chọn giữa các tool còn lại."
+      },
+      "C": {
+        "en": "The model was the same in both measurements.",
+        "vi": "Cả hai lần đo dùng cùng một model."
+      },
+      "D": {
+        "en": "Fewer, well-scoped options mean less ambiguity for the model.",
+        "vi": "Ít lựa chọn, phạm vi rõ nghĩa là model ít bị mơ hồ hơn."
+      }
+    },
+    "lessonRef": "d2-03-tool-distribution",
+    "sources": [
+      "https://docs.claude.com/en/docs/agents-and-tools/tool-use/implement-tool-use"
+    ],
+    "reviewedAt": "2026-12-06"
+  },
+  {
+    "id": "d2-q-0013",
+    "domain": "d2",
+    "difficulty": 2,
+    "type": "single",
+    "scenario": {
+      "en": "The final synthesis call must produce the report text only, with no further tool calls.",
+      "vi": "Lời gọi tổng hợp cuối cùng chỉ được tạo văn bản báo cáo, không gọi thêm tool nào."
+    },
+    "stem": {
+      "en": "Which request setting fits?",
+      "vi": "Thiết lập request nào phù hợp?"
+    },
+    "options": [
+      {
+        "id": "A",
+        "text": {
+          "en": "tool_choice: {type: \"none\"}",
+          "vi": "tool_choice: {type: \"none\"}"
+        }
+      },
+      {
+        "id": "B",
+        "text": {
+          "en": "tool_choice: {type: \"any\"}",
+          "vi": "tool_choice: {type: \"any\"}"
+        }
+      },
+      {
+        "id": "C",
+        "text": {
+          "en": "disable_parallel_tool_use: true",
+          "vi": "disable_parallel_tool_use: true"
+        }
+      },
+      {
+        "id": "D",
+        "text": {
+          "en": "Remove the tools array only for this call.",
+          "vi": "Bỏ mảng tools chỉ trong lời gọi này."
+        }
+      }
+    ],
+    "correct": [
+      "A"
+    ],
+    "explanation": {
+      "A": {
+        "en": "\"none\" prevents tool use while keeping the tool definitions (and cached prefix) unchanged.",
+        "vi": "\"none\" ngăn gọi tool mà vẫn giữ nguyên định nghĩa tool (và prefix đã cache)."
+      },
+      "B": {
+        "en": "Forces a tool call — the opposite, and rejected on Opus 5.5.",
+        "vi": "Ép gọi tool — ngược lại yêu cầu, và bị từ chối trên Opus 5.5."
+      },
+      "C": {
+        "en": "Limits calls to one per turn; it doesn't prevent them.",
+        "vi": "Giới hạn một lời gọi mỗi lượt; không ngăn gọi tool."
+      },
+      "D": {
+        "en": "Works, but changing the tools array invalidates the prompt cache for the whole prefix.",
+        "vi": "Chạy được, nhưng đổi mảng tools làm mất prompt cache cho toàn bộ prefix."
+      }
+    },
+    "lessonRef": "d2-03-tool-distribution",
+    "sources": [
+      "https://docs.claude.com/en/docs/agents-and-tools/tool-use/implement-tool-use"
+    ],
+    "reviewedAt": "2026-12-06"
+  },
+  {
+    "id": "d2-q-0014",
+    "domain": "d2",
+    "difficulty": 3,
+    "type": "single",
+    "scenario": {
+      "en": "DevFlow connects three MCP servers exposing 140 tools in total. Prefix size and selection errors have grown; most sessions use fewer than 10 of the tools.",
+      "vi": "DevFlow kết nối ba MCP server với tổng cộng 140 tool. Kích thước prefix và lỗi chọn tool tăng; phần lớn phiên dùng chưa tới 10 tool."
+    },
+    "stem": {
+      "en": "Which approach scales best?",
+      "vi": "Cách nào mở rộng tốt nhất?"
+    },
+    "options": [
+      {
+        "id": "A",
+        "text": {
+          "en": "Pass all 140 tools and raise max_tokens.",
+          "vi": "Truyền cả 140 tool và tăng max_tokens."
+        }
+      },
+      {
+        "id": "B",
+        "text": {
+          "en": "Enable tool search and mark rarely used tools defer_loading: true, keeping the frequently used ones loaded.",
+          "vi": "Bật tool search và đánh dấu các tool ít dùng defer_loading: true, giữ các tool hay dùng luôn được nạp."
+        }
+      },
+      {
+        "id": "C",
+        "text": {
+          "en": "Mark every tool, including the search tool, as deferred.",
+          "vi": "Đánh dấu mọi tool, kể cả tool search, là deferred."
+        }
+      },
+      {
+        "id": "D",
+        "text": {
+          "en": "Pick a random subset of 10 tools per session.",
+          "vi": "Chọn ngẫu nhiên 10 tool cho mỗi phiên."
+        }
+      }
+    ],
+    "correct": [
+      "B"
+    ],
+    "explanation": {
+      "A": {
+        "en": "max_tokens doesn't affect the prefix or selection accuracy.",
+        "vi": "max_tokens không ảnh hưởng prefix hay độ chính xác chọn tool."
+      },
+      "B": {
+        "en": "Definitions load on demand, keeping the prefix small while the full catalog stays reachable.",
+        "vi": "Định nghĩa được nạp khi cần, giữ prefix nhỏ trong khi vẫn truy cập được cả catalog."
+      },
+      "C": {
+        "en": "The search tool itself must not be deferred, and at least one tool must stay loaded.",
+        "vi": "Bản thân tool search không được deferred, và phải có ít nhất một tool luôn được nạp."
+      },
+      "D": {
+        "en": "Random subsets will often miss the needed tool.",
+        "vi": "Chọn ngẫu nhiên thường bỏ sót tool cần thiết."
+      }
+    },
+    "lessonRef": "d2-03-tool-distribution",
+    "sources": [
+      "https://docs.claude.com/en/docs/agents-and-tools/tool-use/tool-search-tool"
+    ],
+    "reviewedAt": "2026-12-06"
+  },
+  {
+    "id": "d2-q-0015",
+    "domain": "d2",
+    "difficulty": 2,
+    "type": "single",
+    "scenario": {
+      "en": "The search subagent once called send_report_email when asked to \"send the results back\". The email should only go out after a human approves the final report.",
+      "vi": "Subagent search từng gọi send_report_email khi được bảo \"gửi kết quả về\". Email chỉ được gửi sau khi người duyệt báo cáo cuối."
+    },
+    "stem": {
+      "en": "What is the most robust fix?",
+      "vi": "Cách sửa chắc chắn nhất là gì?"
+    },
+    "options": [
+      {
+        "id": "A",
+        "text": {
+          "en": "Rename the tool to make its purpose clearer.",
+          "vi": "Đổi tên tool cho rõ mục đích hơn."
+        }
+      },
+      {
+        "id": "B",
+        "text": {
+          "en": "Add a confirmation question in the tool description.",
+          "vi": "Thêm câu hỏi xác nhận vào mô tả tool."
+        }
+      },
+      {
+        "id": "C",
+        "text": {
+          "en": "Remove send_report_email from all agents and send it from a workflow step that runs after human approval.",
+          "vi": "Bỏ send_report_email khỏi mọi agent và gửi email từ một bước workflow chạy sau khi người duyệt."
+        }
+      },
+      {
+        "id": "D",
+        "text": {
+          "en": "Lower the search agent's effort level.",
+          "vi": "Giảm mức effort của agent search."
+        }
+      }
+    ],
+    "correct": [
+      "C"
+    ],
+    "explanation": {
+      "A": {
+        "en": "Helps selection but the agent can still send the email.",
+        "vi": "Giúp chọn tool nhưng agent vẫn có thể gửi email."
+      },
+      "B": {
+        "en": "Still relies on the model following instructions.",
+        "vi": "Vẫn dựa vào việc model làm theo chỉ dẫn."
+      },
+      "C": {
+        "en": "An agent without the tool cannot perform the irreversible action; approval is enforced in code.",
+        "vi": "Agent không có tool thì không thể thực hiện hành động không đảo ngược; việc duyệt được kiểm soát bằng code."
+      },
+      "D": {
+        "en": "Unrelated to which tools are available.",
+        "vi": "Không liên quan tới việc có những tool nào."
+      }
+    },
+    "lessonRef": "d2-03-tool-distribution",
+    "sources": [
+      "https://www.anthropic.com/engineering/multi-agent-research-system"
+    ],
+    "reviewedAt": "2026-12-06"
+  }
+]

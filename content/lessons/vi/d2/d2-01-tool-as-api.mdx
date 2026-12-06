@@ -1,0 +1,246 @@
+---
+id: d2-01-tool-as-api
+domain: d2
+title: "Thiết kế tool như API công khai"
+summary: "Tên, mô tả, schema và strict mode quyết định model chọn đúng tool và truyền đúng tham số — hãy review chúng như review một public API."
+minutes: 20
+level: senior
+project: techmart-support
+sources:
+  - https://docs.claude.com/en/docs/agents-and-tools/tool-use/implement-tool-use
+  - https://www.anthropic.com/engineering/writing-tools-for-agents
+reviewedAt: 2026-12-06
+---
+
+<Section id="tldr">
+
+<TLDR>
+
+- **Model chọn tool chủ yếu dựa vào `description`.** Mô tả là hợp đồng: làm gì, khi nào dùng, khi nào **không** dùng, input mẫu, output trả về gì.
+- **Tên và ranh giới rõ ràng**: hai tool có mô tả chồng lấn là nguồn số một của việc chọn nhầm tool.
+- **Schema chặt**: enum thay cho chuỗi tự do, định dạng ID có pattern, `required` đầy đủ, `additionalProperties: false`; bật `strict: true` để input luôn khớp schema.
+- **Output thiết kế cho model đọc**: trường có tên ý nghĩa, ít nhiễu, có ID để gọi tiếp — không đổ nguyên response nội bộ.
+
+</TLDR>
+
+</Section>
+
+<Section id="problem">
+
+<ProjectCase>
+
+Agent TechMart có hai tool do hai team viết:
+
+1. `get_order(id)` — mô tả: *"Lấy đơn hàng."* và `lookup_order(query)` — mô tả: *"Tìm đơn."* Model gọi `lookup_order` với mã đơn chính xác ở **31%** lượt, chậm gấp 4 lần và đôi khi trả nhầm đơn của khách khác trùng tên.
+2. `get_order` nhận `id: string`; model truyền `"#TM-1042"`, `"tm1042"`, `"1042"` — backend chỉ nhận `TM-1042`, trả 404, model kết luận *"đơn không tồn tại"*.
+3. Response trả về 180 trường nội bộ (mã kho, cờ ERP); model trích nhầm `legacy_status` thay vì `status`.
+
+</ProjectCase>
+
+</Section>
+
+<Section id="model">
+
+Hãy coi mỗi tool là một **public API mà người dùng là model**: model không đọc được code của bạn, chỉ đọc tên, mô tả và schema.
+
+| Thành phần | Câu hỏi review | Ví dụ tốt |
+|---|---|---|
+| `name` | Động từ + đối tượng, không trùng nghĩa với tool khác? | `get_order_by_id`, `search_orders_by_customer` |
+| `description` | Làm gì, khi nào dùng, khi nào KHÔNG dùng, giới hạn, output? | "Dùng khi đã có mã đơn dạng TM-1234. Nếu chỉ có tên/email khách, dùng search_orders_by_customer." |
+| `input_schema` | Kiểu chặt nhất có thể? Enum? Pattern? Mô tả từng trường? | `order_id: { type: "string", pattern: "^TM-[0-9]{4,}$" }` |
+| `strict` | Có cần đảm bảo input luôn khớp schema? | `strict: true` + `additionalProperties: false` |
+| Output | Chỉ trường cần để quyết định, tên rõ, có ID để gọi tiếp? | `{ order_id, status: "IN_TRANSIT", eta, items[] }` |
+
+**Một tool hay nhiều tool?** Gom theo **ý định của người dùng**, không theo endpoint backend. Ba endpoint `get_order`, `get_shipment`, `get_payment` thường cần cùng lúc → một tool `get_order_overview` trả gọn ba phần giúp ít lượt hơn và ít chọn nhầm hơn. Ngược lại, tách tool khi **mức rủi ro khác nhau** (đọc vs ghi) để kiểm soát quyền riêng.
+
+</Section>
+
+<Section id="tradeoffs">
+
+| Quyết định | Lựa chọn A | Lựa chọn B | Khi nào chọn B |
+|---|---|---|---|
+| Độ hạt tool | Một tool mỗi endpoint | Một tool mỗi ý định | Khi các endpoint luôn đi cùng nhau |
+| Kiểu tham số | `string` tự do | `enum` / `pattern` | Gần như luôn — trừ khi miền giá trị thực sự mở |
+| Chuẩn hoá input | Bắt model đúng định dạng | Handler chấp nhận biến thể rồi chuẩn hoá | Khi định dạng người dùng đa dạng (mã đơn có `#`, chữ thường) |
+| `strict: true` | Tắt — model đôi khi thiếu trường | Bật — input luôn hợp lệ theo schema | Mặc định bật cho tool có side effect |
+| Output | Nguyên response backend | DTO rút gọn cho model | Luôn — token rẻ hơn, ít trích nhầm |
+| Mô tả | Một dòng | 3–6 câu có ranh giới và ví dụ | Khi có tool gần nghĩa hoặc tham số dễ nhầm |
+
+> **Lưu ý trên model hiện tại:** với `claude-opus-5-5`, `tool_choice` dạng ép (`any` hoặc một tool cụ thể) trả lỗi 400. Muốn model gọi đúng tool, hãy dựa vào mô tả tốt + `tool_choice: auto` + `strict: true`; muốn chỉ lấy JSON thì dùng structured outputs (`output_config.format`).
+
+</Section>
+
+<Section id="code">
+
+<CodeTabs labels={["TypeScript", "Python"]}>
+
+```ts
+import Anthropic from "@anthropic-ai/sdk";
+import { z } from "zod";
+
+export const tools: Anthropic.Tool[] = [
+  {
+    name: "get_order_by_id",
+    description:
+      "Return status, ETA and items for ONE order when you already have its order id (format TM-1234). " +
+      "Do NOT use to find orders by customer name, email or phone — use search_orders_by_customer. " +
+      "Returns NOT_FOUND if the id does not exist; do not guess another id.",
+    strict: true,
+    input_schema: {
+      type: "object",
+      properties: {
+        order_id: { type: "string", description: "Order id, e.g. TM-1042. Strip '#' and spaces." },
+      },
+      required: ["order_id"],
+      additionalProperties: false,
+    },
+  },
+  {
+    name: "search_orders_by_customer",
+    description:
+      "List up to 5 recent orders for a verified customer. Use when the customer has no order id. " +
+      "If several customers match, return AMBIGUOUS and ask for another identifier.",
+    strict: true,
+    input_schema: {
+      type: "object",
+      properties: {
+        customer_id: { type: "string" },
+        status: { type: "string", enum: ["ANY", "OPEN", "DELIVERED", "CANCELLED"] },
+      },
+      required: ["customer_id", "status"],
+      additionalProperties: false,
+    },
+  },
+];
+
+// Handler: chấp nhận biến thể an toàn, rồi validate lần nữa (defense in depth)
+const OrderId = z
+  .string()
+  .transform((s) => s.trim().toUpperCase().replace(/^#/, "").replace(/^TM-?/, "TM-"))
+  .pipe(z.string().regex(/^TM-\d{4,}$/));
+
+export async function getOrderById(input: unknown, ctx: Ctx) {
+  const parsed = z.object({ order_id: OrderId }).safeParse(input);
+  if (!parsed.success) {
+    return { is_error: true, content: "INVALID_ARGUMENT: order_id must look like TM-1042. Ask the customer to confirm it." };
+  }
+  const o = await ctx.orders.get(parsed.data.order_id, { timeoutMs: 3000 });
+  if (!o) return { is_error: true, content: `NOT_FOUND: no order ${parsed.data.order_id}. Do not retry with a guessed id.` };
+
+  // DTO cho model: ít trường, tên rõ, có ID để gọi tiếp
+  return {
+    content: JSON.stringify({
+      order_id: o.id,
+      status: o.status, // PLACED | PACKED | IN_TRANSIT | DELIVERED | CANCELLED
+      eta: o.eta ?? null,
+      items: o.lines.map((l) => ({ sku: l.sku, name: l.title, qty: l.qty })),
+      shipment_id: o.shipmentId ?? null,
+    }),
+  };
+}
+```
+
+```python
+import json
+import re
+
+from pydantic import BaseModel, ValidationError, field_validator
+
+TOOLS = [
+    {
+        "name": "get_order_by_id",
+        "description": (
+            "Return status, ETA and items for ONE order when you already have its order id (format TM-1234). "
+            "Do NOT use to find orders by customer name, email or phone — use search_orders_by_customer. "
+            "Returns NOT_FOUND if the id does not exist; do not guess another id."
+        ),
+        "strict": True,
+        "input_schema": {
+            "type": "object",
+            "properties": {"order_id": {"type": "string", "description": "Order id, e.g. TM-1042."}},
+            "required": ["order_id"],
+            "additionalProperties": False,
+        },
+    },
+]
+
+
+class GetOrderInput(BaseModel):
+    order_id: str
+
+    @field_validator("order_id")
+    @classmethod
+    def normalise(cls, v: str) -> str:
+        v = re.sub(r"^#", "", v.strip().upper())
+        v = re.sub(r"^TM-?", "TM-", v)
+        if not re.fullmatch(r"TM-\d{4,}", v):
+            raise ValueError("order_id must look like TM-1042")
+        return v
+
+
+async def get_order_by_id(raw: dict, ctx) -> dict:
+    try:
+        inp = GetOrderInput.model_validate(raw)
+    except ValidationError:
+        return {"is_error": True, "content": "INVALID_ARGUMENT: order_id must look like TM-1042. Ask the customer to confirm it."}
+    o = await ctx.orders.get(inp.order_id, timeout=3)
+    if o is None:
+        return {"is_error": True, "content": f"NOT_FOUND: no order {inp.order_id}. Do not retry with a guessed id."}
+    return {"content": json.dumps({
+        "order_id": o.id, "status": o.status, "eta": o.eta,
+        "items": [{"sku": l.sku, "name": l.title, "qty": l.qty} for l in o.lines],
+        "shipment_id": o.shipment_id,
+    })}
+```
+
+</CodeTabs>
+
+Điểm reviewer senior sẽ hỏi:
+
+- **Mô tả nói rõ khi nào KHÔNG dùng** và trỏ sang tool thay thế — đây là cách gỡ chồng lấn hiệu quả nhất.
+- **`strict: true` đảm bảo hình dạng, không đảm bảo ngữ nghĩa** — handler vẫn validate và chuẩn hoá (mã đơn có `#`, chữ thường).
+- **Output là DTO cho model**, không phải nguyên response backend: ít token, không có trường gây nhầm.
+
+</Section>
+
+<Section id="failures">
+
+| Failure mode | Triệu chứng | Phát hiện bằng | Khắc phục |
+|---|---|---|---|
+| Chọn nhầm tool | Tool chậm/rủi ro được gọi thay tool đúng | Thống kê tool được gọi theo loại yêu cầu | Mô tả có ranh giới "dùng khi / không dùng khi" |
+| Sai định dạng tham số | 404, "không tìm thấy" giả | Tỉ lệ `INVALID_ARGUMENT`/`NOT_FOUND` theo tool | Pattern/enum trong schema + chuẩn hoá trong handler |
+| Thiếu trường bắt buộc | Exception trong handler | Log lỗi validate | `strict: true`, `required` đầy đủ |
+| Output quá lớn | Token tăng, trích nhầm trường | Kích thước `tool_result` trung bình | DTO rút gọn, phân trang |
+| Đổi mô tả gây hồi quy | Hành vi agent đổi sau deploy | Eval chọn tool trước/sau thay đổi | Mô tả tool nằm trong version control + eval |
+
+</Section>
+
+<Section id="checklist">
+
+- [ ] Mỗi tool có tên động từ + đối tượng, không trùng nghĩa?
+- [ ] Mô tả nêu: làm gì, khi nào dùng, khi nào không, lỗi trả về gì?
+- [ ] Tham số dùng enum/pattern; `required` và `additionalProperties: false`?
+- [ ] Tool có side effect bật `strict: true`?
+- [ ] Handler vẫn validate + chuẩn hoá input?
+- [ ] Output là DTO gọn, có ID để gọi tiếp?
+- [ ] Có eval đo độ chính xác chọn tool khi sửa mô tả?
+
+</Section>
+
+<Section id="examTips">
+
+<Callout kind="warn" title="Bẫy hay gặp">
+
+- Agent chọn nhầm giữa hai tool gần nghĩa → đáp án tốt nhất thường là **viết lại mô tả** (ranh giới, ví dụ) hoặc **gộp/đổi tên**, không phải thêm few-shot hay chuyển sang model lớn hơn.
+- "Ép model gọi tool X" bằng `tool_choice` cụ thể là lỗi 400 trên Opus 5.5 — đề có thể kiểm tra bạn biết cách thay thế.
+- `strict: true` giải quyết **thiếu/sai kiểu trường**, không giải quyết **chọn nhầm tool**.
+
+</Callout>
+
+</Section>
+
+<Section id="quiz">
+
+<Quiz ids={["d2-q-0001", "d2-q-0002", "d2-q-0003", "d2-q-0004", "d2-q-0005"]} />
+
+</Section>

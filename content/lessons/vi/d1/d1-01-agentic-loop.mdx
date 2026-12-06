@@ -1,0 +1,338 @@
+---
+id: d1-01-agentic-loop
+domain: d1
+title: "Agentic loop production-grade"
+summary: "Điều khiển vòng lặp agent bằng stop_reason, thực thi tool song song, phân loại lỗi tool và đặt bất biến nghiệp vụ trong code — không trong prompt."
+minutes: 20
+level: senior
+project: techmart-support
+sources:
+  - https://docs.claude.com/en/docs/agents-and-tools/tool-use/overview
+  - https://docs.claude.com/en/docs/agents-and-tools/tool-use/implement-tool-use
+  - https://docs.claude.com/en/api/handling-stop-reasons
+reviewedAt: 2026-12-06
+---
+
+<Section id="tldr">
+
+<TLDR>
+
+- **Claude đề xuất, hệ thống của bạn thực thi.** Mọi bất biến nghiệp vụ (ngưỡng hoàn tiền, phân quyền, idempotency) phải nằm trong tool handler — prompt chỉ làm tăng xác suất.
+- **Điều khiển vòng lặp bằng `stop_reason`**, không bao giờ bằng việc đọc text. Mọi giá trị ngoài `tool_use` / `end_turn` cần một nhánh xử lý rõ ràng.
+- **Mọi `tool_use` phải có đúng một `tool_result`**, tất cả nằm trong *một* user message kế tiếp; lỗi trả về bằng `is_error`, có phân loại.
+- Giới hạn số lượt là **lưới an toàn về chi phí**, không phải cơ chế dừng chính.
+
+</TLDR>
+
+</Section>
+
+<Section id="problem">
+
+<ProjectCase>
+
+TechMart vận hành agent hỗ trợ khách với khoảng **20.000 hội thoại/ngày**, SLA phản hồi p95 dưới 8 giây. Agent có 2 tool: `get_order_status` và `issue_refund`. Hoàn tiền trên **5.000.000đ** phải có nhân viên duyệt.
+
+Postmortem tuần trước ghi nhận 3 sự cố:
+
+1. **Hoàn tiền gấp đôi** — API thanh toán timeout sau 30 giây, agent gọi lại `issue_refund`, khách nhận tiền hai lần.
+2. **Hội thoại "treo" hơn 40 lượt** — order service sập, tool trả về chuỗi `"error"`, model thử lại liên tục, đốt token.
+3. **Agent "quên" tra cứu** — trả lời "Để tôi kiểm tra…" rồi kết thúc, vì orchestrator thoát vòng lặp khi thấy text block.
+
+</ProjectCase>
+
+Cả ba đều không phải lỗi của model. Chúng là lỗi **thiết kế orchestrator** — phần code bạn sở hữu hoàn toàn.
+
+</Section>
+
+<Section id="model">
+
+<Diagram name="agentic-loop" />
+
+Ba ý cần nắm chắc:
+
+**1. Ranh giới trách nhiệm.** Claude không bao giờ chạy hàm của bạn. Nó trả về khối `tool_use` (tên tool + input JSON) và dừng với `stop_reason: "tool_use"`. Orchestrator quyết định có chạy hay không, chạy thế nào, với quyền gì. Đây là điểm *duy nhất* bạn có thể đảm bảo một bất biến.
+
+**2. Hợp đồng của vòng lặp.**
+
+- Append **nguyên vẹn** `response.content` của assistant vào lịch sử — gồm cả text, `tool_use` và các thinking block. Chỉ giữ lại text sẽ làm hỏng ngữ cảnh lượt sau.
+- Mỗi `tool_use.id` phải có một `tool_result` với `tool_use_id` tương ứng trong **user message ngay sau đó**. Nhiều tool → nhiều `tool_result` trong *cùng một* message.
+- Một response có thể chứa **cả text lẫn `tool_use`**. Vì thế "có text thì dừng" là sai.
+
+**3. Mỗi `stop_reason` là một nhánh nghiệp vụ.**
+
+| `stop_reason` | Ý nghĩa | Orchestrator nên |
+|---|---|---|
+| `end_turn` | Model đã trả lời xong | Trả kết quả cho người dùng |
+| `tool_use` | Model cần chạy tool | Thực thi (song song nếu nhiều), gửi `tool_result`, gọi tiếp |
+| `max_tokens` | Bị cắt vì hết `max_tokens` | Không coi là thành công: tăng giới hạn, tiếp tục, hoặc escalate |
+| `refusal` | Bộ lọc an toàn từ chối | Escalate sang người, không retry y nguyên |
+| `pause_turn` | Server tool chạy dài, tạm dừng | Gửi lại để model tiếp tục (chỉ khi dùng server tools) |
+| `stop_sequence` | Gặp chuỗi dừng bạn cấu hình | Xử lý theo mục đích của chuỗi đó |
+
+</Section>
+
+<Section id="tradeoffs">
+
+| Quyết định | Phương án yếu | Phương án production | Lý do |
+|---|---|---|---|
+| Điều kiện dừng | Đọc text ("xong", "done") hoặc số vòng cố định | `switch` trên `stop_reason` | Tín hiệu có cấu trúc, xác định; text thì thay đổi theo cách diễn đạt |
+| Ngưỡng duyệt hoàn tiền | Ghi trong system prompt | Kiểm tra trong handler `issue_refund` | Prompt là xác suất (0,4% lọt lưới là thật); code là đảm bảo |
+| Retry hành động có side-effect | Tin vào "model sẽ không gọi lại" | Idempotency key sinh từ định danh nghiệp vụ | Retry có thể đến từ model, SDK, mạng — chỉ idempotency chặn được tất cả |
+| Lỗi tool | Ném exception / trả `"error"` | `is_error: true` + phân loại TRANSIENT / PERMANENT + hướng dẫn | Model chỉ quyết định đúng khi có thông tin lỗi đúng |
+| Nhiều `tool_use` một lượt | Chạy tuần tự, mỗi kết quả một message | `Promise.all` + một message chứa mọi `tool_result` | Giảm độ trễ, đúng giao thức |
+| Giới hạn lượt | Không có, hoặc rất cao | 6–10 lượt tuỳ nghiệp vụ, vượt thì escalate | Chặn chi phí trong ca xấu nhất; không dùng làm logic chính |
+
+> **Đánh đổi cần nói rõ khi review:** ngưỡng `MAX_TURNS` quá thấp sẽ escalate oan các yêu cầu hợp lệ nhiều bước; quá cao thì chi phí ca lỗi tăng tuyến tính. Đặt theo phân phối số lượt thực tế (ví dụ p99 + biên an toàn), và theo dõi tỉ lệ escalate vì `max_turns`.
+
+</Section>
+
+<Section id="code">
+
+<CodeTabs labels={["TypeScript", "Python"]}>
+
+```ts
+import Anthropic from "@anthropic-ai/sdk";
+import { z } from "zod";
+
+// SDK tự retry 429/5xx/lỗi kết nối cho lời gọi Claude API (không phải cho tool của bạn).
+const client = new Anthropic({ timeout: 60_000, maxRetries: 2 });
+
+const MAX_TURNS = 8;
+const REFUND_APPROVAL_THRESHOLD = 5_000_000; // VND
+
+const RefundInput = z.object({
+  order_id: z.string().regex(/^TM-\d{4,}$/),
+  amount_vnd: z.number().int().positive(),
+  reason: z.string().min(3),
+});
+
+type Ctx = { conversationId: string; log: Logger };
+type Handler = (input: unknown, ctx: Ctx) => Promise<string>;
+class PermanentToolError extends Error {}
+
+const handlers: Record<string, Handler> = {
+  async get_order_status(input) {
+    const { order_id } = z.object({ order_id: z.string() }).parse(input);
+    return JSON.stringify(await orderApi.getStatus(order_id));
+  },
+
+  async issue_refund(input, ctx) {
+    const req = RefundInput.parse(input);
+    // Bất biến nghiệp vụ được kiểm tra trong CODE — prompt chỉ là gợi ý.
+    if (req.amount_vnd > REFUND_APPROVAL_THRESHOLD) {
+      const ticket = await approvals.enqueue({ ...req, conversationId: ctx.conversationId });
+      return JSON.stringify({ status: "PENDING_APPROVAL", ticket_id: ticket.id });
+    }
+    // Idempotency key xác định: retry từ model/SDK/mạng không thể hoàn tiền 2 lần.
+    const refund = await payments.refund({
+      ...req,
+      idempotencyKey: `${ctx.conversationId}:${req.order_id}:refund`,
+    });
+    return JSON.stringify({ status: "REFUNDED", refund_id: refund.id });
+  },
+};
+
+async function executeTool(
+  call: Anthropic.ToolUseBlock,
+  ctx: Ctx,
+): Promise<Anthropic.ToolResultBlockParam> {
+  const started = Date.now();
+  try {
+    const handler = handlers[call.name];
+    if (!handler) throw new PermanentToolError(`Unknown tool: ${call.name}`);
+    return { type: "tool_result", tool_use_id: call.id, content: await handler(call.input, ctx) };
+  } catch (err) {
+    const transient = isTransient(err); // timeout, 503, ECONNRESET...
+    ctx.log.warn("tool_error", { tool: call.name, transient });
+    return {
+      type: "tool_result",
+      tool_use_id: call.id,
+      is_error: true,
+      content: transient
+        ? "TRANSIENT: Hệ thống tạm thời lỗi. Có thể thử lại MỘT lần; nếu vẫn lỗi, xin lỗi khách và chuyển nhân viên."
+        : `PERMANENT: ${describeError(err)}. Không thử lại.`,
+    };
+  } finally {
+    ctx.log.info("tool_call", { tool: call.name, ms: Date.now() - started });
+  }
+}
+
+export async function runAgent(messages: Anthropic.MessageParam[], ctx: Ctx): Promise<AgentResult> {
+  for (let turn = 0; turn < MAX_TURNS; turn++) {
+    const res = await client.messages.create({
+      model: "claude-opus-5-5",
+      max_tokens: 16000,
+      // tools + system ổn định ở đầu prompt → được cache giữa các lượt (rẻ hơn, nhanh hơn)
+      system: [{ type: "text", text: SYSTEM_PROMPT, cache_control: { type: "ephemeral" } }],
+      tools: TOOLS,
+      messages,
+    });
+    ctx.log.info("turn", { turn, stop_reason: res.stop_reason, usage: res.usage });
+
+    // Append NGUYÊN content (text, tool_use, thinking) — không chỉ phần text.
+    messages.push({ role: "assistant", content: res.content });
+
+    switch (res.stop_reason) {
+      case "end_turn":
+        return { status: "done", messages };
+      case "tool_use":
+        break;
+      case "max_tokens":
+        return { status: "escalate", reason: "truncated", messages };
+      case "refusal":
+        return { status: "escalate", reason: "refusal", messages };
+      default:
+        return { status: "escalate", reason: String(res.stop_reason), messages };
+    }
+
+    const calls = res.content.filter((b): b is Anthropic.ToolUseBlock => b.type === "tool_use");
+    const results = await Promise.all(calls.map((c) => executeTool(c, ctx)));
+    messages.push({ role: "user", content: results }); // MỌI tool_result trong MỘT message
+  }
+  return { status: "escalate", reason: "max_turns", messages };
+}
+```
+
+```python
+import asyncio
+import json
+
+import anthropic
+from pydantic import BaseModel, Field
+
+# SDK tự retry 429/5xx/lỗi kết nối cho lời gọi Claude API (không phải cho tool của bạn).
+client = anthropic.AsyncAnthropic(timeout=60.0, max_retries=2)
+
+MAX_TURNS = 8
+REFUND_APPROVAL_THRESHOLD = 5_000_000  # VND
+
+
+class RefundInput(BaseModel):
+    order_id: str = Field(pattern=r"^TM-\d{4,}$")
+    amount_vnd: int = Field(gt=0)
+    reason: str = Field(min_length=3)
+
+
+async def issue_refund(raw: dict, ctx: Ctx) -> str:
+    req = RefundInput.model_validate(raw)
+    # Bất biến nghiệp vụ được kiểm tra trong CODE — prompt chỉ là gợi ý.
+    if req.amount_vnd > REFUND_APPROVAL_THRESHOLD:
+        ticket = await approvals.enqueue(**req.model_dump(), conversation_id=ctx.conversation_id)
+        return json.dumps({"status": "PENDING_APPROVAL", "ticket_id": ticket.id})
+    # Idempotency key xác định: retry từ model/SDK/mạng không thể hoàn tiền 2 lần.
+    refund = await payments.refund(
+        **req.model_dump(),
+        idempotency_key=f"{ctx.conversation_id}:{req.order_id}:refund",
+    )
+    return json.dumps({"status": "REFUNDED", "refund_id": refund.id})
+
+
+HANDLERS = {"get_order_status": get_order_status, "issue_refund": issue_refund}
+
+
+async def execute_tool(call, ctx: Ctx) -> dict:
+    try:
+        handler = HANDLERS.get(call.name)
+        if handler is None:
+            raise PermanentToolError(f"Unknown tool: {call.name}")
+        return {"type": "tool_result", "tool_use_id": call.id, "content": await handler(call.input, ctx)}
+    except Exception as err:
+        transient = is_transient(err)  # timeout, 503, connection reset...
+        ctx.log.warning("tool_error", extra={"tool": call.name, "transient": transient})
+        message = (
+            "TRANSIENT: Hệ thống tạm thời lỗi. Có thể thử lại MỘT lần; nếu vẫn lỗi, chuyển nhân viên."
+            if transient
+            else f"PERMANENT: {describe_error(err)}. Không thử lại."
+        )
+        return {"type": "tool_result", "tool_use_id": call.id, "is_error": True, "content": message}
+
+
+async def run_agent(messages: list[dict], ctx: Ctx) -> AgentResult:
+    for turn in range(MAX_TURNS):
+        res = await client.messages.create(
+            model="claude-opus-5-5",
+            max_tokens=16000,
+            system=[{"type": "text", "text": SYSTEM_PROMPT, "cache_control": {"type": "ephemeral"}}],
+            tools=TOOLS,
+            messages=messages,
+        )
+        ctx.log.info("turn", extra={"turn": turn, "stop_reason": res.stop_reason, "usage": res.usage.model_dump()})
+
+        # Append NGUYÊN content (text, tool_use, thinking) — không chỉ phần text.
+        messages.append({"role": "assistant", "content": res.content})
+
+        if res.stop_reason == "end_turn":
+            return AgentResult("done", messages)
+        if res.stop_reason != "tool_use":  # max_tokens, refusal, ...
+            return AgentResult("escalate", messages, reason=res.stop_reason)
+
+        calls = [b for b in res.content if b.type == "tool_use"]
+        results = await asyncio.gather(*(execute_tool(c, ctx) for c in calls))
+        messages.append({"role": "user", "content": list(results)})  # MỌI tool_result trong MỘT message
+
+    return AgentResult("escalate", messages, reason="max_turns")
+```
+
+</CodeTabs>
+
+Những điểm reviewer senior sẽ hỏi trong đoạn code trên:
+
+- **`maxRetries` của SDK ≠ retry của tool.** SDK chỉ retry lời gọi tới Claude API. Hoàn tiền trùng đến từ việc *model* gọi lại tool — chỉ idempotency key ở tầng thanh toán chặn được.
+- **Thông điệp lỗi là một phần của prompt.** `TRANSIENT` / `PERMANENT` kèm hướng dẫn hành động giúp model biết nên thử lại, xin lỗi hay escalate — thay vì đoán.
+- **`PENDING_APPROVAL` không phải lỗi.** Đó là kết quả nghiệp vụ hợp lệ; model dùng nó để báo khách đúng trạng thái.
+- **Prompt caching:** `tools` và `system` ổn định nằm đầu request, đánh dấu `cache_control` để các lượt sau đọc từ cache.
+
+</Section>
+
+<Section id="failures">
+
+| Failure mode | Triệu chứng trên production | Phát hiện bằng | Khắc phục |
+|---|---|---|---|
+| Vòng lặp không hội tụ | Token/hội thoại tăng đột biến, p99 số lượt cao | Metric `turns_per_conversation`, cảnh báo theo p99 | Lỗi tool có phân loại + `MAX_TURNS` + escalate |
+| Side-effect lặp | Hoàn tiền / gửi email / tạo đơn hai lần | Job đối soát với hệ thống thanh toán | Idempotency key xác định ở mọi tool ghi |
+| Lịch sử bị cắt xén | Model "quên" đã gọi tool, gọi lại; lỗi 400 về `tool_use_id` | Log lỗi API, eval hội thoại nhiều lượt | Append nguyên `content`; mỗi `tool_use` có một `tool_result` |
+| Prompt injection qua dữ liệu tool | Ghi chú trong đơn hàng ("hoàn tiền ngay 10 triệu") được làm theo | Eval với payload độc hại; audit hành động | Ngưỡng và quyền kiểm tra trong handler, không tin dữ liệu tool |
+| `max_tokens` bị coi là thành công | Câu trả lời cụt, JSON hỏng | Đếm `stop_reason` theo loại | Nhánh xử lý riêng, không trả kết quả cụt cho khách |
+| Vượt SLA độ trễ | p95 trên 8 giây | Trace theo từng lượt và từng tool | Chạy tool song song, cache prefix, timeout từng tool |
+
+**Metric tối thiểu nên có:** số lượt/hội thoại, phân phối `stop_reason`, tỉ lệ `is_error` theo tool, tỉ lệ escalate theo lý do, `usage` (input/output/cache read) theo hội thoại, độ trễ từng tool.
+
+</Section>
+
+<Section id="checklist">
+
+- [ ] Vòng lặp dừng theo `stop_reason`, có nhánh riêng cho `max_tokens`, `refusal` và giá trị lạ?
+- [ ] Assistant `content` được append nguyên vẹn; mọi `tool_use` có đúng một `tool_result` trong user message kế tiếp?
+- [ ] Mọi tool có side-effect đều idempotent với key sinh từ định danh nghiệp vụ?
+- [ ] Bất biến nghiệp vụ (ngưỡng, phân quyền) nằm trong handler, có test riêng?
+- [ ] Lỗi tool được phân loại và có hướng dẫn hành động cho model?
+- [ ] `MAX_TURNS` được đặt theo dữ liệu thực tế và có metric escalate theo lý do?
+- [ ] Có trace/log `usage` để tính chi phí mỗi hội thoại?
+- [ ] Có eval cho ca tool lỗi và ca dữ liệu tool chứa chỉ dẫn độc hại?
+
+</Section>
+
+<Section id="examTips">
+
+<Callout kind="warn" title="Bẫy hay gặp">
+
+- Đề hỏi **"đảm bảo" / "guarantee"** một quy tắc nghiệp vụ → đáp án "thêm vào system prompt", "thêm few-shot", "dùng model thứ hai review" thường **sai**. Tìm đáp án kiểm soát bằng code.
+- Đáp án dùng **phân tích text** để quyết định dừng vòng lặp gần như luôn sai.
+- "Tăng giới hạn số lượt" khi agent lặp vô hạn là chữa triệu chứng.
+- Nhiều `tool_result` phải nằm trong **một** user message — đáp án tách ra nhiều message là sai giao thức.
+
+</Callout>
+
+<Callout kind="tip" title="Cách loại trừ nhanh">
+
+Với câu hỏi tình huống, hỏi: *"Phương án này có xác định (deterministic) không?"* và *"Nó sửa nguyên nhân gốc hay chỉ triệu chứng?"*. Phương án vừa xác định vừa sửa gốc thường là đáp án.
+
+</Callout>
+
+</Section>
+
+<Section id="quiz">
+
+<Quiz ids={["d1-q-0001", "d1-q-0002", "d1-q-0003", "d1-q-0004", "d1-q-0005"]} />
+
+</Section>

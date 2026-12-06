@@ -1,0 +1,186 @@
+{
+  "id": "d4-lab",
+  "domain": "d4",
+  "findings": [
+    {
+      "id": "batch-by-index",
+      "kind": "issue",
+      "severity": "critical",
+      "title": {
+        "en": "Nightly batch results are matched to invoices by position (zip(invoices, results)), with custom_id = \"req-\" + index.",
+        "vi": "Kết quả batch hằng đêm được ghép với hoá đơn theo vị trí (zip(invoices, results)), với custom_id = \"req-\" + chỉ số."
+      },
+      "explanation": {
+        "en": "Batch results can arrive in any order and failed requests shift positions, so amounts are written to the wrong invoices — a direct source of wrong amounts.",
+        "vi": "Kết quả batch có thể về theo bất kỳ thứ tự nào và request lỗi làm lệch vị trí, nên số tiền bị ghi vào nhầm hoá đơn — nguồn trực tiếp gây sai số tiền."
+      },
+      "fix": {
+        "en": "Derive custom_id from the document ID and schema version, and always look results up by custom_id; upsert idempotently.",
+        "vi": "Suy ra custom_id từ ID tài liệu và version schema, luôn tra kết quả theo custom_id; upsert idempotent."
+      },
+      "lessonRef": "d4-05-batches"
+    },
+    {
+      "id": "float-amounts",
+      "kind": "issue",
+      "severity": "major",
+      "title": {
+        "en": "Amounts are schema type number (float) with no currency field, and the prompt says \"convert amounts to numbers\".",
+        "vi": "Số tiền trong schema có kiểu number (float), không có trường tiền tệ, và prompt ghi \"chuyển số tiền thành số\"."
+      },
+      "explanation": {
+        "en": "\"1.234.567\" (VND) and \"1,234.56\" (USD) are parsed inconsistently, and floats lose precision; without currency, USD invoices are booked as VND.",
+        "vi": "\"1.234.567\" (VND) và \"1,234.56\" (USD) bị hiểu không nhất quán, float mất độ chính xác; không có tiền tệ thì hoá đơn USD bị ghi thành VND."
+      },
+      "fix": {
+        "en": "Use integer minor units plus a currency enum, state the separator conventions explicitly, and keep a source quote for the total.",
+        "vi": "Dùng số nguyên đơn vị nhỏ nhất cùng enum tiền tệ, nêu rõ quy ước dấu phân cách, và giữ trích dẫn nguồn cho tổng tiền."
+      },
+      "lessonRef": "d4-03-structured-output"
+    },
+    {
+      "id": "required-tax",
+      "kind": "issue",
+      "severity": "major",
+      "title": {
+        "en": "tax_amount is required and non-nullable, including for tax-exempt and VAT-inclusive invoices.",
+        "vi": "tax_amount là bắt buộc và không nullable, kể cả với hoá đơn miễn thuế và hoá đơn đã gồm VAT."
+      },
+      "explanation": {
+        "en": "When no tax line exists the model must produce some number, typically 10% of the subtotal, which then inflates the total.",
+        "vi": "Khi không có dòng thuế, model buộc phải đưa ra một con số, thường là 10% tạm tính, làm tổng tiền bị đội lên."
+      },
+      "fix": {
+        "en": "Make it required but nullable, add an explicit rule for VAT-inclusive prices, and add examples for both cases.",
+        "vi": "Để bắt buộc nhưng cho phép null, thêm quy tắc rõ cho giá đã gồm VAT, và thêm ví dụ cho cả hai trường hợp."
+      },
+      "lessonRef": "d4-03-structured-output"
+    },
+    {
+      "id": "homogeneous-shots",
+      "kind": "issue",
+      "severity": "major",
+      "title": {
+        "en": "All 10 few-shot examples are Vietnamese invoices from one vendor, using dots as thousands separators.",
+        "vi": "Cả 10 ví dụ few-shot đều là hoá đơn tiếng Việt của một nhà cung cấp, dùng dấu chấm phân cách hàng nghìn."
+      },
+      "explanation": {
+        "en": "The model learns that format as the norm and misreads foreign invoices that use commas, and it sometimes copies that vendor's name.",
+        "vi": "Model học định dạng đó như chuẩn và đọc sai hoá đơn nước ngoài dùng dấu phẩy, đôi khi còn sao chép tên nhà cung cấp đó."
+      },
+      "fix": {
+        "en": "Use 3–5 diverse examples (currencies, separators, credit notes, VAT-inclusive), each teaching one point, and measure leakage in the eval.",
+        "vi": "Dùng 3–5 ví dụ đa dạng (tiền tệ, dấu phân cách, credit note, đã gồm VAT), mỗi ví dụ dạy một điểm, và đo tỷ lệ rò rỉ trong eval."
+      },
+      "lessonRef": "d4-02-few-shot"
+    },
+    {
+      "id": "blind-retry",
+      "kind": "issue",
+      "severity": "major",
+      "title": {
+        "en": "When the sum check fails, the identical request is resent up to 5 times and the first passing result is saved.",
+        "vi": "Khi kiểm tra tổng fail, request y nguyên được gửi lại tối đa 5 lần và kết quả đầu tiên pass được lưu."
+      },
+      "explanation": {
+        "en": "Blind retries give random variations; with many attempts, a value that merely makes the sum work — not one in the document — eventually passes.",
+        "vi": "Retry mù cho các biến thể ngẫu nhiên; với nhiều lần thử, cuối cùng một giá trị chỉ làm phép cộng khớp — không có trong tài liệu — sẽ pass."
+      },
+      "fix": {
+        "en": "Retry at most twice with the specific failed check as feedback, allow null, don't retry missing information, and route failures to humans.",
+        "vi": "Retry tối đa hai lần với kiểm tra bị fail làm feedback, cho phép null, không retry thông tin thiếu, và chuyển lỗi cho người."
+      },
+      "lessonRef": "d4-04-validate-retry"
+    },
+    {
+      "id": "same-context-review",
+      "kind": "issue",
+      "severity": "major",
+      "title": {
+        "en": "Invoices over 500M VND get a second turn in the same conversation: \"Double-check the amounts above.\"",
+        "vi": "Hoá đơn trên 500 triệu VND có thêm lượt thứ hai trong cùng hội thoại: \"Kiểm tra lại các số tiền ở trên.\""
+      },
+      "explanation": {
+        "en": "Same-context self-review mostly confirms the original answer, so high-value errors pass through with a false sense of verification.",
+        "vi": "Self-review cùng ngữ cảnh chủ yếu xác nhận câu trả lời ban đầu, nên lỗi ở hoá đơn giá trị cao vẫn lọt qua kèm cảm giác đã được kiểm tra."
+      },
+      "fix": {
+        "en": "Use an independent reviewer call that sees only the source, the extraction and the criteria, with per-field verdicts and quotes.",
+        "vi": "Dùng lời gọi reviewer độc lập chỉ thấy tài liệu, kết quả và tiêu chí, với phán quyết theo trường kèm trích dẫn."
+      },
+      "lessonRef": "d4-06-independent-review"
+    },
+    {
+      "id": "vague-flags",
+      "kind": "issue",
+      "severity": "minor",
+      "title": {
+        "en": "The anomaly step's prompt is \"flag anything unusual about this invoice\"; 19% of invoices are flagged.",
+        "vi": "Prompt của bước bất thường là \"báo bất cứ điều gì lạ trong hoá đơn này\"; 19% hoá đơn bị gắn cờ."
+      },
+      "explanation": {
+        "en": "Without criteria the flags are noisy, so accountants have stopped reading them — including the flags that would have caught wrong amounts.",
+        "vi": "Không có tiêu chí nên cờ rất nhiễu, kế toán đã ngừng đọc — kể cả những cờ lẽ ra bắt được số tiền sai."
+      },
+      "fix": {
+        "en": "Define a closed set of flag codes with conditions and boundaries, move arithmetic to code, and track precision per code.",
+        "vi": "Định nghĩa tập mã cờ đóng có điều kiện và ranh giới, chuyển phép tính sang code, và theo dõi precision theo từng mã."
+      },
+      "lessonRef": "d4-01-explicit-criteria"
+    },
+    {
+      "id": "json-outputs",
+      "kind": "distractor",
+      "title": {
+        "en": "Extraction uses output_config.format with a JSON schema instead of asking for JSON in the prompt.",
+        "vi": "Trích xuất dùng output_config.format với JSON schema thay vì yêu cầu JSON trong prompt."
+      },
+      "explanation": {
+        "en": "Guarantees parseable, schema-valid output — correct.",
+        "vi": "Đảm bảo output parse được và đúng schema — đúng."
+      }
+    },
+    {
+      "id": "cached-prefix",
+      "kind": "distractor",
+      "title": {
+        "en": "The system prompt with rules and examples is marked with cache_control in both online and batch requests.",
+        "vi": "System prompt chứa quy tắc và ví dụ được đánh dấu cache_control ở cả request online lẫn batch."
+      },
+      "explanation": {
+        "en": "A stable cached prefix cuts input cost — correct.",
+        "vi": "Prefix ổn định được cache giúp giảm chi phí input — đúng."
+      }
+    },
+    {
+      "id": "batch-for-backlog",
+      "kind": "distractor",
+      "title": {
+        "en": "The nightly backlog uses the Batches API, while user uploads use the regular API.",
+        "vi": "Tồn đọng hằng đêm dùng Batches API, còn tải lên của người dùng dùng API thường."
+      },
+      "explanation": {
+        "en": "Matches each workload's latency needs — a sound split.",
+        "vi": "Khớp nhu cầu độ trễ của từng loại việc — cách chia hợp lý."
+      }
+    },
+    {
+      "id": "quote-check",
+      "kind": "distractor",
+      "title": {
+        "en": "The total's source quote is checked in code to exist in the document text.",
+        "vi": "Trích dẫn nguồn của tổng tiền được code kiểm tra là có tồn tại trong văn bản tài liệu."
+      },
+      "explanation": {
+        "en": "A cheap, deterministic guard against invented totals — correct.",
+        "vi": "Một hàng rào rẻ, chắc chắn chống tổng tiền bịa — đúng."
+      }
+    }
+  ],
+  "sources": [
+    "https://docs.claude.com/en/docs/build-with-claude/structured-outputs",
+    "https://docs.claude.com/en/docs/build-with-claude/batch-processing",
+    "https://docs.claude.com/en/docs/build-with-claude/prompt-engineering/multishot-prompting"
+  ],
+  "reviewedAt": "2026-12-06"
+}

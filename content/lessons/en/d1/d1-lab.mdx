@@ -1,0 +1,126 @@
+---
+id: d1-lab
+domain: d1
+title: "Design Review: TechMart refund agent v2"
+summary: "Review the design of a refund agent about to go to production. Find the hidden architectural flaws, rank their severity and propose fixes — then compare against the rubric."
+minutes: 25
+level: senior
+project: techmart-support
+sources:
+  - https://www.anthropic.com/engineering/building-effective-agents
+  - https://docs.claude.com/en/docs/agents-and-tools/tool-use/implement-tool-use
+  - https://docs.claude.com/en/docs/claude-code/hooks
+reviewedAt: 2026-12-06
+---
+
+<Section id="brief">
+
+<ProjectCase>
+
+The TechMart team sends you the **Refund Agent v2** design to review before Friday's go/no-go. Business requirements:
+
+1. Customers must **verify their identity** (OTP) before any refund.
+2. Refunds **above 5M VND** need staff approval.
+3. A customer who asks for a human is **handed off immediately**.
+4. The agent must survive a **deploy/restart mid-conversation** without losing the session.
+5. Never refund the same order twice.
+
+</ProjectCase>
+
+**Your task:** read the design below as a senior reviewer. List the problems yourself first (severity, why, fix), then compare with the candidate list. The design contains real flaws and some perfectly sound decisions — don't find fault for the sake of it.
+
+</Section>
+
+<Section id="artifact">
+
+**Architecture (from the design doc):**
+
+| Component | Current design |
+|---|---|
+| Routing | A `claude-haiku-5-5` classifier sends FAQ and order-status requests to fixed workflows; everything else goes to the agent |
+| Agent | `claude-opus-5-5`, tools: `verify_customer`, `get_order`, `get_shipment`, `issue_refund`, `request_approval`, `check_fraud` |
+| Policy | System prompt: "ALWAYS verify the customer before refunding. NEVER refund more than 5,000,000 VND without approval." |
+| Approval | `request_approval` calls `waitForApproval()` — polls every 10 seconds, 30-minute timeout |
+| Human handoff | When the latest message's `sentiment_score` is below −0.6 |
+| Fraud check | The coordinator sends the whole transcript to the `fraud-check` subagent |
+| Recovery | After a crash, read the conversation log and re-run every tool call in order to rebuild state |
+| Tool errors | Return `is_error: true` with a `category` and `next_step` |
+| Caching | System prompt and tools are stable, with `cache_control` |
+
+**The agent loop:**
+
+```ts
+export async function handle(conv: Conversation) {
+  while (true) {
+    const res = await client.messages.create({
+      model: "claude-opus-5-5",
+      max_tokens: 4096,
+      system: SYSTEM_PROMPT, // has cache_control
+      tools: TOOLS,
+      messages: conv.messages,
+    });
+    conv.messages.push({ role: "assistant", content: res.content });
+
+    if (res.content[0].type === "text") {
+      return res.content[0].text; // done
+    }
+
+    // get_order and get_shipment may be called in parallel
+    const results = await Promise.all(
+      res.content
+        .filter((b) => b.type === "tool_use")
+        .map(async (b) => ({ type: "tool_result" as const, tool_use_id: b.id, ...(await runTool(b)) })),
+    );
+    conv.messages.push({ role: "user", content: results });
+    await log.append(conv.id, res.content, results);
+  }
+}
+
+async function requestApproval(input: RefundInput) {
+  const ticket = await approvals.create(input);
+  return waitForApproval(ticket.id, { pollMs: 10_000, timeoutMs: 30 * 60_000 });
+}
+
+export async function recover(convId: string) {
+  const conv = { id: convId, messages: [] as Anthropic.MessageParam[] };
+  for (const entry of await log.read(convId)) {
+    conv.messages.push({ role: "assistant", content: entry.assistant });
+    const results = [];
+    for (const b of entry.assistant.filter((x) => x.type === "tool_use")) {
+      results.push({ type: "tool_result" as const, tool_use_id: b.id, ...(await runTool(b)) });
+    }
+    conv.messages.push({ role: "user", content: results });
+  }
+  return handle(conv);
+}
+```
+
+</Section>
+
+<Section id="review">
+
+<DesignReview />
+
+</Section>
+
+<Section id="debrief">
+
+**Priority order when presenting at the go/no-go:**
+
+| Priority | Issue | Why it blocks the release |
+|---|---|---|
+| 1 | Side effects re-run on recovery | Real money lost; every deploy can trigger it |
+| 2 | Financial policy lives only in the prompt | Probabilistic compliance violations; an audit will find them |
+| 3 | Synchronous approval holding the connection | Approval decisions are lost; customers never hear back |
+| 4 | Loop exits on `content[0]` + no budget | Turns cut off with tools pending; uncontrolled cost |
+| 5 | Sentiment-based handoff | Wrong cases in the queue; requests for a human ignored |
+| 6 | Full transcript to the subagent | Token cost, personal data exposure — fixable after release |
+
+**Patterns to take away from D1:**
+
+- Everything "mandatory" → code (pre-tool policy, state machine), not the prompt.
+- Everything "waiting for a human" → asynchronous, durable state, idempotent transitions.
+- Everything "recovery" → checkpoints at turn boundaries + a ledger for side effects.
+- Call out the **sound decisions** too (Haiku router, parallel lookups, actionable errors, caching) — a good review is more than a list of defects.
+
+</Section>

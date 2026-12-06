@@ -1,0 +1,224 @@
+---
+id: d2-03-tool-distribution
+domain: d2
+title: "Phân bổ tool giữa các agent"
+summary: "Mỗi agent chỉ nhận bộ tool nhỏ đúng vai trò; dùng tool_choice, disable_parallel_tool_use và tool search có chủ đích; tool hẹp cho nhu cầu chéo vai trò thay vì trao cả bộ."
+minutes: 20
+level: senior
+project: researchhub
+sources:
+  - https://docs.claude.com/en/docs/agents-and-tools/tool-use/implement-tool-use
+  - https://docs.claude.com/en/docs/agents-and-tools/tool-use/tool-search-tool
+  - https://www.anthropic.com/engineering/multi-agent-research-system
+reviewedAt: 2026-12-06
+---
+
+<Section id="tldr">
+
+<TLDR>
+
+- **Càng nhiều tool, càng dễ chọn nhầm.** Mỗi agent nên có bộ tool nhỏ (thường dưới khoảng 10) đúng với vai trò của nó.
+- **Nhu cầu chéo vai trò → tool hẹp**, không trao cả bộ: agent tổng hợp cần kiểm tra một con số → `verify_claim` giới hạn, không phải toàn bộ web search.
+- **`tool_choice`**: `auto` là mặc định; `none` khi cần một lượt chỉ viết. Trên `claude-opus-5-5`, ép `any`/một tool cụ thể trả lỗi 400 → dùng mô tả + `strict` hoặc structured outputs.
+- **Catalog lớn** (hàng chục, hàng trăm tool, MCP) → tool search với `defer_loading`, giữ các tool hay dùng luôn được nạp.
+
+</TLDR>
+
+</Section>
+
+<Section id="problem">
+
+<ProjectCase>
+
+ResearchHub ban đầu trao **cả 18 tool** cho mọi subagent:
+
+1. Subagent **tổng hợp** (chỉ cần viết báo cáo từ findings) tự gọi `web_search` và `fetch_url` → **lạc đề** sang nguồn mới, báo cáo trích dẫn tài liệu không có trong findings.
+2. Subagent **tìm kiếm** gọi nhầm `export_pdf` và `send_report_email` khi được nhờ "gửi kết quả về coordinator".
+3. Độ chính xác chọn tool đo trên eval: **71%** với 18 tool, **94%** khi mỗi agent chỉ có 4–6 tool.
+4. Định nghĩa 18 tool chiếm ~9.000 token đầu mỗi request của mỗi subagent.
+
+</ProjectCase>
+
+</Section>
+
+<Section id="model">
+
+**Phân bổ theo vai trò:**
+
+| Agent | Tool | Không có |
+|---|---|---|
+| Coordinator | `dispatch_subagent`, `read_findings`, `check_coverage` | Web search trực tiếp — để không tự làm thay subagent |
+| Search | `web_search`, `fetch_url`, `submit_findings` | Gửi email, xuất file |
+| Document reader | `read_document`, `extract_quotes`, `submit_findings` | Web search |
+| Synthesis | `read_findings`, `verify_claim` (hẹp), `submit_report` | Web search, fetch tuỳ ý |
+| Publisher (workflow, không phải agent) | `export_pdf`, `send_report_email` | — chạy bằng code sau khi người duyệt |
+
+**Tool hẹp cho nhu cầu chéo vai trò.** Agent tổng hợp đôi khi cần kiểm tra một con số. Thay vì trao `web_search`, cho nó `verify_claim(claim, source_url)` — chỉ đọc lại **nguồn đã có trong findings** và trả về khớp / không khớp / không tìm thấy. Năng lực vừa đủ, rủi ro lạc đề bằng không.
+
+**Các nút điều khiển trong request:**
+
+| Nút | Dùng khi |
+|---|---|
+| `tool_choice: auto` | Mặc định — model quyết định gọi tool hay trả lời |
+| `tool_choice: none` | Lượt cuối chỉ cần văn bản, không được gọi tool |
+| `disable_parallel_tool_use: true` | Các tool có thứ tự phụ thuộc hoặc side effect cần tuần tự (tối đa một lời gọi mỗi lượt) |
+| Tool search + `defer_loading: true` | Catalog lớn; chỉ nạp định nghĩa khi cần, các tool cốt lõi để không trì hoãn |
+
+</Section>
+
+<Section id="tradeoffs">
+
+| Phương án | Ưu | Nhược | Dùng khi |
+|---|---|---|---|
+| Mọi agent dùng chung toàn bộ tool | Đơn giản, linh hoạt | Chọn nhầm, lạc đề, tốn token, khó kiểm soát quyền | Prototype |
+| Bộ tool theo vai trò | Chính xác, an toàn, prefix nhỏ và ổn định | Cần thiết kế vai trò rõ | **Mặc định cho production** |
+| Tool hẹp cho nhu cầu chéo | Đủ năng lực, rủi ro thấp | Thêm một tool phải duy trì | Một vai trò thỉnh thoảng cần một năng lực của vai trò khác |
+| Đổi tool theo từng lượt | Model chỉ thấy cái cần | **Mất prompt cache** mỗi lần đổi | Hiếm — thường ưu tiên gate trong code |
+| Tool search (`defer_loading`) | Catalog lớn mà prefix vẫn nhỏ | Thêm một bước tìm; tool hay dùng nên luôn nạp | Hàng chục tool trở lên, nhất là qua MCP |
+| Ép tool bằng `tool_choice` | Chắc chắn gọi tool | 400 trên Opus 5.5 / Sonnet 5.5 | Model cũ; trên model hiện tại dùng `auto` + `strict` hoặc structured outputs |
+
+</Section>
+
+<Section id="code">
+
+<CodeTabs labels={["TypeScript", "Python"]}>
+
+```ts
+import Anthropic from "@anthropic-ai/sdk";
+
+const client = new Anthropic();
+
+// Bộ tool theo vai trò — định nghĩa cố định, thứ tự cố định (ổn định cho prompt cache)
+const TOOLSETS = {
+  search: [webSearchTool, fetchUrlTool, submitFindingsTool],
+  reader: [readDocumentTool, extractQuotesTool, submitFindingsTool],
+  synthesis: [readFindingsTool, verifyClaimTool, submitReportTool],
+} satisfies Record<string, Anthropic.Tool[]>;
+
+// Tool hẹp: chỉ đọc lại nguồn ĐÃ có trong findings của phiên
+const verifyClaimTool: Anthropic.Tool = {
+  name: "verify_claim",
+  description:
+    "Check whether a specific claim is supported by a source ALREADY listed in the findings. " +
+    "Cannot search the web or open new URLs. Returns SUPPORTED, CONTRADICTED or NOT_FOUND with the quoted passage.",
+  strict: true,
+  input_schema: {
+    type: "object",
+    properties: { claim: { type: "string" }, source_url: { type: "string" } },
+    required: ["claim", "source_url"],
+    additionalProperties: false,
+  },
+};
+
+export async function verifyClaim(input: { claim: string; source_url: string }, ctx: Ctx) {
+  if (!ctx.session.findingSources.has(input.source_url)) {
+    return { is_error: true, content: "NOT_ALLOWED: source is not in the findings. Use only cited sources." };
+  }
+  const doc = await ctx.cache.getDocument(input.source_url); // đã tải ở bước search, không gọi mạng mới
+  return { content: JSON.stringify(await ctx.matcher.check(input.claim, doc)) };
+}
+
+export async function runRole(role: keyof typeof TOOLSETS, brief: string, opts: { finalTextOnly?: boolean } = {}) {
+  return client.messages.create({
+    model: "claude-opus-5-5",
+    max_tokens: 16000,
+    system: [{ type: "text", text: ROLE_PROMPTS[role], cache_control: { type: "ephemeral" } }],
+    tools: TOOLSETS[role],
+    // auto mặc định; "none" cho lượt cuối chỉ viết. Ép any/tool cụ thể → 400 trên Opus 5.5.
+    tool_choice: opts.finalTextOnly ? { type: "none" } : { type: "auto", disable_parallel_tool_use: role === "synthesis" },
+    messages: [{ role: "user", content: brief }],
+  });
+}
+```
+
+```python
+import anthropic
+
+client = anthropic.Anthropic()
+
+TOOLSETS = {
+    "search": [WEB_SEARCH_TOOL, FETCH_URL_TOOL, SUBMIT_FINDINGS_TOOL],
+    "reader": [READ_DOCUMENT_TOOL, EXTRACT_QUOTES_TOOL, SUBMIT_FINDINGS_TOOL],
+    "synthesis": [READ_FINDINGS_TOOL, VERIFY_CLAIM_TOOL, SUBMIT_REPORT_TOOL],
+}
+
+VERIFY_CLAIM_TOOL = {
+    "name": "verify_claim",
+    "description": (
+        "Check whether a specific claim is supported by a source ALREADY listed in the findings. "
+        "Cannot search the web or open new URLs. Returns SUPPORTED, CONTRADICTED or NOT_FOUND with the quoted passage."
+    ),
+    "strict": True,
+    "input_schema": {
+        "type": "object",
+        "properties": {"claim": {"type": "string"}, "source_url": {"type": "string"}},
+        "required": ["claim", "source_url"],
+        "additionalProperties": False,
+    },
+}
+
+
+def run_role(role: str, brief: str, final_text_only: bool = False):
+    tool_choice = {"type": "none"} if final_text_only else {
+        "type": "auto", "disable_parallel_tool_use": role == "synthesis"}
+    return client.messages.create(
+        model="claude-opus-5-5",
+        max_tokens=16000,
+        system=[{"type": "text", "text": ROLE_PROMPTS[role], "cache_control": {"type": "ephemeral"}}],
+        tools=TOOLSETS[role],
+        tool_choice=tool_choice,
+        messages=[{"role": "user", "content": brief}],
+    )
+```
+
+</CodeTabs>
+
+Điểm reviewer senior sẽ hỏi:
+
+- **Bộ tool là quyết định bảo mật**, không chỉ chất lượng: agent không có tool thì không thể gây side effect đó dù bị prompt injection.
+- **Định nghĩa tool cố định theo vai trò** → prefix ổn định, prompt cache hiệu quả cho mọi lần gọi cùng vai trò.
+- **Hành động không đảo ngược (gửi email, xuất bản) ra khỏi agent**, chạy bằng workflow sau khi người duyệt.
+
+</Section>
+
+<Section id="failures">
+
+| Failure mode | Triệu chứng | Phát hiện bằng | Khắc phục |
+|---|---|---|---|
+| Agent lạc đề | Tổng hợp tự đi tìm nguồn mới | Trích dẫn không có trong findings | Bỏ tool search khỏi vai trò, thêm tool hẹp |
+| Chọn nhầm tool | Gọi tool không liên quan vai trò | Eval độ chính xác chọn tool theo vai trò | Bộ tool nhỏ, mô tả có ranh giới |
+| Side effect ngoài ý muốn | Email gửi khi chưa duyệt | Audit theo tool có side effect | Đưa hành động không đảo ngược sang workflow |
+| Prefix phình | Token input cao mỗi lượt | `usage.input_tokens` theo vai trò | Bộ tool theo vai trò, tool search cho catalog lớn |
+| Cache miss | `cache_read_input_tokens` gần 0 | Theo dõi cache theo vai trò | Định nghĩa và thứ tự tool cố định |
+| Gọi song song sai thứ tự | Ghi trước khi đọc xong | Trace thứ tự gọi | `disable_parallel_tool_use` cho chuỗi phụ thuộc |
+
+</Section>
+
+<Section id="checklist">
+
+- [ ] Mỗi vai trò có bộ tool riêng, nhỏ, đúng nhiệm vụ?
+- [ ] Nhu cầu chéo vai trò được đáp ứng bằng tool hẹp, không bằng cả bộ?
+- [ ] Hành động không đảo ngược nằm ngoài agent (workflow + duyệt)?
+- [ ] Định nghĩa và thứ tự tool cố định cho mỗi vai trò?
+- [ ] Không dùng `tool_choice` ép trên model không hỗ trợ?
+- [ ] Catalog lớn dùng tool search, tool cốt lõi không bị trì hoãn?
+
+</Section>
+
+<Section id="examTips">
+
+<Callout kind="warn" title="Bẫy hay gặp">
+
+- Agent tổng hợp "lạc đề" vì có web search → đáp án tốt là **tool hẹp có phạm vi** (vd chỉ kiểm tra nguồn đã có), không phải "nhắc trong prompt đừng search".
+- "Trao mọi tool cho mọi agent để linh hoạt" gần như luôn sai.
+- Muốn một lượt chỉ có văn bản → `tool_choice: none`; muốn đảm bảo JSON → structured outputs.
+
+</Callout>
+
+</Section>
+
+<Section id="quiz">
+
+<Quiz ids={["d2-q-0011", "d2-q-0012", "d2-q-0013", "d2-q-0014", "d2-q-0015"]} />
+
+</Section>

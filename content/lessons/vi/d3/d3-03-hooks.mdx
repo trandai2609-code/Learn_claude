@@ -1,0 +1,235 @@
+---
+id: d3-03-hooks
+domain: d3
+title: "Hooks làm guardrail"
+summary: "Hooks là script do harness chạy tại các sự kiện của Claude Code — chắc chắn chạy, không phụ thuộc model. Dùng PreToolUse để chặn, PostToolUse để kiểm tra/định dạng, Stop để đòi đủ tiêu chí hoàn thành."
+minutes: 20
+level: senior
+project: devflow-ci
+sources:
+  - https://docs.claude.com/en/docs/claude-code/hooks
+  - https://docs.claude.com/en/docs/claude-code/hooks-guide
+  - https://docs.claude.com/en/docs/claude-code/settings
+reviewedAt: 2026-12-06
+---
+
+<Section id="tldr">
+
+<TLDR>
+
+- Hook là **lệnh shell do harness chạy** tại sự kiện (`PreToolUse`, `PostToolUse`, `UserPromptSubmit`, `Stop`, `SubagentStop`, `SessionStart`, `PreCompact`...). Khác CLAUDE.md: **luôn chạy**, không cần model "nhớ".
+- Hook nhận JSON qua **stdin** (`tool_name`, `tool_input`, `cwd`, `session_id`...). **Exit 2** = chặn, stderr được gửi lại cho Claude; hoặc in JSON có quyết định (`permissionDecision: "deny"` cùng lý do).
+- `PreToolUse` → chặn trước khi tool chạy; `PostToolUse` → format/lint/test sau khi sửa và báo lỗi cho Claude; `Stop` → không cho kết thúc khi chưa đạt tiêu chí.
+- Hook chạy **với quyền của bạn**: review như code, nhanh, có timeout, xử lý input lạ an toàn (fail-closed cho guardrail).
+
+</TLDR>
+
+</Section>
+
+<Section id="problem">
+
+<ProjectCase>
+
+DevFlow ghi trong CLAUDE.md ba quy tắc, nhưng vẫn có sự cố:
+
+1. "Không sửa migration đã chạy" → Claude sửa `0042_add_index.sql` khi refactor.
+2. "Luôn chạy formatter" → 30% PR bị CI fail vì format.
+3. "Chạy test trước khi báo xong" → Claude báo "xong" khi test vẫn đỏ.
+4. Một hook tự viết gọi `rm -rf "$DIR/tmp"` với `$DIR` rỗng.
+
+</ProjectCase>
+
+</Section>
+
+<Section id="model">
+
+**Sự kiện và mục đích:**
+
+| Sự kiện | Khi nào | Dùng cho | Có thể chặn |
+|---|---|---|---|
+| `PreToolUse` | Trước khi tool chạy (lọc theo `matcher`, vd `Edit\|Write`, `Bash`) | Chặn file/lệnh nguy hiểm, kiểm tra policy | Có |
+| `PostToolUse` | Sau khi tool chạy xong | Format, lint, typecheck file vừa sửa; báo lỗi cho Claude | Gửi phản hồi cho Claude |
+| `UserPromptSubmit` | Khi người dùng gửi prompt | Thêm ngữ cảnh, chặn prompt chứa secret | Có |
+| `Stop` / `SubagentStop` | Khi Claude định kết thúc | Đòi test xanh trước khi xong | Có (kèm lý do) |
+| `SessionStart` | Đầu phiên | Nạp ngữ cảnh động (branch, issue) | Không |
+| `PreCompact` | Trước khi nén ngữ cảnh | Lưu trạng thái quan trọng | Không |
+
+**Giao thức:**
+
+<Flow
+  steps={[
+    { title: "Sự kiện", sub: "vd PreToolUse(Edit)" },
+    { title: "Hook nhận JSON", sub: "stdin: tool_name, tool_input" },
+    { title: "Quyết định", sub: "exit 0 · exit 2 · JSON", accent: true },
+    { title: "Harness áp dụng", sub: "cho chạy · chặn + lý do cho Claude" },
+  ]}
+  caption="Quyết định nằm trong code của bạn, không trong xác suất của model"
+/>
+
+**Hook hay permission rule?** Permission (`permissions.deny`, vd `Edit(db/migrations/**)`) đơn giản và khai báo được — dùng trước. Hook dùng khi cần **logic** (chỉ chặn migration đã áp dụng, đọc trạng thái từ DB/git), hoặc cần **hành động sau** (format, test).
+
+</Section>
+
+<Section id="tradeoffs">
+
+| Lựa chọn | Lợi | Hại |
+|---|---|---|
+| Permission deny | Khai báo, dễ review | Không có logic điều kiện |
+| PreToolUse hook | Logic tuỳ ý, lý do rõ cho Claude | Chạy mỗi lần gọi tool → phải nhanh |
+| PostToolUse format/lint | Sửa ngay trong vòng lặp, Claude thấy lỗi | Lint chậm làm chậm mọi lần sửa → chỉ chạy trên file vừa sửa |
+| Stop hook đòi test xanh | Không có "xong" giả | Có thể lặp mãi → kiểm tra `stop_hook_active`, giới hạn số lần |
+| Fail-closed (lỗi hook = chặn) | An toàn cho guardrail | Hook lỗi làm kẹt công việc → cần test hook |
+| Fail-open | Không kẹt | Guardrail mất tác dụng khi hook lỗi |
+
+</Section>
+
+<Section id="code">
+
+<CodeTabs labels={[".claude/settings.json", "protect_migrations.py", "require_green.py"]}>
+
+```json
+{
+  "permissions": {
+    "deny": ["Read(./.env)", "Read(./.env.*)", "Bash(git push --force:*)"]
+  },
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "Edit|Write",
+        "hooks": [{ "type": "command", "command": "python3 \"$CLAUDE_PROJECT_DIR/.claude/hooks/protect_migrations.py\"", "timeout": 10 }]
+      }
+    ],
+    "PostToolUse": [
+      {
+        "matcher": "Edit|Write",
+        "hooks": [{ "type": "command", "command": "pnpm exec prettier --write --log-level warn \"$(jq -r .tool_input.file_path)\"", "timeout": 30 }]
+      }
+    ],
+    "Stop": [
+      {
+        "hooks": [{ "type": "command", "command": "python3 \"$CLAUDE_PROJECT_DIR/.claude/hooks/require_green.py\"", "timeout": 300 }]
+      }
+    ]
+  }
+}
+```
+
+```python
+#!/usr/bin/env python3
+"""PreToolUse guard: block edits to migrations that are already applied. Fail closed."""
+import json
+import subprocess
+import sys
+from pathlib import Path
+
+
+def deny(reason: str) -> None:
+    print(json.dumps({"hookSpecificOutput": {
+        "hookEventName": "PreToolUse",
+        "permissionDecision": "deny",
+        "permissionDecisionReason": reason,
+    }}))
+    sys.exit(0)
+
+
+try:
+    event = json.load(sys.stdin)
+    project = Path(event["cwd"]).resolve()
+    target = Path(event["tool_input"]["file_path"]).resolve()
+except (json.JSONDecodeError, KeyError, TypeError) as e:
+    print(f"protect_migrations: malformed hook input ({e})", file=sys.stderr)
+    sys.exit(2)  # fail closed: a guardrail that can't read its input must not allow the edit
+
+migrations = project / "db" / "migrations"
+if migrations not in target.parents:
+    sys.exit(0)  # not a migration: allow
+
+# A migration is "applied" once it exists on the main branch (merged); new files are fine.
+r = subprocess.run(
+    ["git", "cat-file", "-e", f"origin/main:{target.relative_to(project).as_posix()}"],
+    cwd=project, capture_output=True, timeout=5,
+)
+if r.returncode == 0:
+    deny(f"{target.name} is already on main and may have run in production. "
+         "Create a new migration with the db-migration skill instead of editing this one.")
+sys.exit(0)
+```
+
+```python
+#!/usr/bin/env python3
+"""Stop hook: don't let Claude finish while affected packages have failing tests."""
+import json
+import subprocess
+import sys
+
+event = json.load(sys.stdin)
+if event.get("stop_hook_active"):
+    sys.exit(0)  # already continued once because of this hook — avoid an infinite loop
+
+changed = subprocess.run(["git", "diff", "--name-only", "HEAD"], capture_output=True, text=True, timeout=10).stdout
+if not changed.strip():
+    sys.exit(0)  # nothing changed, nothing to verify
+
+try:
+    r = subprocess.run(["pnpm", "turbo", "test", "--filter=...[HEAD]"], capture_output=True, text=True, timeout=280)
+except subprocess.TimeoutExpired:
+    print(json.dumps({"decision": "block", "reason": "Tests timed out after 280s; investigate before finishing."}))
+    sys.exit(0)
+
+if r.returncode != 0:
+    tail = "\n".join(r.stdout.splitlines()[-40:])
+    print(json.dumps({"decision": "block", "reason": f"Tests are failing. Fix them before finishing:\n{tail}"}))
+sys.exit(0)
+```
+
+</CodeTabs>
+
+Điểm reviewer senior sẽ hỏi:
+
+- **Guardrail fail-closed** khi input lạ; hook hậu kiểm (format) có thể fail-open.
+- **Stop hook có chốt chống lặp** (`stop_hook_active`) và timeout.
+- **Lý do chặn có hướng dẫn hành động** ("tạo migration mới bằng skill...") để Claude tự sửa hướng.
+- **Không nội suy biến rỗng vào lệnh nguy hiểm**; trích đường dẫn qua JSON, quote đầy đủ.
+
+</Section>
+
+<Section id="failures">
+
+| Failure mode | Triệu chứng | Phát hiện bằng | Khắc phục |
+|---|---|---|---|
+| Quy tắc chỉ trong CLAUDE.md | Vẫn bị vi phạm | Audit | Permission/hook |
+| Hook chậm | Mỗi lần sửa chờ vài giây | Đo thời gian hook | Chỉ xử lý file vừa sửa, timeout |
+| Stop hook lặp vô hạn | Claude không bao giờ kết thúc | Log phiên | `stop_hook_active`, giới hạn số lần |
+| Hook fail-open âm thầm | Guardrail không có tác dụng | Test hook với input lỗi | Fail-closed cho guardrail |
+| Hook nguy hiểm | Xoá nhầm, chạy lệnh từ input | Review code hook | Quote, không `eval`, validate đường dẫn |
+| Lý do chặn mơ hồ | Claude thử lại cùng hành động | Log | Lý do kèm cách làm đúng |
+
+</Section>
+
+<Section id="checklist">
+
+- [ ] Quy tắc "không bao giờ" là permission deny hoặc PreToolUse hook?
+- [ ] Guardrail fail-closed và có test với input lỗi?
+- [ ] PostToolUse chỉ xử lý file vừa sửa, có timeout?
+- [ ] Stop hook có chốt chống lặp?
+- [ ] Hook được commit trong `.claude/` và review như code?
+
+</Section>
+
+<Section id="examTips">
+
+<Callout kind="warn" title="Bẫy hay gặp">
+
+- "Đảm bảo **luôn luôn**/**chắc chắn**" → **hook** (hoặc permission), không phải CLAUDE.md hay prompt.
+- **Exit code 2** = chặn và gửi stderr cho Claude; exit code khác 0 và 2 = lỗi không chặn.
+- Format/lint sau mỗi lần sửa → **PostToolUse**; chặn trước khi chạy → **PreToolUse**; không cho kết thúc sớm → **Stop**.
+
+</Callout>
+
+</Section>
+
+<Section id="quiz">
+
+<Quiz ids={["d3-q-0011", "d3-q-0012", "d3-q-0013", "d3-q-0014", "d3-q-0015"]} />
+
+</Section>

@@ -1,0 +1,352 @@
+[
+  {
+    "id": "d1-q-0016",
+    "domain": "d1",
+    "difficulty": 2,
+    "type": "single",
+    "scenario": {
+      "en": "ResearchHub runs 8 subagents with Promise.all. When the academic-database subagent times out, the entire report fails and the 7 successful branches are discarded.",
+      "vi": "ResearchHub chạy 8 subagent bằng Promise.all. Khi subagent cơ sở dữ liệu học thuật bị timeout, cả báo cáo thất bại và 7 nhánh thành công bị bỏ."
+    },
+    "stem": {
+      "en": "What is the best change?",
+      "vi": "Thay đổi nào tốt nhất?"
+    },
+    "options": [
+      {
+        "id": "A",
+        "text": {
+          "en": "Make each branch return a structured status (ok / empty / failed with context) instead of throwing, and synthesize with explicit coverage notes.",
+          "vi": "Cho mỗi nhánh trả trạng thái có cấu trúc (ok / empty / failed kèm ngữ cảnh) thay vì ném lỗi, và tổng hợp với ghi chú coverage tường minh."
+        }
+      },
+      {
+        "id": "B",
+        "text": {
+          "en": "Retry the entire pipeline until every branch succeeds.",
+          "vi": "Chạy lại toàn bộ pipeline đến khi mọi nhánh thành công."
+        }
+      },
+      {
+        "id": "C",
+        "text": {
+          "en": "Raise the timeout to 10 minutes.",
+          "vi": "Tăng timeout lên 10 phút."
+        }
+      },
+      {
+        "id": "D",
+        "text": {
+          "en": "Run the subagents sequentially so failures are easier to debug.",
+          "vi": "Chạy subagent tuần tự để dễ debug lỗi."
+        }
+      }
+    ],
+    "correct": [
+      "A"
+    ],
+    "explanation": {
+      "A": {
+        "en": "Isolating failures per branch keeps the good results and lets the coordinator decide what to do with the gap.",
+        "vi": "Cô lập lỗi theo nhánh giữ lại kết quả tốt và để coordinator quyết định xử lý phần thiếu."
+      },
+      "B": {
+        "en": "Wastes the completed work and may never succeed during an outage.",
+        "vi": "Lãng phí phần đã xong và có thể không bao giờ thành công khi upstream sập."
+      },
+      "C": {
+        "en": "Delays the failure without removing the all-or-nothing behaviour.",
+        "vi": "Chỉ trì hoãn lỗi, không bỏ được hành vi được ăn cả ngã về không."
+      },
+      "D": {
+        "en": "Multiplies latency and still fails on the first error.",
+        "vi": "Nhân độ trễ lên và vẫn thất bại ở lỗi đầu tiên."
+      }
+    },
+    "lessonRef": "d1-04-parallel-fanout",
+    "sources": [
+      "https://www.anthropic.com/engineering/multi-agent-research-system"
+    ],
+    "reviewedAt": "2026-12-06"
+  },
+  {
+    "id": "d1-q-0017",
+    "domain": "d1",
+    "difficulty": 3,
+    "type": "single",
+    "scenario": {
+      "en": "To avoid failures, a subagent catches all errors and returns an empty result. A report then states \"no studies exist on X\" on a day when the source API was down.",
+      "vi": "Để tránh lỗi, một subagent bắt mọi exception và trả kết quả rỗng. Sau đó một báo cáo khẳng định \"không có nghiên cứu nào về X\" vào đúng hôm API nguồn bị sập."
+    },
+    "stem": {
+      "en": "What is the core design flaw?",
+      "vi": "Lỗi thiết kế cốt lõi là gì?"
+    },
+    "options": [
+      {
+        "id": "A",
+        "text": {
+          "en": "The subagent should have retried more times.",
+          "vi": "Subagent lẽ ra phải thử lại nhiều lần hơn."
+        }
+      },
+      {
+        "id": "B",
+        "text": {
+          "en": "The synthesis prompt should forbid negative conclusions.",
+          "vi": "Prompt tổng hợp nên cấm mọi kết luận phủ định."
+        }
+      },
+      {
+        "id": "C",
+        "text": {
+          "en": "The report should be generated only when all sources are online.",
+          "vi": "Chỉ nên tạo báo cáo khi mọi nguồn đều hoạt động."
+        }
+      },
+      {
+        "id": "D",
+        "text": {
+          "en": "An access failure is reported the same way as a valid empty result, so synthesis can't tell them apart.",
+          "vi": "Lỗi truy cập được báo giống hệt kết quả rỗng hợp lệ, nên bước tổng hợp không phân biệt được."
+        }
+      }
+    ],
+    "correct": [
+      "D"
+    ],
+    "explanation": {
+      "A": {
+        "en": "Retries help with transient errors but don't fix the misreporting when they run out.",
+        "vi": "Thử lại giúp với lỗi tạm thời nhưng không sửa việc báo sai khi hết lượt thử."
+      },
+      "B": {
+        "en": "Valid \"no evidence found\" conclusions are useful; the problem is the false one.",
+        "vi": "Kết luận \"không tìm thấy bằng chứng\" hợp lệ vẫn có ích; vấn đề là kết luận sai."
+      },
+      "C": {
+        "en": "Couples availability to every source and still doesn't fix the misreporting.",
+        "vi": "Ràng buộc tính sẵn sàng vào mọi nguồn mà vẫn không sửa việc báo sai."
+      },
+      "D": {
+        "en": "\"Searched and found nothing\" and \"couldn't search\" mean different things and must be distinct states.",
+        "vi": "\"Đã tìm và không thấy\" và \"không tìm được\" có nghĩa khác nhau và phải là hai trạng thái riêng."
+      }
+    },
+    "lessonRef": "d1-04-parallel-fanout",
+    "sources": [
+      "https://docs.claude.com/en/docs/agents-and-tools/tool-use/implement-tool-use"
+    ],
+    "reviewedAt": "2026-12-06"
+  },
+  {
+    "id": "d1-q-0018",
+    "domain": "d1",
+    "difficulty": 2,
+    "type": "single",
+    "scenario": {
+      "en": "For large questions ResearchHub now spawns 20 subagents at once. It sees bursts of HTTP 429 errors and run time has tripled.",
+      "vi": "Với câu hỏi lớn, ResearchHub khởi chạy 20 subagent cùng lúc. Hệ thống gặp hàng loạt lỗi HTTP 429 và thời gian chạy tăng gấp ba."
+    },
+    "stem": {
+      "en": "What should the team do?",
+      "vi": "Team nên làm gì?"
+    },
+    "options": [
+      {
+        "id": "A",
+        "text": {
+          "en": "Keep unlimited parallelism and increase the retry count to 10.",
+          "vi": "Giữ song song không giới hạn và tăng số lần thử lại lên 10."
+        }
+      },
+      {
+        "id": "B",
+        "text": {
+          "en": "Run all 20 subagents sequentially.",
+          "vi": "Chạy tuần tự cả 20 subagent."
+        }
+      },
+      {
+        "id": "C",
+        "text": {
+          "en": "Bound concurrency (e.g. 4–6 in flight) and rely on exponential backoff for 429s.",
+          "vi": "Giới hạn đồng thời (vd 4–6 nhánh) và dựa vào backoff luỹ thừa cho lỗi 429."
+        }
+      },
+      {
+        "id": "D",
+        "text": {
+          "en": "Switch every subagent to a different model to spread load.",
+          "vi": "Đổi mỗi subagent sang một model khác để chia tải."
+        }
+      }
+    ],
+    "correct": [
+      "C"
+    ],
+    "explanation": {
+      "A": {
+        "en": "More retries on an overloaded limit amplify the storm.",
+        "vi": "Thử lại nhiều hơn khi đang quá tải chỉ khuếch đại cơn bão."
+      },
+      "B": {
+        "en": "Avoids 429s but gives up all the latency benefit.",
+        "vi": "Tránh được 429 nhưng mất hết lợi ích độ trễ."
+      },
+      "C": {
+        "en": "Bounded concurrency keeps you under the limit while keeping most of the parallel speed-up.",
+        "vi": "Giới hạn đồng thời giữ bạn dưới ngưỡng mà vẫn giữ phần lớn lợi ích song song."
+      },
+      "D": {
+        "en": "Changes quality and caching behaviour without addressing the burst.",
+        "vi": "Thay đổi chất lượng và cache mà không xử lý được đợt tăng đột biến."
+      }
+    },
+    "lessonRef": "d1-04-parallel-fanout",
+    "sources": [
+      "https://docs.claude.com/en/api/rate-limits"
+    ],
+    "reviewedAt": "2026-12-06"
+  },
+  {
+    "id": "d1-q-0019",
+    "domain": "d1",
+    "difficulty": 2,
+    "type": "single",
+    "scenario": {
+      "en": "A reader subagent fails halfway: it fetched 3 of 7 documents before the document service started returning 503.",
+      "vi": "Một subagent đọc tài liệu lỗi giữa chừng: đã tải 3/7 tài liệu thì dịch vụ tài liệu bắt đầu trả 503."
+    },
+    "stem": {
+      "en": "What should it return to the coordinator?",
+      "vi": "Nó nên trả gì cho coordinator?"
+    },
+    "options": [
+      {
+        "id": "A",
+        "text": {
+          "en": "A generic message: \"document service unavailable\".",
+          "vi": "Thông báo chung: \"dịch vụ tài liệu không khả dụng\"."
+        }
+      },
+      {
+        "id": "B",
+        "text": {
+          "en": "A structured failure: error type (upstream 503), documents attempted, findings from the 3 that succeeded, and that a retry is reasonable.",
+          "vi": "Lỗi có cấu trúc: loại lỗi (upstream 503), tài liệu đã thử, kết quả từ 3 tài liệu thành công, và việc thử lại là hợp lý."
+        }
+      },
+      {
+        "id": "C",
+        "text": {
+          "en": "Throw an exception that stops the whole research job.",
+          "vi": "Ném exception dừng toàn bộ tác vụ nghiên cứu."
+        }
+      },
+      {
+        "id": "D",
+        "text": {
+          "en": "The 3 findings marked as a complete success.",
+          "vi": "3 kết quả đó, đánh dấu là thành công hoàn toàn."
+        }
+      }
+    ],
+    "correct": [
+      "B"
+    ],
+    "explanation": {
+      "A": {
+        "en": "Loses the partial results and gives the coordinator nothing to act on.",
+        "vi": "Mất kết quả một phần và không cho coordinator thông tin gì để hành động."
+      },
+      "B": {
+        "en": "Context lets the coordinator retry just the missing documents or publish with an accurate limitation.",
+        "vi": "Ngữ cảnh giúp coordinator chỉ thử lại phần thiếu hoặc công bố với ghi chú giới hạn chính xác."
+      },
+      "C": {
+        "en": "One branch's failure shouldn't decide the fate of the whole job.",
+        "vi": "Lỗi của một nhánh không nên quyết định số phận cả tác vụ."
+      },
+      "D": {
+        "en": "Hides that 4 documents were never read.",
+        "vi": "Che giấu việc 4 tài liệu chưa từng được đọc."
+      }
+    },
+    "lessonRef": "d1-04-parallel-fanout",
+    "sources": [
+      "https://docs.claude.com/en/docs/agents-and-tools/tool-use/implement-tool-use"
+    ],
+    "reviewedAt": "2026-12-06"
+  },
+  {
+    "id": "d1-q-0020",
+    "domain": "d1",
+    "difficulty": 2,
+    "type": "single",
+    "scenario": {
+      "en": "After one retry, 2 of 8 optional subtopics still failed. The remaining 6 produced solid, sourced findings.",
+      "vi": "Sau một lần thử lại, 2/8 subtopic không bắt buộc vẫn lỗi. 6 subtopic còn lại cho kết quả tốt, có nguồn."
+    },
+    "stem": {
+      "en": "How should the report be delivered?",
+      "vi": "Báo cáo nên được giao như thế nào?"
+    },
+    "options": [
+      {
+        "id": "A",
+        "text": {
+          "en": "Publish it without mentioning the two missing subtopics.",
+          "vi": "Công bố mà không nhắc tới hai subtopic thiếu."
+        }
+      },
+      {
+        "id": "B",
+        "text": {
+          "en": "Publish it with a coverage-and-limitations section naming the missing subtopics and why they are missing.",
+          "vi": "Công bố kèm mục coverage & giới hạn nêu rõ subtopic thiếu và lý do."
+        }
+      },
+      {
+        "id": "C",
+        "text": {
+          "en": "Fail the whole report.",
+          "vi": "Huỷ cả báo cáo."
+        }
+      },
+      {
+        "id": "D",
+        "text": {
+          "en": "Fill the gaps from the model's own knowledge without sources.",
+          "vi": "Lấp chỗ trống bằng kiến thức của model mà không có nguồn."
+        }
+      }
+    ],
+    "correct": [
+      "B"
+    ],
+    "explanation": {
+      "A": {
+        "en": "Readers will assume the report is complete.",
+        "vi": "Người đọc sẽ tưởng báo cáo đầy đủ."
+      },
+      "B": {
+        "en": "The useful findings ship, and readers know exactly what wasn't covered.",
+        "vi": "Kết quả hữu ích được giao, và người đọc biết chính xác phần nào chưa được bao phủ."
+      },
+      "C": {
+        "en": "Discards valuable work when the missing parts are optional.",
+        "vi": "Bỏ phí công sức có giá trị trong khi phần thiếu không bắt buộc."
+      },
+      "D": {
+        "en": "Unsourced content breaks the report's provenance guarantees.",
+        "vi": "Nội dung không nguồn phá vỡ cam kết provenance của báo cáo."
+      }
+    },
+    "lessonRef": "d1-04-parallel-fanout",
+    "sources": [
+      "https://www.anthropic.com/engineering/multi-agent-research-system"
+    ],
+    "reviewedAt": "2026-12-06"
+  }
+]

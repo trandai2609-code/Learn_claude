@@ -1,0 +1,210 @@
+---
+id: d5-02-prompt-caching
+domain: d5
+title: "Prompt caching by design"
+summary: "Prompt caching is a prefix match: one different byte early on invalidates everything after it. Order the prompt by stability, place breakpoints at the right boundaries, remove silent cache breakers, and verify with usage — continuously."
+minutes: 20
+level: senior
+project: techmart-support
+sources:
+  - https://docs.claude.com/en/docs/build-with-claude/prompt-caching
+  - https://docs.claude.com/en/docs/about-claude/pricing
+  - https://docs.claude.com/en/docs/build-with-claude/context-windows
+reviewedAt: 2026-12-06
+---
+
+<Section id="tldr">
+
+<TLDR>
+
+- Caching is a **prefix match** in the order `tools` → `system` → `messages`. Changing one byte at position N invalidates everything from N onward.
+- Order by **stability**: never changes (tools, core system) → per session → per turn. Never put times, user IDs or feature flags in the system prompt.
+- At most **4 breakpoints**; the default TTL is 5 minutes, with `ttl: "1h"` available. Writes cost about 1.25× (5 minutes) or 2× (1 hour); reads are very cheap (about 0.1× the input price, lower still on some newer models such as Opus 5.5). A prefix below the model's minimum **silently isn't cached**.
+- Verify with `usage.cache_read_input_tokens` — with an **automated check**, because caching failures are silent: requests keep succeeding, only the bill grows.
+
+</TLDR>
+
+</Section>
+
+<Section id="problem">
+
+<ProjectCase>
+
+The TechMart agent has a 9,000-token system prompt (policies, procedures, examples) and 14 tools. Input costs are unusually high:
+
+1. The system prompt starts with `Current time: 2026-12-06T09:41:07Z` → **a different prefix on every request**.
+2. The tool list is built from each employee's permissions → tool order and count differ between users.
+3. A PR added `if (vipCustomer) system += VIP_RULES` in the middle of the system prompt → every flag combination is its own prefix.
+4. Nobody noticed caching was broken for 3 months — every request still returned normal results.
+
+</ProjectCase>
+
+</Section>
+
+<Section id="model">
+
+**Layout by stability:**
+
+<Flow
+  steps={[
+    { title: "tools", sub: "fixed, sorted by name" },
+    { title: "Core system", sub: "unchanging · breakpoint 1", accent: true },
+    { title: "Conversation history", sub: "growing · automatic breakpoint", accent: true },
+    { title: "Dynamic context", sub: "mid-conversation system message" },
+    { title: "Current turn", sub: "not cached" },
+  ]}
+  caption="Stable content first, changing content later"
+/>
+
+**Silent cache breakers:**
+
+| Pattern | Why it breaks caching | Fix |
+|---|---|---|
+| Times/UUIDs in the system prompt | A different prefix per request | Remove, or move to the end (mid-conversation system message) |
+| `JSON.stringify` with unstable key order | Different bytes for the same data | Deterministic serialization (sorted keys) |
+| Per-user tools | Tools sit at position 0 | One fixed tool set; enforce permissions in code |
+| Conditionals in the system prompt (`if flag`) | One prefix per combination | Move the dynamic part after the breakpoint |
+| Editing the system prompt mid-session | The whole history's cache is lost | Append a mid-conversation system message |
+| Switching models mid-session | Caches are per model | Keep one model per session |
+
+**Choose the TTL from the gap between requests sharing the prefix:** under 5 minutes → 5-minute TTL (each read refreshes it); 5–60 minutes → consider `1h`; over an hour → accept the miss or pre-warm on a schedule.
+
+</Section>
+
+<Section id="tradeoffs">
+
+| Decision | Choice | Trade-off |
+|---|---|---|
+| Breakpoints | 1 explicit at the end of system + automatic caching for the conversation | Robust to changes in messages; uses 2 of 4 slots |
+| 1-hour TTL | For users who reply slowly (5–60 minutes) | Twice the write cost; needs more reads to break even |
+| One tool set for everyone | Shared cache | Permissions must be enforced in tool code, not by hiding tools |
+| Dynamic content at the end | A stable prefix | The model reads dynamic instructions later — usually fine |
+| Compaction | A lean context | Every compaction resets the cache |
+
+</Section>
+
+<Section id="code">
+
+<CodeTabs labels={["TypeScript", "Cache check (test)"]}>
+
+```ts
+import Anthropic from "@anthropic-ai/sdk";
+
+const client = new Anthropic({ maxRetries: 3 });
+
+// 1) Tools: one fixed, deterministically ordered set for everyone (permissions are enforced inside each tool)
+const TOOLS = [...ALL_TOOLS].sort((a, b) => a.name.localeCompare(b.name));
+
+// 2) System: frozen core text, no timestamps, IDs or feature flags
+const SYSTEM: Anthropic.TextBlockParam[] = [
+  { type: "text", text: CORE_POLICY_AND_EXAMPLES, cache_control: { type: "ephemeral" } }, // explicit breakpoint
+];
+
+export async function respond(conv: Conversation, userText: string, dynamic: { now: string; vip: boolean }) {
+  conv.messages.push({ role: "user", content: userText });
+  // 3) Dynamic context goes AFTER the history, as a mid-conversation system message (append-only)
+  conv.messages.push({
+    role: "system",
+    content: `Current time: ${dynamic.now}.${dynamic.vip ? " Customer tier: VIP (apply VIP refund window)." : ""}`,
+  } as Anthropic.MessageParam);
+
+  const res = await client.messages.create({
+    model: "claude-opus-5-5",
+    max_tokens: 4096,
+    tools: TOOLS,
+    system: SYSTEM,
+    messages: conv.messages,
+    cache_control: { type: "ephemeral" }, // automatic breakpoint that moves forward with the conversation
+  });
+  conv.messages.push({ role: "assistant", content: res.content });
+
+  const u = res.usage;
+  const total = u.input_tokens + (u.cache_creation_input_tokens ?? 0) + (u.cache_read_input_tokens ?? 0);
+  metrics.histogram("prompt_tokens_total", total);
+  metrics.histogram("cache_read_ratio", total ? (u.cache_read_input_tokens ?? 0) / total : 0);
+  return res;
+}
+```
+
+```ts
+// test/cache.integration.test.ts — a standing check; caching regressions are silent otherwise
+import { describe, it, expect } from "vitest";
+import Anthropic from "@anthropic-ai/sdk";
+import { TOOLS, SYSTEM } from "../src/prompt";
+
+const client = new Anthropic();
+
+describe("prompt prefix is cacheable", () => {
+  it("second identical request reads the shared prefix from cache", async () => {
+    const req = {
+      model: "claude-opus-5-5" as const,
+      max_tokens: 16,
+      tools: TOOLS,
+      system: SYSTEM,
+      messages: [{ role: "user" as const, content: "ping" }],
+    };
+    await client.messages.create(req);
+    const second = await client.messages.create(req);
+    expect(second.usage.cache_read_input_tokens ?? 0).toBeGreaterThan(5000); // tools + core system
+  }, 60_000);
+
+  it("rendered prefix is byte-stable across users and flags", () => {
+    const a = JSON.stringify({ tools: TOOLS, system: SYSTEM });
+    const b = JSON.stringify({ tools: TOOLS, system: SYSTEM });
+    expect(a).toBe(b);
+    expect(a).not.toMatch(/\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/); // no timestamps in the prefix
+  });
+});
+```
+
+</CodeTabs>
+
+What a senior reviewer will ask:
+
+- **Fixed tools in a deterministic order**; permissions enforced in tool code, not by changing the tool list.
+- **Time and the VIP flag come after the history** as a mid-conversation system message.
+- **One explicit breakpoint + automatic caching** for the growing conversation.
+- **An integration test and a `cache_read_ratio` metric**, so caching failures are no longer silent.
+
+</Section>
+
+<Section id="failures">
+
+| Failure mode | Symptom | Detected by | Mitigation |
+|---|---|---|---|
+| Timestamp in the system prompt | `cache_read` always 0 | Usage, diffing two requests' prompts | Move it after the history |
+| Per-user tools | No cache sharing | Prefix hash per user | One fixed tool set |
+| Prefix below the minimum | No caching, no error | `cache_creation_input_tokens` = 0 | Consolidate stable content; check the model's minimum |
+| Breakpoint after unique content | Write premium every request, no reads | High writes, low reads | Breakpoint at the end of the shared part |
+| Regression after a code change | A slowly growing bill | Metrics + tests | A standing cache check |
+| TTL mismatched to traffic | Misses when users reply slowly | Read rate by gap | 1-hour TTL where it fits |
+
+</Section>
+
+<Section id="checklist">
+
+- [ ] Is the prompt ordered by stability, with no times/IDs/flags in the prefix?
+- [ ] Are tools fixed and deterministically serialized?
+- [ ] Are breakpoints at stability boundaries (at most 4)?
+- [ ] Is the TTL chosen from real request gaps?
+- [ ] Is there a standing test/metric for `cache_read_input_tokens`?
+
+</Section>
+
+<Section id="examTips">
+
+<Callout kind="warn" title="Common traps">
+
+- "Cache reads are always 0" → look for **something changing early in the prefix** (timestamps, dynamic tools), not a longer TTL.
+- Render order: **tools → system → messages**; changing tools invalidates everything.
+- Mid-session dynamic information → a **mid-conversation system message**, not an edited system prompt.
+
+</Callout>
+
+</Section>
+
+<Section id="quiz">
+
+<Quiz ids={["d5-q-0006", "d5-q-0007", "d5-q-0008", "d5-q-0009", "d5-q-0010"]} />
+
+</Section>

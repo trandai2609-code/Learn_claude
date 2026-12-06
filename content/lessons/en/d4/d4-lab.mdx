@@ -1,0 +1,92 @@
+---
+id: d4-lab
+domain: d4
+title: "Design Review: 3% wrong amounts"
+summary: "Accountants found that 3% of invoices processed by InvoiceExtract have wrong amounts. Review the extraction pipeline to find the causes in prompts, schemas, examples, retries, batches and review — then compare with the rubric."
+minutes: 25
+level: senior
+project: invoice-extract
+sources:
+  - https://docs.claude.com/en/docs/build-with-claude/structured-outputs
+  - https://docs.claude.com/en/docs/build-with-claude/batch-processing
+  - https://docs.claude.com/en/docs/build-with-claude/prompt-engineering/multishot-prompting
+reviewedAt: 2026-12-06
+---
+
+<Section id="brief">
+
+<ProjectCase>
+
+The quarterly reconciliation shows that **3% of invoices** processed by InvoiceExtract have wrong amounts. The error distribution:
+
+1. Concentrated in **foreign** invoices (USD, EUR) and **tax-exempt** invoices.
+2. A group of "right amount, wrong invoice" errors — only in the nightly flow.
+3. Invoices over 500 million VND were "double-checked" yet still wrong.
+4. Accountants admit they no longer read the anomaly flags.
+
+</ProjectCase>
+
+**Your task:** review the pipeline below, find the root causes, rank their severity and propose fixes. There are real defects and sound decisions.
+
+</Section>
+
+<Section id="artifact">
+
+**Pipeline:**
+
+| Step | Current design |
+|---|---|
+| Extraction | `claude-opus-5-5`, `output_config.format` with a JSON schema; system prompt with 10 examples, `cache_control` |
+| Examples | 10 Vietnamese invoices from Phat Dat Co., amounts formatted `1.234.567` |
+| Schema | `total: number`, `subtotal: number`, `tax_amount: number` (required), no `currency`; `total_source_quote: string` |
+| Prompt | "Extract carefully. Convert amounts to numbers." |
+| Validation | Code checks `subtotal + tax_amount ≈ total` and that `total_source_quote` is in the text |
+| Retry | Validation fails → resend the **identical** request, up to 5 times; save the first passing result |
+| Review | Invoices over 500M: an extra turn "Double-check the amounts above." in the same conversation |
+| Anomalies | Prompt "Flag anything unusual about this invoice" → 19% of invoices flagged |
+| Nightly flow | Batches API for the backlog; direct uploads use the regular API |
+
+**Batch result collector:**
+
+```python
+batch = client.messages.batches.create(
+    requests=[{"custom_id": f"req-{i}", "params": build_params(inv)} for i, inv in enumerate(invoices)]
+)
+# ... wait until ended ...
+results = list(client.messages.batches.results(batch.id))
+for inv, r in zip(invoices, results):
+    if r.result.type == "succeeded":
+        save(inv.id, parse(r.result.message))
+```
+
+</Section>
+
+<Section id="review">
+
+<DesignReview />
+
+</Section>
+
+<Section id="debrief">
+
+**Priority order:**
+
+| Priority | Issue | Why |
+|---|---|---|
+| 1 | Batch results matched by position | Amounts written to the wrong invoices — the worst data error, quick to fix |
+| 2 | Floats, no currency | The main cause of errors on foreign invoices |
+| 3 | Required, non-nullable tax | The main cause of errors on tax-exempt/VAT-inclusive invoices |
+| 4 | Homogeneous examples | Reinforce number-format errors; leak a vendor name |
+| 5 | Blind retries, 5 times | Turn errors into values that "make the sum work" but aren't in the document |
+| 6 | Same-context self-review | False confidence on the high-value group |
+| 7 | Vague anomaly flags | The alerting channel no longer works |
+
+**Patterns to take away from D4:**
+
+- Schemas must represent reality: money is an integer + currency; anything that can be absent is nullable.
+- Diverse examples, one point each; measure leakage.
+- Retries with feedback and a cap; don't retry information that isn't there.
+- Independent review; batches always matched by `custom_id`.
+- Call out what's right: JSON outputs, the cached prefix, batches in the right place, quote checks.
+
+</Section>

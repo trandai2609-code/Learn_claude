@@ -1,0 +1,215 @@
+---
+id: d4-06-independent-review
+domain: d4
+title: "Self-review vs review độc lập"
+summary: "Yêu cầu model tự kiểm tra trong cùng hội thoại ít bắt được lỗi của chính nó. Dùng một instance độc lập chỉ thấy tài liệu, kết quả và tiêu chí; chia review nhiều lượt cho tài liệu lớn; định tuyến theo độ tin cậy đã hiệu chỉnh."
+minutes: 18
+level: senior
+project: invoice-extract
+sources:
+  - https://docs.claude.com/en/docs/test-and-evaluate/strengthen-guardrails/reduce-hallucinations
+  - https://docs.claude.com/en/docs/build-with-claude/prompt-engineering/chain-prompts
+  - https://www.anthropic.com/engineering/building-effective-agents
+reviewedAt: 2026-12-06
+---
+
+<Section id="tldr">
+
+<TLDR>
+
+- **Self-review cùng ngữ cảnh** yếu: model vẫn giữ lập luận đã dẫn tới lỗi và có xu hướng xác nhận chính nó.
+- **Review độc lập**: một lời gọi mới, ngữ cảnh sạch, chỉ nhận **tài liệu gốc + kết quả + tiêu chí** — không nhận lập luận của bước trước.
+- Tài liệu lớn: **review nhiều lượt** — từng phần (cục bộ) rồi một lượt tổng hợp xuyên phần (nhất quán, tổng tiền); một lượt cho 80 trang làm loãng chú ý.
+- **Định tuyến theo độ tin cậy**: chỉ tin điểm tin cậy sau khi **hiệu chỉnh** trên dữ liệu có nhãn; vẫn lấy mẫu ngẫu nhiên phần tin cậy cao để kiểm tra.
+
+</TLDR>
+
+</Section>
+
+<Section id="problem">
+
+<ProjectCase>
+
+InvoiceExtract thêm bước "kiểm tra lại" cho hoá đơn trên 500 triệu VND:
+
+1. Bước kiểm tra là thêm một lượt "Hãy kiểm tra lại kết quả của bạn" trong **cùng hội thoại** → 96% trả "đã đúng"; lỗi thật chỉ bắt được 1/5.
+2. Hợp đồng khung 80 trang được review trong **một lượt** → bỏ sót điều khoản giảm giá ở trang 63.
+3. Team cho model tự chấm điểm tin cậy 0–1 và tự động duyệt khi trên 0,9 → sai sót trong nhóm "0,95" không hề thấp hơn nhóm "0,8".
+
+</ProjectCase>
+
+</Section>
+
+<Section id="model">
+
+<Flow
+  steps={[
+    { title: "Trích xuất", sub: "instance A" },
+    { title: "Validate code", sub: "quy tắc cứng" },
+    { title: "Review độc lập", sub: "instance B: tài liệu + kết quả + tiêu chí", accent: true },
+    { title: "Định tuyến", sub: "ngưỡng đã hiệu chỉnh", accent: true },
+    { title: "Tự động · người duyệt", sub: "+ lấy mẫu kiểm tra" },
+  ]}
+  caption="Người review không thấy lập luận của người viết — đó là điểm mấu chốt"
+/>
+
+**So sánh cách kiểm tra:**
+
+| Cách | Bắt lỗi | Chi phí | Ghi chú |
+|---|---|---|---|
+| Self-review cùng hội thoại | Thấp | Thấp | Thiên kiến xác nhận |
+| Instance độc lập, cùng model | Trung bình – cao | 1 lời gọi | Không thấy lập luận trước |
+| Instance độc lập, model khác | Cao hơn ở một số lỗi | 1 lời gọi | Lỗi ít tương quan hơn |
+| Nhiều lượt theo phần + tổng hợp | Cao với tài liệu dài | Nhiều lời gọi | Chú ý tập trung từng phần |
+| Kiểm tra bằng code | Tuyệt đối với quy tắc cứng | Rất thấp | Luôn chạy trước |
+
+**Thiết kế reviewer:** yêu cầu **phán quyết theo từng trường** kèm trích dẫn, không phải một câu "đúng/sai" chung; cho phép "không xác định được" thay vì ép chọn.
+
+</Section>
+
+<Section id="tradeoffs">
+
+| Quyết định | Lựa chọn | Đánh đổi |
+|---|---|---|
+| Phạm vi review | Chỉ hoá đơn giá trị cao/rủi ro cao | Tiết kiệm; lỗi ở nhóm thấp chỉ bắt qua lấy mẫu |
+| Reviewer | Instance độc lập, có thể model khác | Thêm chi phí; giảm lỗi tương quan |
+| Tài liệu dài | Review theo phần + lượt tổng hợp | Nhiều lời gọi hơn; bắt lỗi xa nhau tốt hơn |
+| Độ tin cậy | Hiệu chỉnh theo dữ liệu có nhãn | Cần dữ liệu nhãn; điểm tự báo cáo không hiệu chỉnh là vô nghĩa |
+| Lấy mẫu QA | 2–5% phần tự động, phân tầng theo loại | Tốn người; phát hiện trôi chất lượng |
+
+</Section>
+
+<Section id="code">
+
+<CodeTabs labels={["TypeScript", "Python (hiệu chỉnh)"]}>
+
+```ts
+import Anthropic from "@anthropic-ai/sdk";
+import { z } from "zod";
+import { zodOutputFormat } from "@anthropic-ai/sdk/helpers/zod";
+
+const client = new Anthropic({ maxRetries: 3 });
+
+const Verdict = z.object({
+  fields: z.array(z.object({
+    field: z.string(),
+    verdict: z.enum(["CORRECT", "INCORRECT", "CANNOT_DETERMINE"]),
+    evidence: z.string(), // quote from the source document
+    corrected_value: z.string().nullable(),
+  })),
+});
+
+// Independent reviewer: fresh call, sees only source + extraction + criteria — never the extractor's reasoning
+export async function independentReview(source: string, extraction: Invoice, fields: string[]) {
+  const res = await client.messages.parse({
+    model: "claude-opus-5-5",
+    max_tokens: 8192,
+    system:
+      "You verify invoice extractions made by another system. Assume nothing is correct until you find it in the source. " +
+      "For each listed field, quote the source text that supports or contradicts the value. " +
+      "Use CANNOT_DETERMINE when the source does not settle it; do not guess.",
+    output_config: { format: zodOutputFormat(Verdict) },
+    messages: [{
+      role: "user",
+      content: `<source>\n${source}\n</source>\n<extraction>${JSON.stringify(extraction)}</extraction>\n<fields>${fields.join(", ")}</fields>`,
+    }],
+  });
+  if (res.stop_reason !== "end_turn" || !res.parsed_output) throw new Error(`review failed: ${res.stop_reason}`);
+  return res.parsed_output;
+}
+
+// Long documents: local passes per section, then one cross-section pass on the extracted facts only
+export async function reviewLongContract(sections: string[], facts: ContractFacts) {
+  const local = await Promise.all(sections.map((s, i) => reviewSection(s, facts, i))); // bounded concurrency in prod
+  const crossCheck = await reviewConsistency(facts, local.flatMap((l) => l.findings)); // totals, conflicting clauses
+  return { local, crossCheck };
+}
+
+export function route(verdict: z.infer<typeof Verdict>, calibratedConfidence: number, thresholds: { auto: number }) {
+  if (verdict.fields.some((f) => f.verdict === "INCORRECT")) return "HUMAN_FIX";
+  if (verdict.fields.some((f) => f.verdict === "CANNOT_DETERMINE")) return "HUMAN_CHECK";
+  if (calibratedConfidence < thresholds.auto) return "HUMAN_CHECK";
+  return Math.random() < 0.03 ? "AUTO_WITH_QA_SAMPLE" : "AUTO"; // keep sampling the confident bucket
+}
+```
+
+```python
+"""Calibrate an auto-approve threshold from labeled history instead of trusting raw self-reported confidence."""
+from dataclasses import dataclass
+
+
+@dataclass
+class Row:
+    score: float      # raw confidence signal (e.g. reviewer agreement + validation margin)
+    correct: bool     # ground truth from human review
+
+
+def accuracy_by_bucket(rows: list[Row], edges=(0.5, 0.7, 0.8, 0.9, 0.95, 1.01)) -> list[tuple[str, int, float]]:
+    out, lo = [], 0.0
+    for hi in edges:
+        bucket = [r for r in rows if lo <= r.score < hi]
+        if bucket:
+            out.append((f"[{lo:.2f},{hi:.2f})", len(bucket), sum(r.correct for r in bucket) / len(bucket)))
+        lo = hi
+    return out
+
+
+def auto_threshold(rows: list[Row], target_accuracy: float = 0.995, min_n: int = 200) -> float | None:
+    """Lowest score above which observed accuracy meets the target with enough samples; None if never."""
+    for t in sorted({round(r.score, 2) for r in rows}):
+        above = [r for r in rows if r.score >= t]
+        if len(above) >= min_n and sum(r.correct for r in above) / len(above) >= target_accuracy:
+            return t
+    return None  # no safe threshold: keep everything in human review
+```
+
+</CodeTabs>
+
+Điểm reviewer senior sẽ hỏi:
+
+- **Reviewer không nhận lập luận của extractor**, chỉ nhận tài liệu + kết quả + danh sách trường.
+- **Phán quyết theo trường có trích dẫn**, có lựa chọn `CANNOT_DETERMINE`.
+- **Ngưỡng tự động được hiệu chỉnh** từ dữ liệu có nhãn; nếu không đạt mục tiêu thì không tự động.
+- **Vẫn lấy mẫu QA** trong nhóm tự động để phát hiện trôi chất lượng.
+
+</Section>
+
+<Section id="failures">
+
+| Failure mode | Triệu chứng | Phát hiện bằng | Khắc phục |
+|---|---|---|---|
+| Self-review cùng ngữ cảnh | "Đã đúng" gần như luôn luôn | So với review của người | Instance độc lập |
+| Reviewer thấy lập luận của extractor | Lặp lại cùng lỗi | Phân tích lỗi trùng | Chỉ truyền tài liệu + kết quả + tiêu chí |
+| Một lượt cho tài liệu dài | Sót chi tiết ở giữa/cuối | Lỗi theo vị trí trang | Review theo phần + lượt tổng hợp |
+| Tin điểm tự báo cáo | Nhóm "0,95" vẫn sai nhiều | Độ chính xác theo nhóm điểm | Hiệu chỉnh trên dữ liệu có nhãn |
+| Không lấy mẫu phần tự động | Chất lượng trôi không ai thấy | Không có | Lấy mẫu QA phân tầng |
+
+</Section>
+
+<Section id="checklist">
+
+- [ ] Review là lời gọi độc lập, không thấy lập luận của bước trước?
+- [ ] Phán quyết theo từng trường, có trích dẫn và "không xác định được"?
+- [ ] Tài liệu dài được review theo phần + lượt tổng hợp?
+- [ ] Ngưỡng tự động được hiệu chỉnh trên dữ liệu có nhãn?
+- [ ] Có lấy mẫu QA trong nhóm được duyệt tự động?
+
+</Section>
+
+<Section id="examTips">
+
+<Callout kind="warn" title="Bẫy hay gặp">
+
+- "Model tự kiểm tra trong cùng hội thoại" thường là đáp án **yếu**; tìm **instance/phiên độc lập**.
+- "Tài liệu rất dài bị sót chi tiết" → **chia lượt theo phần + lượt tổng hợp**, không phải "dặn đọc kỹ hơn".
+- Điểm tin cậy model tự báo cáo **chưa hiệu chỉnh** không phải căn cứ để tự động duyệt.
+
+</Callout>
+
+</Section>
+
+<Section id="quiz">
+
+<Quiz ids={["d4-q-0026", "d4-q-0027", "d4-q-0028", "d4-q-0029", "d4-q-0030"]} />
+
+</Section>

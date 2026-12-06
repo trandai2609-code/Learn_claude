@@ -1,0 +1,240 @@
+---
+id: d4-04-validate-retry
+domain: d4
+title: "Validate, retry with feedback"
+summary: "When output breaks business rules, send the model the specific errors together with its previous output — not a blind \"try again\". Cap attempts, distinguish fixable errors from information that doesn't exist, and route to a human when attempts run out."
+minutes: 18
+level: senior
+project: invoice-extract
+sources:
+  - https://docs.claude.com/en/docs/build-with-claude/structured-outputs
+  - https://docs.claude.com/en/docs/test-and-evaluate/strengthen-guardrails/reduce-hallucinations
+  - https://docs.claude.com/en/api/errors
+reviewedAt: 2026-12-06
+---
+
+<Section id="tldr">
+
+<TLDR>
+
+- Retry **with feedback**: send back the previous output + a **list of specific errors** ("lines 12,400,000 + tax 1,240,000 ≠ total 13,840,000") + the source document. A blind retry just produces a different random result.
+- Retry only **fixable** errors: misreads, missed lines, wrong signs. If the information **isn't in the document**, retrying pressures the model to invent it → return `null`/route to a human.
+- **Cap at 1–2 attempts**; when they run out → a human review queue with the errors and attempts.
+- Track the **repair success rate per error type** — stop retrying types that never get fixed, and fix the prompt/schema instead.
+- Retrying API errors (429, 529, timeouts) is a different job: the SDK retries those with backoff.
+
+</TLDR>
+
+</Section>
+
+<Section id="problem">
+
+<ProjectCase>
+
+InvoiceExtract has a validation step (D4-03), but error handling looks like this:
+
+1. Validation error → call again with **the same prompt** up to 5 times → 30% are still wrong, and this group costs 2.4x more.
+2. An invoice missing page 2 (no total line) → retried 5 times; on the last try the model "finds" a total **that isn't in the document** and it passes validation.
+3. When attempts run out, the invoice is **silently dropped** — accountants discover the gap at month-end reconciliation.
+
+</ProjectCase>
+
+</Section>
+
+<Section id="model">
+
+<Flow
+  steps={[
+    { title: "Extract", sub: "structured output" },
+    { title: "Validate", sub: "business rules", accent: true },
+    { title: "Classify errors", sub: "fixable? missing data?" },
+    { title: "Retry with feedback", sub: "at most 2 times", accent: true },
+    { title: "Outcome", sub: "ok · human review" },
+  ]}
+  caption="Every error has a defined path; there is no 'silently drop' branch"
+/>
+
+**Classifying errors:**
+
+| Type | Example | Retry? |
+|---|---|---|
+| Misread/missed | Lines don't add up because one line was skipped | Yes, with the concrete arithmetic |
+| Convention error | A credit note with a positive amount | Yes, restate the rule |
+| Information missing from the document | No page containing the total | **No** — return null, route to a human |
+| Not an invoice | A quote, a contract | No — reclassify |
+| Transient API errors | 429, 529, timeouts | SDK retries (backoff), not this loop |
+
+**Good feedback** says which field failed, its current value, which check failed and what to do ("recount the lines on page 1"). Feedback does **not** contain a guessed answer — if you knew the answer, code would fix it.
+
+</Section>
+
+<Section id="tradeoffs">
+
+| Option | Pros | Cons |
+|---|---|---|
+| No retry, straight to humans | Simple, no invention | Human time on errors the model could fix |
+| Blind retry | Easy to write | Random results, wasted money |
+| Retry with feedback, 1–2 times | Fixes most misreads | Extra latency and cost on failures |
+| Many retries | More validation passes | **Higher risk of inventing values to pass** |
+| Retry with a stronger model | Higher repair rate | Higher cost per attempt |
+| Fix in code (when deterministic) | Exact, cheap | Only for errors with a clear rule (e.g. flipping a credit-note sign) |
+
+</Section>
+
+<Section id="code">
+
+<CodeTabs labels={["TypeScript", "Python"]}>
+
+```ts
+import Anthropic from "@anthropic-ai/sdk";
+import { zodOutputFormat } from "@anthropic-ai/sdk/helpers/zod";
+import { Invoice } from "./schema";
+
+const client = new Anthropic({ maxRetries: 3 }); // API-level retries (429/529/network) are the SDK's job
+const MAX_FIX_ATTEMPTS = 2;
+
+type Issue = { field: string; check: string; detail: string; fixable: boolean };
+
+export async function extractWithRepair(docId: string, text: string) {
+  const messages: Anthropic.MessageParam[] = [
+    { role: "user", content: `Extract this invoice. Use null for anything not present.\n<invoice>\n${text}\n</invoice>` },
+  ];
+  const attempts: { output: unknown; issues: Issue[] }[] = [];
+
+  for (let attempt = 0; attempt <= MAX_FIX_ATTEMPTS; attempt++) {
+    const res = await client.messages.parse({
+      model: "claude-opus-5-5",
+      max_tokens: 16000,
+      output_config: { format: zodOutputFormat(Invoice) },
+      messages,
+    });
+    if (res.stop_reason !== "end_turn" || !res.parsed_output) {
+      return toHumanQueue(docId, { reason: `stop_reason=${res.stop_reason}`, attempts });
+    }
+    const issues = validate(res.parsed_output, text);
+    attempts.push({ output: res.parsed_output, issues });
+    metrics.increment("extract_attempt", { attempt: String(attempt), ok: String(issues.length === 0) });
+
+    if (issues.length === 0) return save(docId, res.parsed_output, { attempts: attempt + 1 }); // idempotent upsert by docId
+    if (issues.some((i) => !i.fixable)) {
+      return toHumanQueue(docId, { reason: "information not present in document", attempts });
+    }
+
+    // Feedback: the previous answer + concrete failed checks. No guessed answers.
+    messages.push({ role: "assistant", content: JSON.stringify(res.parsed_output) });
+    messages.push({
+      role: "user",
+      content:
+        "Your extraction failed these checks against the document:\n" +
+        issues.map((i) => `- ${i.field}: ${i.check} — ${i.detail}`).join("\n") +
+        "\nRe-read the invoice and correct only what the document supports. " +
+        "If a value is genuinely not in the document, use null rather than estimating it.",
+    });
+  }
+  return toHumanQueue(docId, { reason: "validation still failing after repair attempts", attempts });
+}
+
+function validate(inv: Invoice, source: string): Issue[] {
+  const issues: Issue[] = [];
+  const lines = inv.line_items.reduce((s, l) => s + l.amount_minor, 0);
+  const tax = inv.tax_minor ?? 0;
+  if (!/total|tổng cộng|amount due/i.test(source)) {
+    issues.push({ field: "total_minor", check: "total present", detail: "no total label found in the document", fixable: false });
+  } else if (Math.abs(lines + tax - inv.total_minor) > 1000) {
+    issues.push({
+      field: "line_items/total_minor", check: "lines + tax = total", fixable: true,
+      detail: `${inv.line_items.length} lines sum to ${lines}, tax ${tax}, but total is ${inv.total_minor}`,
+    });
+  }
+  if (inv.is_credit_note !== inv.total_minor < 0) {
+    issues.push({ field: "total_minor", check: "credit note sign", detail: "credit notes must have a negative total", fixable: true });
+  }
+  return issues;
+}
+```
+
+```python
+"""Retry effectiveness report: which issue types does repair actually fix?"""
+from collections import Counter
+from dataclasses import dataclass
+
+
+@dataclass
+class AttemptLog:
+    doc_id: str
+    attempt: int
+    issue_checks: list[str]   # e.g. ["lines + tax = total"]
+    passed: bool
+
+
+def repair_effectiveness(logs: list[AttemptLog]) -> dict[str, float]:
+    """Share of first-attempt failures per check that were fixed by a later attempt."""
+    by_doc: dict[str, list[AttemptLog]] = {}
+    for log in logs:
+        by_doc.setdefault(log.doc_id, []).append(log)
+    failed, fixed = Counter(), Counter()
+    for attempts in by_doc.values():
+        attempts.sort(key=lambda a: a.attempt)
+        first = attempts[0]
+        if first.passed:
+            continue
+        eventually_ok = any(a.passed for a in attempts[1:])
+        for check in first.issue_checks:
+            failed[check] += 1
+            fixed[check] += eventually_ok
+    return {c: round(fixed[c] / failed[c], 3) for c in failed}
+
+# If a check's repair rate stays under ~20%, stop retrying it: route straight to humans and fix the prompt/schema.
+```
+
+</CodeTabs>
+
+What a senior reviewer will ask:
+
+- **Specific feedback** (line count, totals, tax) and the "null if absent" instruction — less pressure to invent values to pass.
+- **Unfixable errors aren't retried** (no total in the document).
+- **No silent-drop branch**: every failure goes to the human queue with its attempts.
+- **API retries are separate** (SDK `maxRetries`), not mixed with quality retries.
+
+</Section>
+
+<Section id="failures">
+
+| Failure mode | Symptom | Detected by | Mitigation |
+|---|---|---|---|
+| Blind retries | Random results, wasted money | Low repair success rate | Specific feedback |
+| Retrying until it passes | Invented values pass validation | Source comparison on multi-attempt cases | Cap attempts, allow null |
+| Retrying unfixable errors | Waste, invention | Error classification | `fixable: false` → human |
+| Silent drop when attempts run out | Missing documents at reconciliation | Count reconciliation | Mandatory human queue |
+| Mixing API and quality retries | Retries on retries, exploding cost | Logs | SDK handles API; the repair loop handles quality |
+| Not measuring effectiveness | Useless retries persist | Per-error-type report | Stop retrying low-yield types |
+
+</Section>
+
+<Section id="checklist">
+
+- [ ] Does feedback include the specific errors, the previous output and the source document?
+- [ ] Are fixable errors distinguished from information that doesn't exist?
+- [ ] At most 1–2 repair attempts, then human review?
+- [ ] Are results saved idempotently by document ID?
+- [ ] Is the repair success rate measured per error type?
+
+</Section>
+
+<Section id="examTips">
+
+<Callout kind="warn" title="Common traps">
+
+- "Retry after a validation failure" → the right answer sends **specific errors as feedback**, not an identical re-call.
+- "The information isn't in the document" → retrying does **not** help; return null/route to a human.
+- Raising the retry count to raise the pass rate is a red flag — it may be encouraging invention.
+
+</Callout>
+
+</Section>
+
+<Section id="quiz">
+
+<Quiz ids={["d4-q-0016", "d4-q-0017", "d4-q-0018", "d4-q-0019", "d4-q-0020"]} />
+
+</Section>
