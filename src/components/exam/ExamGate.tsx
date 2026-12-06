@@ -10,12 +10,14 @@ import { useCompletion } from "@/components/learn/ProgressWidgets";
 export function ExamGate({
   certId,
   certCode,
+  learnHref,
   publishedIds,
   threshold,
   children,
 }: {
   certId: string;
   certCode: string;
+  learnHref: string;
   publishedIds: string[];
   threshold: number;
   children: React.ReactNode;
@@ -39,8 +41,8 @@ export function ExamGate({
         <div className="h-full rounded-full bg-accent transition-all" style={{ width: `${pct}%` }} />
       </div>
       <div className="mt-5 flex flex-wrap gap-3">
-        <Link href={`/cert/${certId}`} className="rounded-lg bg-accent px-4 py-2 font-semibold text-accent-fg">
-          {t("goLearn", { code: certCode })}
+        <Link href={learnHref} className="rounded-lg bg-accent px-4 py-2 font-semibold text-accent-fg">
+          {learnHref === "/learn" ? t("goLearnMain") : t("goLearn", { code: certCode })}
         </Link>
         {!confirming ? (
           <button onClick={() => setConfirming(true)} className="rounded-lg border border-border px-4 py-2 text-sm font-medium hover:bg-surface-2">

@@ -1,7 +1,7 @@
 # 05 — Thiết kế v2: học & thi theo từng chứng chỉ
 
-> Phiên bản: v2.0 (2026-12-06) · Trạng thái: **Đang triển khai**
-> Tài liệu này **thay thế** các phần về "một kỳ thi duy nhất" trong 01–04. Khi có mâu thuẫn, file này đúng.
+> Phiên bản: v2.1 (2026-12-06) · Trạng thái: **Đã triển khai**
+> v2 là **một tính năng riêng** ("Chứng chỉ"), nằm cạnh app v1. Menu **Học / Thi thử** giữ nguyên lộ trình chính của v1 (CCAR-F, D1–D5) như mô tả trong 01–04; menu **Chứng chỉ** là phần mô tả trong file này. Khi có mâu thuẫn về tính năng Chứng chỉ, file này đúng.
 
 ---
 
@@ -93,19 +93,28 @@ Tiến độ bài học vẫn lưu theo id bài → học một bài dùng chung
 
 ## 4. Màn hình & điều hướng
 
+Hai tính năng tách biệt, dùng chung bài học và tiến độ bài học:
+
+| Tính năng | Menu | Nội dung |
+|---|---|---|
+| **Lộ trình chính** (app v1) | Học · Thi thử | 30 bài + 5 lab D1–D5 và đề thi thử theo blueprint CCAR-F (`MAIN_CERT_ID = "ccar-f"`) |
+| **Chứng chỉ** (v2) | Chứng chỉ | 4 lộ trình + 4 đề thi thử: CCDV-F, CCDV-P, CCAR-F, CCAR-P |
+
 ```
-/                      Trang chủ: chọn chứng chỉ (4 thẻ) + "Tiếp tục học"
-/learn                 Chọn chứng chỉ để học (cùng danh sách thẻ)
+/                      Trang chủ v1 (hero, các bước, 5 domain) + thẻ giới thiệu tính năng Chứng chỉ
+/learn                 Lộ trình chính D1–D5 (như v1)
+/exam                  Thi thử lộ trình chính (như v1; khóa mềm 80% bài D1–D5)
+/cert                  Tính năng Chứng chỉ: chọn 1 trong 4 chứng chỉ
 /cert/{id}             Lộ trình của chứng chỉ: thông tin đề, domain + trọng số, danh sách bài, nút Thi thử
 /cert/{id}/exam        Luyện tập theo domain + thi thử 60 câu của chứng chỉ (khóa mềm 80%)
-/exam                  Chọn chứng chỉ để thi
-/learn/{group}/{id}    Bài học (dùng chung); breadcrumb + bài trước/sau theo chứng chỉ đang học
-/progress              Tiến độ theo từng chứng chỉ (tab chọn chứng chỉ)
+/learn/{group}/{id}    Bài học (dùng chung); breadcrumb + bài trước/sau theo lộ trình đang theo
+/progress              Tiến độ: tab "Lộ trình chính" + một tab cho mỗi chứng chỉ
 /glossary              Thuật ngữ (lọc theo nhóm nội dung)
 ```
 
-- **Nút về Trang chủ**: header có mục "Trang chủ"; thanh điều hướng dưới (mobile) có 5 mục: Trang chủ · Học · Thi thử · Tiến độ · Thuật ngữ.
-- **Chứng chỉ đang học** (`activeCert`) được ghi khi mở `/cert/{id}`; mục "Học" / "Thi thử" trên thanh điều hướng đưa thẳng tới chứng chỉ đó.
+- **Menu** (header và thanh dưới trên mobile, 6 mục): Trang chủ · Học · Thi thử · **Chứng chỉ** · Tiến độ · Thuật ngữ.
+- **Lộ trình đang theo** (`activeCert`): `null` khi mở `/learn` hoặc `/exam` (lộ trình chính); id chứng chỉ khi mở `/cert/{id}`. Bài học dùng giá trị này để chọn breadcrumb và bài trước/sau; mục "Chứng chỉ" trên menu đưa thẳng tới chứng chỉ đang theo.
+- **Đề thi:** `/exam` và `/cert/ccar-f/exam` cùng blueprint CCAR-F nên dùng chung lịch sử thi và trạng thái mở khóa (`certId = "ccar-f"`).
 
 ---
 

@@ -5,38 +5,46 @@ import { Link } from "@/i18n/navigation";
 import { useHydrated, useProgress } from "@/store/progress";
 
 export type CertPath = {
+  /** "main" for the original path (/learn, /exam), else a certification id. */
   id: string;
   code: string;
+  href: string;
+  examHref: string;
   domainLabel: string;
   domainTitle: string;
   domainId: string;
   lessons: { id: string; domain: string; title: string }[];
 };
 
-/** The certification context for a shared lesson: the one being followed if it contains the lesson, else the first. */
+/**
+ * The track a lesson is shown in: the certification being followed if it contains the lesson; otherwise the
+ * main path if the lesson is part of it; otherwise the first certification containing it.
+ */
 function usePath(paths: CertPath[]) {
   const hydrated = useHydrated();
   const active = useProgress((s) => s.activeCert);
-  return (hydrated && paths.find((p) => p.id === active)) || paths[0];
+  const main = paths.find((p) => p.id === "main");
+  return (hydrated && active && paths.find((p) => p.id === active)) || main || paths.find((p) => p.id !== "main");
 }
 
 export function LessonBreadcrumb({ paths }: { paths: CertPath[] }) {
   const t = useTranslations("lesson");
   const p = usePath(paths);
   if (!p) return null;
+  const certPaths = paths.filter((x) => x.id !== "main");
   return (
     <nav className="mb-3 flex flex-wrap items-center gap-x-2 text-sm text-muted">
-      <Link href={`/cert/${p.id}`} className="hover:text-fg">
-        {p.code} · {t("back")}
+      <Link href={p.href} className="hover:text-fg">
+        {p.id === "main" ? p.code : `${p.code} · ${t("back")}`}
       </Link>
       <span aria-hidden>/</span>
-      <Link href={`/cert/${p.id}#${p.domainId}`} className="hover:text-fg">
+      <Link href={`${p.href}#${p.domainId}`} className="hover:text-fg">
         {p.domainLabel} · {p.domainTitle}
       </Link>
-      {paths.length > 1 && (
+      {p.id !== "main" && certPaths.length > 1 && (
         <span className="w-full text-xs">
           {t("inCerts")}:{" "}
-          {paths.map((x, i) => (
+          {certPaths.map((x, i) => (
             <span key={x.id}>
               {i > 0 && ", "}
               <Link href={`/cert/${x.id}`} className={x.id === p.id ? "font-semibold text-fg" : "hover:text-fg"}>
@@ -73,9 +81,9 @@ export function LessonPager({ paths, lessonId }: { paths: CertPath[]; lessonId: 
           <div className="mt-1 font-medium">{next.title}</div>
         </Link>
       ) : (
-        <Link href={`/cert/${p.id}/exam`} className="rounded-xl border border-border p-4 text-right hover:bg-surface-2">
-          <div className="text-xs text-muted">→</div>
-          <div className="mt-1 font-medium">{p.code}</div>
+        <Link href={p.examHref} className="rounded-xl border border-border p-4 text-right hover:bg-surface-2">
+          <div className="text-xs text-muted">{t("next")} →</div>
+          <div className="mt-1 font-medium">{t("toExam")}</div>
         </Link>
       )}
     </div>

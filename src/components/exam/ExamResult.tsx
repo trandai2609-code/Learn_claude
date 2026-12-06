@@ -97,7 +97,7 @@ export function ExamResult({ data, byId, attempt, onStart }: Props) {
                   {weak && (
                     <div className="mt-2 flex items-center gap-2 text-sm">
                       <span className="rounded-full bg-warn-soft px-2 py-0.5 text-xs font-semibold text-warn">{t("weak")}</span>
-                      <Link href={`/cert/${data.certId}#${d.id}`} className="text-accent underline-offset-2 hover:underline">
+                      <Link href={`${data.learnHref}#${d.id}`} className="text-accent underline-offset-2 hover:underline">
                         {t("reviewDomain")} →
                       </Link>
                     </div>

@@ -10,31 +10,33 @@
     "language": "Ngôn ngữ",
     "theme": "Đổi giao diện sáng/tối",
     "progress": "Tiến độ",
-    "glossary": "Thuật ngữ"
+    "glossary": "Thuật ngữ",
+    "certs": "Chứng chỉ"
   },
   "home": {
-    "eyebrow": "Chứng chỉ Claude cho developer & architect",
-    "title": "Chọn chứng chỉ. Học dễ hiểu. Thi khi đã sẵn sàng.",
-    "subtitle": "Lộ trình học và thi thử cho 4 chứng chỉ Claude, bám tài liệu chính thức. Mỗi bài giải thích bằng lời đơn giản, có ví dụ từ dự án thật và code chạy được. Song ngữ Việt – Anh.",
+    "eyebrow": "Claude Certified Architect – Foundations",
+    "title": "Học như một senior. Thi khi đã sẵn sàng.",
+    "subtitle": "30 bài single page xoay quanh 4 hệ thống production: quyết định thiết kế, trade-off, failure mode và code chạy được. Song ngữ Việt – Anh.",
     "start": "Bắt đầu học",
     "continue": "Tiếp tục: {title}",
     "pathTitle": "Lộ trình: học trước, thi sau",
     "step1": "Học bài single page",
-    "step1Body": "Mỗi bài 15–25 phút: giải thích đơn giản, ví dụ dự án thật, code, lỗi hay gặp, mẹo thi.",
+    "step1Body": "Mỗi bài 15–25 phút, 9 phần cố định từ bài toán production đến checklist review.",
     "step2": "Quiz & Design Review Lab",
     "step2Body": "Câu hỏi tình huống ngay cuối bài; lab tìm lỗi thiết kế cuối mỗi domain.",
     "step3": "Thi thử",
-    "step3Body": "Mở khi bạn hoàn thành 80% lộ trình của chứng chỉ. 60 câu, thang 100–1000, đạt từ 720.",
+    "step3Body": "Mở khi bạn hoàn thành 80% bài học. 60 câu, thang 100–1000, đậu 720.",
     "domainsTitle": "5 domain của kỳ thi",
     "progress": "Đã học {done}/{total} bài",
     "installTitle": "Dùng trên điện thoại",
     "installBody": "Trên iPhone: mở bằng Safari → Chia sẻ → “Thêm vào MH chính”. Trên Android: Chrome → menu ⋮ → “Cài đặt ứng dụng”.",
-    "pickTitle": "Chọn chứng chỉ",
-    "pickHint": "Mỗi chứng chỉ có lộ trình và đề thi thử riêng. Bài học dùng chung được tính tiến độ cho mọi chứng chỉ.",
-    "officialNote": "Ôn tập không chính thức. Trọng số domain theo exam guide có hiệu lực từ 7/12/2026 (tổng hợp từ nguồn công khai)."
+    "certsEyebrow": "Tính năng mới · tách riêng",
+    "certsTitle": "Lộ trình theo từng chứng chỉ",
+    "certsBody": "4 chứng chỉ Claude cho developer và architect (Foundations, Professional), mỗi chứng chỉ có lộ trình học và đề thi thử 60 câu riêng. Tiến độ bài học dùng chung với lộ trình chính.",
+    "certsCta": "Mở menu Chứng chỉ"
   },
   "learn": {
-    "title": "Học",
+    "title": "Lộ trình học",
     "subtitle": "Học tuần tự theo domain: đọc từng bài, tự kiểm tra bằng quiz, kết thúc domain bằng lab Design Review — rồi mới thi thử.",
     "weight": "Trọng số {weight}%",
     "minutes": "{minutes} phút",
@@ -42,7 +44,8 @@
     "done": "Đã học",
     "lab": "Lab",
     "lessonsCount": "{count} bài",
-    "pickIntro": "Chọn chứng chỉ để xem lộ trình học."
+    "certsTitle": "Muốn ôn theo chứng chỉ cụ thể?",
+    "certsBody": "Menu Chứng chỉ có lộ trình và đề thi riêng cho CCDV-F, CCDV-P, CCAR-F, CCAR-P."
   },
   "lesson": {
     "sections": {
@@ -75,7 +78,8 @@
       "foundations": "Mức độ: Foundations",
       "professional": "Mức độ: Professional"
     },
-    "inCerts": "Thuộc chứng chỉ"
+    "inCerts": "Thuộc chứng chỉ",
+    "toExam": "Thi thử"
   },
   "quiz": {
     "question": "Câu {n}/{total}",
@@ -154,11 +158,11 @@
     "newAttempt": "Làm lượt mới",
     "scoreDisclaimer": "Điểm quy đổi tuyến tính chỉ để tham khảo; đề thật có cách quy đổi riêng.",
     "allCorrect": "Không có câu sai. Tuyệt vời!",
-    "pickIntro": "Chọn chứng chỉ để luyện tập hoặc thi thử. Mỗi chứng chỉ mở thi khi bạn học xong 80% lộ trình của nó.",
     "titleFor": "Thi thử {code}",
     "otherAttempt": "Bạn đang có một lượt {mode} dở của {code}.",
     "continueOther": "Tiếp tục lượt đó",
-    "discardOther": "Huỷ lượt đó và bắt đầu ở đây"
+    "discardOther": "Huỷ lượt đó và bắt đầu ở đây",
+    "goLearnMain": "Quay lại học"
   },
   "footer": {
     "disclaimer": "Tài liệu ôn tập không chính thức, không liên kết với Anthropic. Câu hỏi do dự án tự biên soạn.",
@@ -222,7 +226,9 @@
     "resetYes": "Xoá",
     "cancel": "Huỷ",
     "comingSoon": "{n} bài sắp ra mắt",
-    "certLabel": "Chứng chỉ"
+    "certLabel": "Chứng chỉ",
+    "mainTab": "Lộ trình chính",
+    "mainTitle": "Lộ trình chính (D1–D5) · Claude Certified Architect – Foundations"
   },
   "cert": {
     "role": {
@@ -248,6 +254,9 @@
     "switch": "Đổi chứng chỉ",
     "official": "Trang chứng chỉ chính thức",
     "weightsNote": "Trọng số theo exam guide có hiệu lực từ 7/12/2026, tổng hợp từ nguồn công khai; exam guide chính thức chỉ phát cho thành viên Claude Partner Network.",
-    "progress": "Đã học {done}/{total} bài"
+    "progress": "Đã học {done}/{total} bài",
+    "indexEyebrow": "Tính năng chứng chỉ",
+    "indexTitle": "Lộ trình theo từng chứng chỉ",
+    "indexIntro": "Chọn một trong 4 chứng chỉ Claude. Mỗi chứng chỉ có lộ trình học theo domain chính thức và đề thi thử riêng. Đây là tính năng tách biệt với menu Học / Thi thử (lộ trình chính D1–D5)."
   }
 }

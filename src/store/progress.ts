@@ -16,7 +16,8 @@ type ProgressState = {
   visit: (id: string) => void;
   setDone: (id: string, done: boolean) => void;
   recordQuiz: (id: string, pct: number) => void;
-  setActiveCert: (certId: string) => void;
+  /** null = the main path (/learn, /exam); a certification id = the certification feature. */
+  setActiveCert: (certId: string | null) => void;
   unlockExam: (certId: string) => void;
 };
 

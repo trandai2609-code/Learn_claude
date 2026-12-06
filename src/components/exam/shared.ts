@@ -5,6 +5,8 @@ import type { ExamMode } from "@/store/exam";
 export type ExamData = {
   certId: string;
   certCode: string;
+  /** Study page for this exam: `/learn` (main path) or `/cert/{id}` (certification feature). */
+  learnHref: string;
   bank: ClientQuestion[];
   /** Certification domains; `label` is the short display name ("D3"). */
   domains: { id: string; label: string; title: string; weight: number }[];

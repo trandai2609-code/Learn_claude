@@ -4,7 +4,7 @@ import { getTranslations, setRequestLocale } from "next-intl/server";
 import { routing, type Locale } from "@/i18n/routing";
 import { getCertSummaries, getClientLab, getClientQuestions, getPublishedLessons, projects, readLesson } from "@/lib/content/loaders";
 import { compileLesson } from "@/lib/content/mdx";
-import { GroupId, lessonKind, sectionsFor } from "@/lib/content/schemas";
+import { GroupId, MAIN_CERT_ID, lessonKind, sectionsFor } from "@/lib/content/schemas";
 import { Callout, FanOut, Flow, ProjectCase, Section, TableWrap, TLDR } from "@/components/lesson/blocks";
 import { CodeTabs } from "@/components/lesson/CodeTabs";
 import { Diagram } from "@/components/lesson/Diagram";
@@ -49,11 +49,15 @@ export default async function LessonPage({ params }: { params: Promise<Params> }
   const toc = sections.map((id) => ({ id, title: sectionTitle(id) }));
 
   // Every certification containing this lesson, with its ordered lesson list (for breadcrumb + prev/next).
+  // The main path (original app, /learn) follows MAIN_CERT_ID's blueprint; certifications are a separate feature.
+  const tl = await getTranslations("learn");
   const paths: CertPath[] = getCertSummaries(locale).flatMap((c) => {
     const d = c.domains.find((x) => x.lessons.some((l) => l.id === fm.id));
     if (!d) return [];
     const lessons = c.domains.flatMap((x) => x.lessons.map(({ id, domain, title }) => ({ id, domain, title })));
-    return [{ id: c.id, code: c.code, domainId: d.id, domainLabel: d.label, domainTitle: d.title, lessons }];
+    const base = { domainId: d.id, domainLabel: d.label, domainTitle: d.title, lessons };
+    const cert = { ...base, id: c.id, code: c.code, href: `/cert/${c.id}`, examHref: `/cert/${c.id}/exam` };
+    return c.id === MAIN_CERT_ID ? [{ ...base, id: "main", code: tl("title"), href: "/learn", examHref: "/exam" }, cert] : [cert];
   });
 
   const Content = await compileLesson(body);

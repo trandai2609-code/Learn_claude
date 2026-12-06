@@ -5,8 +5,8 @@ import { useTranslations } from "next-intl";
 import { useHydrated, useProgress } from "@/store/progress";
 import { useCompletion } from "@/components/learn/ProgressWidgets";
 
-/** Remembers the certification being followed, so "Learn" / "Exam" in the nav lead back to it. */
-export function ActiveCertTracker({ certId }: { certId: string }) {
+/** Remembers which track is being followed (null = main path), so lessons show the matching breadcrumb and prev/next. */
+export function ActiveCertTracker({ certId }: { certId: string | null }) {
   const setActiveCert = useProgress((s) => s.setActiveCert);
   useEffect(() => setActiveCert(certId), [certId, setActiveCert]);
   return null;

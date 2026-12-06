@@ -92,3 +92,10 @@ Thiết kế: [05-MULTI-CERT.md](05-MULTI-CERT.md)
 - [x] 12 bài mới (dv-01..04, dp-01..04, ap-01..04) × 2 ngôn ngữ + 72 câu hỏi
 - [x] Build, kiểm tra mobile, commit + push GitHub
 
+## P5.1 — Tách tính năng Chứng chỉ khỏi app v1 (2026-12-06)
+
+- [x] Menu Học / Thi thử / Trang chủ trở lại lộ trình chính v1 (D1–D5, blueprint CCAR-F)
+- [x] Menu mới **Chứng chỉ** (`/cert`) chứa 4 lộ trình + 4 đề thi
+- [x] Bài học: breadcrumb và bài trước/sau theo lộ trình đang theo (chính hoặc chứng chỉ)
+- [x] Tiến độ: tab "Lộ trình chính" + tab theo chứng chỉ
+- [x] Cập nhật `05-MULTI-CERT.md` §4

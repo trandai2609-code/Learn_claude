@@ -18,7 +18,10 @@ npm run build && npm start   # bản production (bật offline/PWA)
 | Câu hỏi tình huống song ngữ (giải thích cho mọi phương án) | 222 câu |
 | Thuật ngữ EN ↔ VN | 39 thuật ngữ |
 
-Luồng học: **Chọn chứng chỉ** → **Học** theo lộ trình (bài + quiz, lab) → **Thi thử** của chứng chỉ đó (mở khóa khi học ≥ 80% lộ trình; có chế độ luyện tập theo domain) → **Kết quả** gợi ý bài cần ôn. Thiết kế: `docs/05-MULTI-CERT.md`.
+Hai tính năng:
+
+- **Học / Thi thử** — lộ trình chính D1–D5 (CCAR-F): bài + quiz → lab cuối domain → thi thử (mở khóa khi học ≥ 80%; có luyện tập theo domain) → kết quả gợi ý bài cần ôn.
+- **Chứng chỉ** — tính năng riêng: 4 chứng chỉ, mỗi chứng chỉ có lộ trình và đề thi thử riêng. Thiết kế: `docs/05-MULTI-CERT.md`.
 
 ## Kiểm tra trước khi phát hành
 

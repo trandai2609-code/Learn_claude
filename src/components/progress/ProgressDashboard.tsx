@@ -8,23 +8,26 @@ import { useHydrated, useProgress } from "@/store/progress";
 
 import type { CertSummary } from "@/lib/content/loaders";
 
+/** A tab: the main path (key "main") or one certification. */
+export type ProgressTrack = CertSummary & { key: string; tabLabel: string; learnHref: string };
+
 /** Below this share of correct answers a domain is flagged for review (≈ 720/1000 on the scale). */
 const WEAK = 0.69;
 
-export function ProgressDashboard({ certs }: { certs: CertSummary[] }) {
+export function ProgressDashboard({ tracks }: { tracks: ProgressTrack[] }) {
   const t = useTranslations("progress");
   const te = useTranslations("exam");
   const locale = useLocale();
   const hydrated = useHydrated();
   const lessons = useProgress((s) => s.lessons);
   const activeCert = useProgress((s) => s.activeCert);
-  const setActiveCert = useProgress((s) => s.setActiveCert);
+  const [picked, setPicked] = useState<string | null>(null);
   const allHistory = useExam((s) => s.history);
   const [confirmReset, setConfirmReset] = useState(false);
 
   if (!hydrated) return <div className="mt-6 h-64 animate-pulse rounded-xl bg-surface" aria-hidden />;
 
-  const cert = certs.find((c) => c.id === activeCert) ?? certs[0]!;
+  const cert = tracks.find((c) => c.key === (picked ?? activeCert ?? "main")) ?? tracks[0]!;
   const domains = cert.domains;
   const history = allHistory.filter((h) => h.certId === cert.id);
 
@@ -55,17 +58,17 @@ export function ProgressDashboard({ certs }: { certs: CertSummary[] }) {
   return (
     <div className="mt-6 space-y-8">
       <div role="tablist" aria-label={t("certLabel")} className="flex flex-wrap gap-2">
-        {certs.map((c) => (
+        {tracks.map((c) => (
           <button
-            key={c.id}
+            key={c.key}
             role="tab"
-            aria-selected={c.id === cert.id}
-            onClick={() => setActiveCert(c.id)}
+            aria-selected={c.key === cert.key}
+            onClick={() => setPicked(c.key)}
             className={`rounded-lg border px-3 py-1.5 text-sm font-semibold ${
-              c.id === cert.id ? "border-accent bg-accent-soft" : "border-border text-muted hover:text-fg"
+              c.key === cert.key ? "border-accent bg-accent-soft" : "border-border text-muted hover:text-fg"
             }`}
           >
-            {c.code}
+            {c.tabLabel}
           </button>
         ))}
       </div>
@@ -105,7 +108,7 @@ export function ProgressDashboard({ certs }: { certs: CertSummary[] }) {
             return (
               <div key={d.id} className="rounded-xl border border-border bg-surface p-4">
                 <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
-                  <Link href={`/cert/${cert.id}#${d.id}`} className="font-semibold hover:text-accent">
+                  <Link href={`${cert.learnHref}#${d.id}`} className="font-semibold hover:text-accent">
                     {d.label} · {d.title}
                   </Link>
                   {weak && <span className="rounded-full bg-warn-soft px-2 py-0.5 text-xs font-semibold text-warn">{t("weak")}</span>}

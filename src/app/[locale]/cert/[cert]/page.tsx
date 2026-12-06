@@ -37,7 +37,7 @@ export default async function CertPage({ params }: { params: Promise<Params> }) 
     <div className="mx-auto max-w-3xl px-4 py-10">
       <ActiveCertTracker certId={cert.id} />
       <nav className="mb-3 text-sm text-muted">
-        <Link href="/learn" className="hover:text-fg">← {t("switch")}</Link>
+        <Link href="/cert" className="hover:text-fg">← {t("switch")}</Link>
       </nav>
       <div className="flex flex-wrap items-center gap-2">
         <span className="font-mono text-sm font-bold text-accent">{cert.code}</span>

@@ -4,6 +4,8 @@ export const LOCALES = ["vi", "en"] as const;
 /** Content groups = lesson folders. d1–d5: v1 (CCAR-F); dv/dp/ap: v2 lessons for the other certifications. */
 export const GROUP_IDS = ["d1", "d2", "d3", "d4", "d5", "dv", "dp", "ap"] as const;
 export const CERT_IDS = ["ccdv-f", "ccdv-p", "ccar-f", "ccar-p"] as const;
+/** The original app's path (menu "Learn" / "Exam" → /learn, /exam) follows this certification's blueprint. */
+export const MAIN_CERT_ID = "ccar-f";
 export const OPTION_IDS = ["A", "B", "C", "D"] as const;
 
 /** The 9 fixed sections every lesson page must contain, in order. */
